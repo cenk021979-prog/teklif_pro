@@ -1,0 +1,48 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+
+# Platform-generated files
+android/.gradle/
+android/.kotlin/
+android/local.properties
+ios/Flutter/ephemeral/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+windows/flutter/ephemeral/
+
+# Editors and local assistants
+.idea/
+.vscode/
+.claude/settings.local.json
+*.iml
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.venv/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+
+# Local output and archives
+*.log
+*.zip
+*.bak
