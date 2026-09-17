@@ -1,0 +1,26 @@
+============================================================
+  TP-005A — Idempotent Katalog Ice Aktarma Karar Raporu
+============================================================
+STATUS                         : BLOCKED_NO_TARGET_CATALOG
+Toplam Kaynak Urun Sayisi       : 700
+Hedef Snapshot Saglandi mi     : HAYIR
+Hedef Durumu                   : BLOCKED_NO_TARGET_CATALOG
+ACIK ENGEL (BLOCKER)           : HEDEF KATALOG BULUNAMADI — Hedef katalog snapshot'ı temin edilmeden 700 ürün farazi olarak INSERT kabul edilemez. Canlı veritabanı veya API bağlantısı yapılmayacaktır. Karar motoru sözleşme ve fikstür seviyesinde doğrulanmış olarak hazır beklemektedir.
+
+--- Karar Dagilimlari ---
+  INSERT     (Hedefte yok, yeni urun)      : 0
+  FILL_IMAGE (Hedefte var, gorseli doldur) : 0
+  SKIP       (Hedefte mevcut / mukerrer)   : 0
+  CONFLICT   (Coklu eslesme / gorsel cakis) : 0
+  REVIEW     (Fiyat yok / sifir / eksik alan): 700
+
+--- Onemli Is Kurallari ---
+  1. Hedef urun verisi (fiyat, iskonto, ad, kategori vb.) KESINLIKLE degistirilmez.
+  2. Hedef katalog yoksa (None) hedef bos kabul edilmez, farazi INSERT uretilmez.
+  3. FILL_IMAGE ancak hedef tek, hedef gorseli bos ve kaynak gorsel TP-004
+     manifestine gore BU URUN ICIN TEK VE DOGRULANMIS MATCHED ise onerilir.
+  4. Kaynak kayitta salt image alaninin dolu olmasi FILL_IMAGE icin YETERSIZDIR.
+  5. Ayni girdi daima ayni sirali ciktiyi uretir (deterministik).
+============================================================
+  Rapor Sonu
+============================================================

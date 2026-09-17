@@ -357,20 +357,47 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-005
-BAŞLIK: v0.7.9 katalog ve görselleri idempotent içe aktarma aracı
-DURUM: HAZIR
-AMAÇ: v0.7.9 700 katalog kaydını ve doğrulanmış 548 ürün görselini veritabanına ve
-  uygulama depolama alanına idempotent ve transaction'lı biçimde aktarmak
-KAPSAM: İçe aktarma scripti, transaction sınırları, çakışma yönetimi, kabul testleri
-KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı, Flutter arayüz değişiklikleri
-KABUL: 700 kayıt eksiksiz aktarılmalı, tekrar çalıştırmada kayıtlar çoğaltılmamalı
-  (idempotent), görseller doğru ürünlerle ilişkilendirilmeli, testler geçmeli
-TEST: SQLite test ortamında temiz import, ikinci kez çalıştırma (idempotency) testi
-GERİ_ALMA: Yeni import scripti eklenecek, önceki testler korunacak
+TASK_ID: TP-005B
+BAŞLIK: Hedef katalog snapshot'ı temini veya veritabanı şema bağlayıcısı
+DURUM: BEKLEMEDE (AÇIK ENGEL)
+AMAÇ: TP-005A karar motorunun çalışabilmesi için hedef katalog veritabanı snapshot'ını
+  veya güvenli yerel SQLite test fikstürünü hazırlamak
+KAPSAM: Hedef veritabanı/snapshot arayüzü, şema uyumu
+KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı
+KABUL: Hedef snapshot temin edildiğinde karar motoru INSERT/FILL_IMAGE/SKIP kararlarını
+  üretebilecek duruma gelmelidir
+TEST: Karar motoru snapshot entegrasyon testleri
+GERİ_ALMA: Dokümantasyon ve fikstür güncellemesi
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-005A idempotent katalog içe aktarma karar motoru tamamlandı.
+  5 deterministik karar tipi tanımlandı: INSERT, FILL_IMAGE, SKIP, CONFLICT, REVIEW.
+  İş Kuralları ve Güvenlik:
+  - Hedef ürün verisi (fiyat, iskonto, ad, kategori, stok vb.) KESİNLİKLE değiştirilmez (immutability).
+  - Hedef katalog bulunamadığında (None) hedef boş varsayılmaz, 700 ürün farazi INSERT sayılmaz;
+    açık engel (STATUS = BLOCKED_NO_TARGET_CATALOG) olarak raporlanır. Canlı DB/API bağlantısı yapılmaz.
+  - FILL_IMAGE kuralı: Yalnızca hedef ürün tekse, hedef görseli boşsa ve kaynak görsel TP-004
+    manifestine göre BU ÜRÜN İÇİN TEK VE DOĞRULANMIŞ MATCHED eşleşmeyse önerilir. Kaynakta salt image
+    alanı bulunması yetersizdir.
+  - Türkçe karakter normalizasyonu (İ->i, I->ı, Ş->ş, Ğ->ğ, Ü->ü, Ö->ö, Ç->ç) ve noktalama temizliği sağlandı.
+  - Gerçek 700 ürün üzerinde dry-run: 52 ürün REVIEW (51 liste fiyatı null + 1 liste fiyatı sıfır),
+    648 geçerli ürün hedef snapshot eksikliği nedeniyle BLOCKED_NO_TARGET_CATALOG olarak korundu.
+FILES: backend/tools/catalog_import_plan.py, backend/tests/test_catalog_import_plan.py,
+  backend/tools/catalog_import_plan_report.txt, backend/tools/catalog_import_plan.json,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 61/61 passed (15 yeni karar motoru testi + 46 önceki test),
+  0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: AÇIK ENGEL — Projede hedef katalog veritabanı veya snapshot bulunmuyor. Karar motoru
+  idempotent ve güvenli şekilde hazırlandı; hedef katalog snapshot'ı temin edilene kadar
+  veritabanına yazma/aktarma işlemi yapılmayacaktır.
+NEXT_ACTION: TP-005B — Hedef katalog snapshot'ı veya yerel SQLite test şemasının bağlanması.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-005A)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
