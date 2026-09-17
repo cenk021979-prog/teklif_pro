@@ -357,10 +357,10 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-005C
-BAŞLIK: v0.7.9 katalog ve görselleri idempotent içe aktarma aracı (Transaction & Runner)
+TASK_ID: TP-005C-2
+BAŞLIK: v0.7.9 katalog ve görselleri idempotent transaction writer / importer
 DURUM: HAZIR
-AMAÇ: TP-005A karar motoru ve TP-005B adaptörüyle doğrulanmış kurallara göre,
+AMAÇ: TP-005A karar motoru, TP-005B adaptörü ve TP-005C-1 dry-run runner ile doğrulanmış kurallara göre,
   katalog kayıtlarını ve görselleri transaction sınırları içinde hedef veritabanına aktarmak
 KAPSAM: İçe aktarma yürütücüsü, transaction rollback garantisi, görsel eşleme
 KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı
@@ -370,6 +370,29 @@ GERİ_ALMA: Yeni araç ve testler eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-005C-1 katalog dry-run runner tamamlandı.
+  - backend/tools/catalog_dry_run.py güncellendi: kaynak katalog, TP-004 görsel manifesti,
+    hedef snapshot ve TP-005A karar motoru tek bir salt-okunur dry-run akışında birleştirildi.
+  - Karar motoru mantığı kopyalanmadı; doğrudan evaluate_catalog_import_plan kullanıldı.
+  - DATABASE_WRITES = 0 garantisi ve çıktısı sağlandı; veritabanına hiçbir yazma/değiştirme yapılmadı.
+  - Açık CLI desteği: --target-snapshot, --source-dir, --manifest-path, --analysis.
+  - Hedef snapshot verilmediğinde (None) STATUS = BLOCKED_NO_TARGET_CATALOG ve exit code 2 üretildi;
+    farazi 700 INSERT üretilmedi (INSERT = 0).
+  - Boş snapshot ([]) sağlandığında STATUS = READY ve exit code 0 üretildi (None ile [] ayrımı doğrulandı).
+  - 39 hedefli dry-run testi eksiksiz geçti.
+FILES: backend/tools/catalog_dry_run.py, backend/tests/test_catalog_dry_run.py,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 82/82 passed (39 hedefli test + 43 önceki/entegrasyon testi),
+  0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: Yok. Gerçek production/hedef katalog eksikliği ana akışta STATUS = BLOCKED_NO_TARGET_CATALOG
+  olarak güvenli biçimde korunmaktadır.
+NEXT_ACTION: TP-005C-2 — İdempotent transaction writer ve SQLite import testleri.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-005C-1)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
