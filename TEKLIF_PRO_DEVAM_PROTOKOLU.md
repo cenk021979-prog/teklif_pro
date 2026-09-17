@@ -357,19 +357,46 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-005C-2
-BAŞLIK: v0.7.9 katalog ve görselleri idempotent transaction writer / importer
+TASK_ID: TP-006
+BAŞLIK: v0.7.9 dokuz hızlı teklif şablonu ve hesap kurallarını kabul testlerine dönüştürme
 DURUM: HAZIR
-AMAÇ: TP-005A karar motoru, TP-005B adaptörü ve TP-005C-1 dry-run runner ile doğrulanmış kurallara göre,
-  katalog kayıtlarını ve görselleri transaction sınırları içinde hedef veritabanına aktarmak
-KAPSAM: İçe aktarma yürütücüsü, transaction rollback garantisi, görsel eşleme
-KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı
-KABUL: İçe aktarma hatasız tamamlanmalı, tekrar çalıştırmada kayıtlar çoğaltılmamalı (idempotent), testler geçmeli
-TEST: SQLite test ortamında temiz import ve ikinci kez çalıştırma (idempotency) testi
-GERİ_ALMA: Yeni araç ve testler eklenecek, önceki testler korunacak
+AMAÇ: v0.7.9 referans paketindeki 9 hızlı teklif şablonu ve hesap kurallarını (HDD %25 gün azaltma, %15 pay, disk yuvası/TB, PoE) doğrulanmış kabul testlerine dönüştürmek
+KAPSAM: Şablon ve kural analizi, test senaryoları, kabul kriterleri
+KAPSAM_DIŞI: Canlı teklif oluşturma, üretim veritabanı yazması
+KABUL: 9 şablon ve kuralların doğrulanması, testlerin geçmesi
+TEST: pytest ile hızlı teklif ve hesaplama testleri
+GERİ_ALMA: Yeni test ve araç dosyaları eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-005C-2 bellek-içi SQLite idempotent transaction writer / importer tamamlandı.
+  - backend/tools/catalog_import_writer.py oluşturuldu:
+    - ALLOWED_INSERT_FIELDS whitelist ile izinsiz alan yazımı engellendi.
+    - create_memory_test_session() ile izole StaticPool sqlite:///:memory: oturumu kuruldu.
+    - apply_catalog_import_plan() ile plan kararları atomik transaction içinde yürütüldü.
+    - Strict mod: Planda tek bir CONFLICT veya REVIEW dahi varsa STATUS = BLOCKED_REVIEW_REQUIRED,
+      DATABASE_WRITES = 0 ve tam rollback güvencesi sağlandı.
+    - Idempotency: Mevcut SKU/legacy_key/barcode kayıtları ikinci çalıştırmada skipped sayıldı,
+      mükerrer kayıt (duplicate = 0) ve sıfır ek yazma (database_writes = 0) doğrulandı.
+    - FILL_IMAGE güvencesi: Yalnızca hedef görsel boşsa dolduruldu; dolu hedef görsel ezilmedi.
+      Hedef ürünün ad/fiyat/stok vb. hiçbir alanı değiştirilmedi (alan dokunulmazlığı).
+    - Hata durumunda tam rollback ve sıfır kısmi yazma garanti edildi.
+    - Diskte hiçbir kalıcı .db/.sqlite dosyası oluşturulmadı; gerçek DB/ağ bağlantısı yapılmadı.
+    - Gerçek hedef katalog eksikliğinde STATUS = BLOCKED_NO_TARGET_CATALOG korundu.
+  - backend/tests/test_catalog_import_writer.py içinde 15 zorunlu kabul senaryosu (A-O) eksiksiz yazıldı ve geçti.
+FILES: backend/tools/catalog_import_writer.py, backend/tests/test_catalog_import_writer.py,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 97/97 passed (15 yeni writer testi + 82 önceki test),
+  0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: Yok. Gerçek hedef katalog eksikliği ana akışta STATUS = BLOCKED_NO_TARGET_CATALOG
+  olarak güvenli biçimde korunmaktadır.
+NEXT_ACTION: TP-006 — v0.7.9 dokuz hızlı teklif şablonu ve hesap kurallarının kabul testlerine dönüştürülmesi.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-005C-2)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
@@ -391,7 +418,7 @@ ERRORS: Yok. Gerçek production/hedef katalog eksikliği ana akışta STATUS = B
   olarak güvenli biçimde korunmaktadır.
 NEXT_ACTION: TP-005C-2 — İdempotent transaction writer ve SQLite import testleri.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-005C-1)
+COMMIT: 014411d (TP-005C-1)
 ```
 
 ```text
@@ -413,7 +440,7 @@ ERRORS: Yok. Gerçek production/hedef katalog eksikliği devam ettiği için ana
   STATUS = BLOCKED_NO_TARGET_CATALOG davranışı kesin olarak korunmaktadır.
 NEXT_ACTION: TP-005C — İdempotent içe aktarma yürütücüsü ve transaction testleri.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-005B-2)
+COMMIT: 071efe3 (TP-005B-2)
 ```
 
 ```text
@@ -440,7 +467,7 @@ ERRORS: AÇIK ENGEL — Projede hedef katalog veritabanı veya snapshot bulunmuy
   veritabanına yazma/aktarma işlemi yapılmayacaktır.
 NEXT_ACTION: TP-005B — Hedef katalog snapshot'ı veya yerel SQLite test şemasının bağlanması.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-005A)
+COMMIT: 8a46e9d (TP-005A)
 ```
 
 ```text
@@ -469,9 +496,8 @@ ERRORS: Yok. 132 görselsiz ürün ve 1 referanssız ürün görseli sonraki faz
 NEXT_ACTION: TP-005 — v0.7.9 katalog ve görsellerini idempotent ve transaction'lı içe aktarma
   aracıyla taşıma.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-004)
+COMMIT: c1197ea (TP-004)
 ```
-
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
@@ -511,7 +537,6 @@ RESUME_AFTER: HEMEN
 COMMIT: 0e6b9d2
 ```
 
-
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
 RESULT: v0.7.9 referans analizi tamamlandı ve çalışma sırası revize edildi. Paket Python/Tkinter/SQLite prototipidir; yeni Flutter/FastAPI koduyla birleştirilmeyecek. Buna karşılık 700 tam anahtar bakımından benzersiz ham ürün (693 USD, 7 EUR), 548 görsel, 9 hızlı teklif şablonu, kaynak fiyat listeleri ve doğrulanmış HDD/PoE/fare kuralları yeni sisteme taşınacak. Ürün CRUD, alan kaybını önlemek için katalog şeması tamamlanana kadar bir adım ertelendi.
@@ -543,50 +568,6 @@ ERRORS: Canlı PostgreSQL veya üretim şeması kullanılmadı.
 NEXT_ACTION: Ürün katalog kalıcılık modelini ayrı migration olarak oluştur.
 RESUME_AFTER: TAMAMLANDI
 COMMIT: 9848ba5
-```
-
-```text
-STATUS: TAMAMLANDI_DOĞRULANDI
-RESULT: TP-002A tamamlandı. Eksik backend yerine doğrulanmış Flutter `/api/v1` sözleşmesini temel alan temiz FastAPI iskeleti oluşturuldu. `/api/v1/health` ve OpenAPI sözleşmesi eklendi. Ortam dosyası veya varsayılan parola eklenmedi; canlı sistemle bağlantı kurulmadı.
-FILES: `.gitignore`, `backend/requirements.txt`, `backend/requirements-dev.txt`, `backend/pytest.ini`, `backend/app/__init__.py`, `backend/app/config.py`, `backend/app/main.py`, `backend/tests/test_health.py`
-TEST: `python -m compileall -q app tests` PASS; `python -m pytest` 2 passed, 1 bağımlılık deprecation uyarısı.
-ERRORS: Flutter SDK hâlâ bu ortamda yok; backend test ortamı `.venv` içinde hazırlandı. Eski backend kaynakları bulunmadığı için mevcut üretim şemasıyla geriye uyumluluk iddia edilmiyor.
-NEXT_ACTION: TP-002B ile SQLAlchemy async bağlantı ve boş Alembic baseline'ı kurup geçici test veritabanında ileri/geri doğrula.
-RESUME_AFTER: HEMEN
-COMMIT: a31a63c
-```
-
-```text
-STATUS: TAMAMLANDI_DOĞRULANDI
-RESULT: TP-001B statik istemci matrisi tamamlandı. Teklif formunda manuel kalem ve manuel USD fiyat, düğmeyle kalem silme, USD/TRY kur snapshot'ı ve toplam TL mevcut. Ayrı ürün sayfasına giden `Yeni Ürün` yolu var; kaydedilmemiş yeni teklif taslağını koruduğu garanti edilmiyor. Revizyon, toplu/satır iskontosu, satır sıralama, sağ tık/çift tık, ürün görseli, hızlı teklif ve EUR akışı yok. Ürün CRUD, taksonomi, barkod ve stok alanları var; form fiyat para birimini USD'ye sabitliyor. Dört temel test var, `integration_test/` yok. Flutter SDK bu çalışma ortamında bulunmadı.
-FILES: Kaynak değişikliği yok; inceleme `current_flutter_source` üzerinde yapıldı.
-TEST: Hedefli `rg`/dosya envanteri ve yönlendirme akışı salt-okuma incelendi; gerçek API/DB çağrısı yapılmadı.
-ERRORS: Çalıştırılabilir Flutter analiz/test ortamı yok; backend kaynağı yok.
-NEXT_ACTION: Gerçek FastAPI/Alembic kaynak paketini secretsız salt-okuma doğrula.
-RESUME_AFTER: BACKEND KAYNAĞI GELDİĞİNDE
-COMMIT: Yok
-```
-
-```text
-STATUS: TAMAMLANDI_DOĞRULANDI
-RESULT: TP-SEC-001 güvenli kaynak tabanı tamamlandı. Proje dokümanındaki düz metin bağlantı/sır değerleri yer tutucularla değiştirildi; kök `.gitignore` ile `.env`, anahtarlar, yerel ayarlar, cache ve derleme çıktıları dışlandı. Temiz Flutter kaynak arşivi üretildi.
-FILES: `current_flutter_source/CLAUDE.md`, `current_flutter_source/.gitignore`, `TeklifPro_Flutter_Kaynak_2026-09-17.zip`
-TEST: Hassas bağlantı kalıbı taraması PASS; ignore kuralları PASS; Git çalışma ağacı temiz.
-ERRORS: Kaynakta yer almış gerçek sır artık ifşa olmuş kabul edilmeli; sunucu tarafında döndürme işlemi kullanıcı/yetkili yönetici tarafından yapılmalı. Flutter SDK olmadığı için uygulama testleri bu dokümantasyon görevinde çalıştırılmadı.
-NEXT_ACTION: TP-001C için backend kaynak paketini al; ayrı olarak güvenli zamanda sunucu sırrını döndür.
-RESUME_AFTER: BACKEND KAYNAĞI GELDİĞİNDE
-COMMIT: 28ed6be
-```
-
-```text
-STATUS: TAMAMLANDI_DOĞRULANDI
-RESULT: TP-001A tamamlandı. Yüklenen 86 MB paket gerçek Flutter istemcisidir ve eski Python/Excel v0.7.x projesi değildir. `pubspec.yaml` sürümü 1.0.0+1, Dart sınırı ^3.11.1; `lib/` altında 90 kaynak, `test/` altında 4 test ve Windows runner yapısı bulundu. FastAPI, Alembic ve `integration_test/` pakette yok. Teklifte manuel kalem/fiyat, kalem silme düğmesi, USD→TRY kur snapshot'ı ve toplam TL görünümü mevcut; revizyon, iskonto, sıralama, sağ/çift tık, ürün görseli ve hızlı teklif bulunmadı. Ürün CRUD/taksonomi/barkod/stok alanları mevcut ancak fiyat para birimi formda USD'ye sabit. Kaynak notlarından birinde düz metin sunucu sırrı bulundu; değer bu protokole kopyalanmadı ve döndürülmesi gerekiyor.
-FILES: TEKLIF_PRO_DEVAM_PROTOKOLU.md
-TEST: ZIP bütünlüğü ve kaynak envanteri salt-okuma incelendi. API/DB çağrısı yapılmadı; protokol gereği `flutter analyze` ve `flutter test` bu görevde çalıştırılmadı. Ayrıca çalışma ortamında Flutter SDK bulunmadığı doğrulandı.
-ERRORS: FastAPI/PostgreSQL migration kaynakları pakette yok. `integration_test/` yok. Paket Git geçmişi içermediği için branch/commit doğrulanamıyor. Hassas bilgi içeren proje notu kaynak güvenliği riski oluşturuyor.
-NEXT_ACTION: TP-001B kapsamında teklif ve ürün akışının mevcut davranış/test matrisini çıkar; backend gerektirmeyen ilk küçük istemci görevini belirle. FastAPI/Alembic değişikliği gerekirse gerçek backend kaynağı gelene kadar uydurma dosya oluşturma.
-RESUME_AFTER: HEMEN
-COMMIT: Yok
 ```
 
 ## 14. Araştırma dayanakları
