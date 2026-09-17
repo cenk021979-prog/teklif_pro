@@ -357,20 +357,41 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-005B
-BAŞLIK: Hedef katalog snapshot'ı temini veya veritabanı şema bağlayıcısı
-DURUM: BEKLEMEDE (AÇIK ENGEL)
-AMAÇ: TP-005A karar motorunun çalışabilmesi için hedef katalog veritabanı snapshot'ını
-  veya güvenli yerel SQLite test fikstürünü hazırlamak
-KAPSAM: Hedef veritabanı/snapshot arayüzü, şema uyumu
+TASK_ID: TP-005C
+BAŞLIK: v0.7.9 katalog ve görselleri idempotent içe aktarma aracı (Transaction & Runner)
+DURUM: HAZIR
+AMAÇ: TP-005A karar motoru ve TP-005B adaptörüyle doğrulanmış kurallara göre,
+  katalog kayıtlarını ve görselleri transaction sınırları içinde hedef veritabanına aktarmak
+KAPSAM: İçe aktarma yürütücüsü, transaction rollback garantisi, görsel eşleme
 KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı
-KABUL: Hedef snapshot temin edildiğinde karar motoru INSERT/FILL_IMAGE/SKIP kararlarını
-  üretebilecek duruma gelmelidir
-TEST: Karar motoru snapshot entegrasyon testleri
-GERİ_ALMA: Dokümantasyon ve fikstür güncellemesi
+KABUL: İçe aktarma hatasız tamamlanmalı, tekrar çalıştırmada kayıtlar çoğaltılmamalı (idempotent), testler geçmeli
+TEST: SQLite test ortamında temiz import ve ikinci kez çalıştırma (idempotency) testi
+GERİ_ALMA: Yeni araç ve testler eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-005B-2 bellek-içi SQLite hedef snapshot test adaptörü tamamlandı.
+  - backend/tools/target_snapshot_adapter.py oluşturuldu.
+  - Gerçek backend/app/models/product.py Product ORM modeli üzerinden doğrudan projection yapıldı.
+  - Testlerde yalnızca sqlite:///:memory: kullanıldı; diskte kalıcı .db/.sqlite dosyası oluşturulmadı.
+  - ORM Product metadata üzerinden Product.__table__.create() ile şema dinamik oluşturuldu (şema kopyalanmadı).
+  - Deterministik sıralama (ORDER BY id ASC, sku ASC) ve salt-okunur SELECT garantisi sağlandı.
+  - 9 zorunlu birim test (A'dan I'ya) eksiksiz geçti: alan eşleme, image_url, boş görsel, nullable alanlar,
+    numeric uyumluluk, determinizm, veritabanı immutability, karar motoru entegrasyonu (farazi INSERT yok)
+    ve gerçek hedef katalog eksikliğinde STATUS = BLOCKED_NO_TARGET_CATALOG korunması.
+FILES: backend/tools/target_snapshot_adapter.py, backend/tests/test_target_snapshot_adapter.py,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 70/70 passed (9 yeni adaptör testi + 61 önceki test),
+  0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: Yok. Gerçek production/hedef katalog eksikliği devam ettiği için ana CLI akışında
+  STATUS = BLOCKED_NO_TARGET_CATALOG davranışı kesin olarak korunmaktadır.
+NEXT_ACTION: TP-005C — İdempotent içe aktarma yürütücüsü ve transaction testleri.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-005B-2)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
