@@ -1,0 +1,501 @@
+# TEKLİF PRO — GELİŞTİRME, DEVAM VE ASTRA UYUM PROTOKOLÜ
+
+Sürüm: 1.9  
+Tarih: 17.09.2026  
+Durum: Aktif otonom geliştirme protokolü
+
+## 1. Ana hedef
+
+Teklif Pro'yu küçük, test edilebilir ve geri alınabilir parçalarla geliştirmek; token, süre veya cihaz değişimi nedeniyle çalışma kesildiğinde aynı noktadan güvenli biçimde devam etmek.
+
+Teklif Pro bağımsız bir ticari uygulamadır. Gelecekte Astra/Polaris'ten analiz ve görev desteği alabilir; ancak çalışmak için Astra'ya bağımlı olmayacaktır.
+
+## 2. Mimari sınırlar
+
+- Güncel ürün: Flutter istemci + FastAPI backend + PostgreSQL.
+- Kanonik ve güncel çalışma kökü: `G:\Drive'ım\antigv\teklif pro\TeklifPro_Flutter_Kaynak_2026-09-17`.
+- Eski Flutter deposu: `C:\Users\mehmetcenk\teklif_pro` (eski referans kopya; dokunulmaz, değiştirilmez, commit yapılmaz).
+- Yerel Git geçmişi: Başlangıç (baseline) commit `7bc563d`. Önceki commit kimlikleri (`28ed6be`..`0e6b9d2`) kaynak provenance bilgisi olarak saklanır; yeni yerel depoda doğrudan erişilebilir değildir.
+- Eski backend kaynağı bulunamadığı ve test sisteminde korunacak gerçek veri olmadığı için backend, doğrulanmış Flutter API sözleşmesine göre `backend/` altında yeniden kuruluyor.
+- Doğrulanmış temiz kaynak paketi: `TeklifPro_Flutter_Kaynak_2026-09-17.zip` (SHA-256: `926a11ce4c89a4f9f12b6af24e2ee886bb9fbbf1cc11867da056588e5f525e51`).
+- Eski Python/Excel v0.7.x prototipi güncel projeyle karıştırılmaz.
+- `GudeTeklif_v0_7_9_paket.zip` çalıştırılacak yeni kod değildir; katalog, görsel,
+  hızlı teklif ve doğrulanmış iş kuralları için salt-okuma referans paketidir.
+- v0.7.9 referans kimliği: SHA-256
+  `218f62fb393bfe9306d83371076e7718eff193db0a2d391ecf20cf3d46ffe154`;
+  700 benzersiz ham ürün, 548 ürün görseli ve 9 hızlı teklif şablonu içerir.
+- Teklif Pro ve Astra ayrı uygulama ve ayrı veritabanı kullanır.
+- Astra, Teklif Pro PostgreSQL veritabanına doğrudan bağlanmaz.
+- Bağlantı yalnız sürümlü ve yetkilendirilmiş Teklif Pro API/adaptör katmanından yapılır.
+- Teklif Pro, Astra kapalıyken bütün temel işlevlerini sürdürür.
+- Eski teklif, müşteri ve katalog verileri korunur.
+- Sesli teklif özelliği bu ana iş listesinin dışındadır.
+
+## 3. Mevcut yöntemin artıları ve riskleri
+
+### Artılar
+
+- Tek dosya, kaldığımız noktayı bulmayı kolaylaştırır.
+- Küçük görevler hata alanını ve token tüketimini düşürür.
+- Her parçanın testi olduğu için bozuk iş “tamamlandı” sayılamaz.
+- Mantıksal olarak ayrı Git commit'leri geri almayı kolaylaştırır.
+- Telefon, bilgisayar veya yeni oturum arasında kısa bir devir kaydı sağlar.
+- Astra geldiğinde aynı görev paketi ve sonuç biçimi kullanılabilir.
+
+### Riskler ve alınan önlemler
+
+| Risk | Önlem |
+| --- | --- |
+| Takip dosyasının büyüyüp token tüketmesi | Yalnız güncel kontrol noktası ve son 10 çalışma kaydı tutulur; eski ayrıntı Git geçmişindedir. |
+| Dosya ile kod durumunun ayrışması | Takip dosyası her küçük parçanın en son değişikliği olur ve aynı commit'e girer. |
+| Çok küçük parçalara bölüp ilerleyememek | Bir parça, kullanıcıya veya altyapıya ölçülebilir tek sonuç üretir. |
+| Testlerin gereksiz tekrar edilmesi | Önce hedefli test; ortak model veya şema değişmişse ilgili regresyon grubu. |
+| Test yapılmadan tamamlandı yazılması | Test sonucu yoksa durum `TAMAMLANDI` olamaz. |
+| Telefon oturumunun bilgisayardaki yerel kaynağa erişememesi | Kod erişimi yoksa yalnız gereken güncel paket/depo istenir; dosya varmış gibi davranılmaz. |
+| İki oturumun aynı anda değişiklik yapması | Tek aktif görev ve tek çalışma sahibi; devam etmeden önce Git çalışma ağacı kontrolü. |
+| Astra'nın gereğinden fazla yetki alması | Varsayılan reddetme, en az yetki, kısa ömürlü erişim ve ayrı okuma/yazma izinleri. |
+| Astra'nın hatalı değişiklik yapması | İlk bağlantı salt-okuma; geliştirme/test yazmaları izole ortamda; canlı ve geri döndürülemez işlemler ayrı güvenlik kapısında. |
+
+## 4. Devam komutu
+
+Kullanıcının aynı konuşmada yalnızca aşağıdaki ifadeyi yazması yeterlidir:
+
+> Hadi devam edelim.
+
+Bu komut geldiğinde asistan:
+
+1. Önce bu dosyanın `AKTİF KONTROL NOKTASI` bölümünü okur.
+2. Kaynak kod erişimini ve doğru proje olduğunu doğrular.
+3. Çalışma ağacındaki kullanıcı değişikliklerini korur.
+4. Yalnız `ŞİMDİKİ TEK GÖREV` üzerinde çalışır.
+5. İlgisiz eski konuşmaları ve proje dosyalarını yeniden taramaz.
+6. Değişikliği uygular ve hedefli testi çalıştırır.
+7. Sonucu aynı dosyaya kaydeder.
+8. Görev tamamlanıp bağımsız doğrulamadan geçerse sıradaki hazır küçük göreve otomatik geçer.
+9. Görev bitmediyse, kaynak eksikse, güvenlik sınırına gelindiyse veya token/süre durduysa kesin kontrol noktası bırakır.
+
+Yeni konuşmada devam edilecekse kullanıcının şu kısa komutu yeterlidir:
+
+> Teklif Pro'ya devam et; `TEKLIF_PRO_DEVAM_PROTOKOLU.md` dosyasından başla.
+
+Dosya veya güncel kaynak erişilebilir değilse kullanıcıdan yalnız gereken en küçük girdi istenir.
+
+## 5. Tek görev paketi
+
+Her küçük görev başlamadan önce aşağıdaki alanlara sahip olmalıdır:
+
+```text
+TASK_ID: TP-XXX
+BAŞLIK: Tek ve ölçülebilir sonuç
+DURUM: HAZIR | ÇALIŞILIYOR | TESTTE | TAMAMLANDI | BLOKE | BAŞARISIZ
+AMAÇ: Bu parçanın neden gerekli olduğu
+KAPSAM: Değiştirilebilecek alanlar
+KAPSAM_DIŞI: Bu parçada yapılmayacaklar
+KABUL: Tamamlandı sayılması için maddeler
+TEST: Çalıştırılacak hedefli kontrol
+GERİ_ALMA: Güvenli geri dönüş yöntemi
+```
+
+### Parça büyüklüğü
+
+- Tek davranış veya tek hata düzeltmesi.
+- Normalde 1–3 kaynak dosyası.
+- Gerekli test ve kısa doküman güncellemesi aynı parçada.
+- Bağımsız bir Git commit'i yapılabilecek bütünlük.
+- Veritabanı şeması, güvenlik veya ortak model değişikliği ayrı görev paketi.
+
+## 6. Çalışma döngüsü
+
+### 6.1 Başlangıç
+
+1. Aktif kontrol noktasını oku.
+2. Doğru kaynak ve branch'i doğrula.
+3. `git status` ile mevcut kullanıcı değişikliklerini belirle.
+4. `ŞİMDİKİ TEK GÖREV` dışına çıkmadan mevcut davranışı doğrula.
+5. Durumu `ÇALIŞILIYOR` yap.
+
+### 6.2 Uygulama
+
+1. En küçük güvenli değişikliği yap.
+2. Mevcut veriyi geriye uyumlu koru.
+3. Gerekirse hedefli testi aynı görevde ekle.
+4. Gerçek sunucu/API/veritabanına kullanıcı izni olmadan yazma.
+
+### 6.3 Test sırası
+
+Yalnız gerekli basamaklar çalıştırılır:
+
+1. Saf iş mantığı için unit test.
+2. Flutter bileşeni için widget test.
+3. FastAPI endpoint'i için `pytest/TestClient`.
+4. Veritabanı değişikliği için Alembic ileri/geri ve veri koruma kontrolü.
+5. Kritik kullanıcı yolunda kısa entegrasyon testi.
+6. Ortak model/şema değiştiyse ilgili regresyon grubu.
+
+### 6.4 Kapanış
+
+1. Kabul ölçütlerini tek tek doğrula.
+2. Test başarılıysa `TAMAMLANDI` yap.
+3. Değişen dosyaları ve test sonucunu yaz.
+4. Tek mantıksal Git commit'i oluştur.
+5. Bir sonraki yalnızca tek görevi belirle.
+6. Bu dosyayı aynı commit'te son kez güncelle.
+7. Güvenli ve hazır bir sonraki görev varsa kullanıcı onayı beklemeden döngüyü yeniden başlat.
+
+### 6.5 Otonom test ve doğrulama zinciri
+
+Normal yerel geliştirme döngüsü insan onayı beklemez:
+
+1. Geliştirici ajan küçük değişikliği uygular.
+2. Deterministik test çalıştırıcı analiz, unit, widget, API ve gerekli entegrasyon testlerini yürütür.
+3. Beta Tester ajanı kritik kullanıcı akışını kullanır ve kanıt toplar.
+4. Değişikliği yapmayan bağımsız doğrulayıcı; kabul ölçütü, test kaydı ve regresyonu kontrol eder.
+5. Doğrulama başarılıysa görev `TAMAMLANDI_DOĞRULANDI` olur ve sıradaki göreve otomatik geçilir.
+6. Başarısızsa aynı göreve hata kanıtıyla dönülür; iki veya üç ciddi denemede ilerleme yoksa `STOP_LOOP` uygulanır.
+
+İnsan kontrolü günlük ilerleme kapısı değildir. Kullanıcı istediği zaman durum dosyasını inceleyebilir veya genel durdurma komutu verebilir.
+
+## 7. Kesinti ve döngüden çıkma kuralı
+
+Token/süre azaldığında veya iş tıkandığında yeni alt işe başlanmaz. Aşağıdaki kayıt yazılır:
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI | ÇALIŞILIYOR | PAUSED_TOKEN | BLOKE | TEST_BAŞARISIZ | STOP_LOOP
+RESULT: Yapılan somut değişiklik
+FILES: Değişen dosyalar
+TEST: Komut ve sonuç
+ERRORS: Hata, risk veya belirsizlik
+NEXT_ACTION: Bir sonraki tek kesin işlem
+RESUME_AFTER: Sistem kesin yenilenme zamanı gösteriyorsa tarih-saat; göstermiyorsa BİLİNMİYOR
+COMMIT: Varsa commit kimliği
+```
+
+İki veya üç ciddi deneme aynı hatayı aşamazsa `STOP_LOOP` yazılır. Aynı yaklaşım tekrar edilmez; kısa hata özeti ve değiştirilmesi gereken yaklaşım bırakılır.
+
+Asistan token/çalışma hakkı yenilendiğinde kendi kendine uyanıp başlayamaz. Kullanıcı saat geldiğinde ister kontrol eder ister yalnız `Hadi devam edelim` yazar; aktif kontrol noktasından döngü tekrar başlar. Sistem kesin yenilenme saatini göstermiyorsa saat tahmin edilmez.
+
+## 8. Dosya büyüklüğü ve token kontrolü
+
+- Bu dosyada yalnız güncel görev, iş kuyruğu ve son 10 çalışma kaydı tutulur.
+- Tamamlanan eski kayıtlar dosyadan kaldırılabilir; Git geçmişinde korunur.
+- Kaynak dosyaların tamamı yerine önce `rg`/arama ve ilgili satırlar okunur.
+- Daha önce doğrulanan ve değişmeyen testler gereksiz yere tekrarlanmaz.
+- Sonuçlar kısa biçimde yazılır: `STATUS / RESULT / ERRORS / NEXT_ACTION`.
+- Deterministik hesaplama ve kontroller AI yerine kod/test ile yapılır.
+- Şifre, API anahtarı, erişim belirteci veya kişisel veri bu dosyaya yazılmaz.
+
+## 9. PostgreSQL ve migration kuralları
+
+- Veritabanı PostgreSQL'dir; backend Async SQLAlchemy kullanır.
+- Şema değişiklikleri Alembic revision dosyalarıyla sürümlenir.
+- `create_all()` mevcut tabloyu güncelleyen migration yöntemi olarak kullanılmaz.
+- Ürün oluşturma ve teklif satırına ekleme tek PostgreSQL transaction içinde yapılır.
+- İkinci adım başarısızsa ilk adım geri alınır.
+- Migration önce test veritabanında uygulanır.
+- Üretim migration'ından önce doğrulanmış yedek ve geri dönüş yöntemi bulunur.
+- Eski teklif ve revizyonlar migration sırasında değiştirilmez.
+
+## 10. Teklif Pro — Astra/Polaris bağlantı tasarımı
+
+### Temel ilke
+
+Astra, Teklif Pro'nun sahibi veya çalışması için gereken bir parçası değildir. Astra öneri, analiz ve görev desteği sağlayan ayrı bir sistemdir. Kullanıcı nihai karar sahibidir.
+
+### Şimdi hazırlanacak, şimdi uygulanmayacak uyumluluk
+
+Teklif Pro geliştirilirken ileride entegrasyonu zorlaştırmamak için:
+
+- API `/api/v1` gibi sürümlü kalır.
+- Teklif, revizyon, müşteri, ürün ve görevler değişmez benzersiz kimlik taşır.
+- `created_at`, `updated_at`, `created_by` ve değişiklik nedeni alanları korunur.
+- Teklif revizyonları yeni kayıt olur; eski kayıt yerinde değiştirilmez.
+- OpenAPI sözleşmesi üretilir ve entegrasyon testlerinde kontrol edilir.
+- İş mantığı Flutter ekranına gömülmez; FastAPI servis/alan katmanında tutulur.
+- Önemli işlemler denetlenebilir olay/audit kaydı üretir.
+
+Bu hazırlıklar Astra entegrasyonunu bugün geliştirmek anlamına gelmez.
+
+### Entegrasyon fazları
+
+#### Faz A — Bağlantı yok
+
+- Teklif Pro bağımsız geliştirilir ve test edilir.
+- Revizyon, snapshot, fiyat, katalog ve yetki sistemi tamamlanır.
+- Astra tamamlanmadan entegrasyon kodu eklenmez.
+
+#### Faz B — Salt-okuma destek
+
+Astra yalnız kontrollü API üzerinden aşağıdaki gibi dar izinler alabilir:
+
+- `products:read`
+- `customers:read`
+- `quotes:read`
+- `quote_history:read`
+- `analytics:read`
+
+Kurallar:
+
+- PostgreSQL'e doğrudan erişim yoktur.
+- Maliyet, kişisel veri ve muhasebe alanları varsayılan olarak kapalıdır.
+- Her çağrı aktör, zaman, amaç ve sonuçla loglanır.
+- Sayfalama, oran sınırı ve zaman aşımı bulunur.
+- Astra erişimi tek düğmeyle kapatılabilir.
+
+#### Faz C — Öneri modu
+
+Astra şunları önerebilir ama uygulayamaz:
+
+- Benzer eski teklifler.
+- Eksik ürün veya aksesuarlar.
+- Uygun kamera/NVR/HDD/PoE seçenekleri.
+- Fiyat veya iskonto anormallikleri.
+- Müşteri çakışmaları.
+- Teklif açıklaması ve PDF taslakları.
+
+Öneri ayrı bir taslak kaydı olur; Teklif Pro'nun canlı iş verisini değiştirmez. Bağımsız doğrulayıcı öneriyi teknik kurallara göre kabul veya reddedebilir; kullanıcı istediği zaman inceleyebilir.
+
+#### Faz D — Sınırlandırılmış otonom yazma
+
+Astra, önceden tanımlanmış geliştirme/test politikası içinde:
+
+- Yeni teklif taslağı hazırlayabilir.
+- Taslak satır önerebilir.
+- Revizyon taslağı başlatabilir.
+- Test verisi oluşturup silebilir.
+
+Ancak:
+
+- Gerçek müşteriye gönderme, teklifi iş açısından onaylama, üretim stok düşme, maliyet değiştirme ve canlı kayıt silme bu otonom geliştirme döngüsünün dışındadır.
+- Geliştirme/test yazmaları yalnız izole test verisi veya taslak kayıtlarla sınırlıdır.
+- Teklif Pro bütün yazmalarda kendi iş ve yetki kurallarını uygular.
+- İstekler `idempotency_key` taşır; tekrar gönderim çift kayıt oluşturmaz.
+- Kim/neyin yazdığı, doğrulama sonucu ve zaman kaydedilir.
+- Genel durdurma anahtarı yazma kanalını anında kapatır.
+
+### Gelecekte olay aktarımı gerekirse
+
+Teklif Pro değişikliği ile Astra'ya bildirim iki bağımsız yazma olarak yapılmaz. Gerektiğinde aynı PostgreSQL transaction'ında iş kaydıyla birlikte bir outbox olayı kaydedilir; ayrı çalışan aktarım bileşeni bunu Astra'ya iletir. Tüketici aynı olayı tekrar alsa da çift işlem yapmayacak biçimde idempotent olur.
+
+Bu mekanizma ihtiyaç oluşmadan kurulmaz.
+
+## 11. Astra güvenlik ve denetim kapıları
+
+- Varsayılan politika: erişimi reddet; gereken izni açıkça ver.
+- Okuma ve yazma izinleri ayrıdır.
+- Yetki, görev için gereken en küçük kapsamdadır.
+- Erişim kısa ömürlü ve iptal edilebilirdir.
+- Astra kendi yetkisini artıramaz.
+- Astra güvenlik kurallarını, logları, görev sınırlarını veya genel durdurmayı kapatamaz.
+- Kritik eylemler değiştirilemez denetim kaydına girer.
+- Hassas veri yanıta gerekmiyorsa Astra'ya gönderilmez.
+- Entegrasyon kesildiğinde Teklif Pro hata vermeden bağımsız çalışmaya devam eder.
+
+## 12. Ana iş sırası
+
+### Faz 1 — Güvenli temel
+
+1. Güncel Flutter ve FastAPI kaynaklarını doğrula.
+2. PostgreSQL şemasını ve migration durumunu salt-okuma incele.
+3. Yedek/geri dönüş yaklaşımını doğrula.
+4. Alembic baseline yapısını kur ve test et.
+
+### Faz 2 — v0.7.9 katalog mirasını güvenli taşıma
+
+5. v0.7.9 paketini değişmez salt-okuma referans ve alan manifesti olarak kaydet.
+6. Yeni ürün modeline liste fiyatı, tedarikçi, kullanıcı dostu ad, teklif kısa
+   açıklaması, etiketler, eşleştirme kodları ve kaynak PDF/sayfa alanlarını ekle.
+7. Mevcut Flutter alanlarını geriye uyumlu koruyarak USD/EUR fiyat modelini tamamla.
+8. 700 ürün için yazmadan önce dry-run eşleştirme/çakışma raporu üret.
+9. 548 görsel için dosya varlığı, çift eşleşme ve kayıp görsel manifesti oluştur.
+10. Katalog ve görselleri idempotent ve transaction'lı içe aktarma aracıyla taşı.
+11. Dokuz hızlı teklif şablonunu ve v0.7.9 hesap kurallarını ayrı kabul testlerine dönüştür.
+
+### Faz 3 — Tekliften ürün oluşturma
+
+12. Flutter ile uyumlu ürün CRUD API'sini ve SKU/barkod çakışmasını tamamla.
+13. Ürün bulunamadığında `Yeni ürün oluştur` seçeneğini göster.
+14. `Sadece bu teklife ekle` akışını tamamla.
+15. `Kataloğa kaydet ve teklife ekle` akışını tek transaction ile tamamla.
+16. Marka/model, kısa ad ve eşleştirme kodlarıyla benzer ürün uyarısı ver.
+
+### Faz 4 — Teklif bütünlüğü ve revizyon
+
+17. Teklif satırı katalog/fiyat/kur snapshot yapısını kur.
+18. R0/R1/R2 revizyon modelini kur.
+19. Taslak düzenleme, revizyon ve yeni teklif olarak kopyalamayı ayır.
+20. Eski revizyonların değişmediğini regresyon testiyle doğrula.
+
+### Faz 5 — Günlük kullanım
+
+21. Çift tık düzenleme, sağ tık silme ve satır sıralama.
+22. Toplu iskonto ve satır bazlı override.
+23. Döviz modeli ve teklifin sabit TL karşılığı.
+24. Müşteri eşleştirme ve eski teklif müşterileri.
+
+### Faz 6 — Hızlı teklif ve çıktı
+
+25. Hızlı teklif akışlarını taşınan gerçek katalogla birleştirme.
+26. HDD %25 gün azaltma, %15 pay, disk yuvası/TB ve PoE kurallarını port etme.
+27. Sade/Kurumsal/Teknik PDF ve satıcı stili.
+
+### Faz 7 — Sonraki modüller
+
+28. Servis formu.
+29. Stok, fatura, barkod ve onayda stok düşme.
+30. Maliyet, kâr, marj, muhasebe ve masraflar.
+31. Android arayüzü.
+
+### Faz 8 — Astra bağlantısı
+
+32. Teklif Pro kendi başına kararlı olduktan ve Astra tamamlandıktan sonra salt-okuma adaptörü.
+33. Yetki, audit, oran sınırı ve kapatma testleri.
+34. Bağımsız doğrulamalı öneri modu.
+35. İleride gerekirse yalnız test/taslak alanında sınırlandırılmış otonom yazma modu.
+
+## 13. Aktif kontrol noktası
+
+### ŞİMDİKİ TEK GÖREV
+
+```text
+TASK_ID: TP-004
+BAŞLIK: v0.7.9 görsel manifest — dosya varlığı, çoklu eşleşme ve kayıp görsel raporu
+DURUM: HAZIR
+AMAÇ: 548 görsel dosyasını ve 700 ürün kaydındaki image referanslarını karşılaştırarak
+  hangi görsellerin mevcut, eksik veya birden fazla ürüne eşlenmiş olduğunu ölçmek
+KAPSAM: Salt-okuma görsel manifest; GudeTeklif_v0_7_9_paket/assets içindeki gerçek
+  dosyaları tarar, JSON kaynaklardaki image alanlarıyla eşleştirir
+KAPSAM_DIŞI: Görsel kopyalama/değiştirme, DB yazma, canlı API/DB
+KABUL: Her görsel dosyası için var/yok durumu; çoklu ürün eşlemesi; referans ama
+  dosya yok; dosya var ama referanssız (orphan); deterministik çıktı; testler
+TEST: Küçük fixture unit testi + GudeTeklif_v0_7_9_paket gerçek görsel sayım doğrulaması
+GERİ_ALMA: Yeni dosyalar eklenecek, mevcut kod değişmeyecek; git revert 0d5701b
+```
+
+### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-003A3 tamamlandı. Dört kaynak JSON (seed 464, v072 36, v073 96, v075 104) salt-okuma
+  olarak analiz edildi. Toplam 700 kayıt. USD 693, EUR 7. Tam tekrar yok (match_key çakışması: 0).
+  Legacy key çakışması yok. 5 normalize-ad çakışma grubu (hepsi Makim/Makim+ZKTeco aynı ürün,
+  farklı marka etiketi — seed dosyasında mükerrer marka yazımı). 19 görsel birden fazla ürüne
+  eşlenmiş (v073 interkom serisi — aynı görseli paylaşan model ailesi). 132 kayıt görselsiz,
+  51 kayıt fiyat yok (null), 1 kayıt fiyat sıfır. seed kaynağında display_name/offer_description/
+  tags/product_type/system_type/supplier alanları yok (464 kayıt) — v072 sonrasında eklenen alanlar.
+  Deterministik: aynı girdi aynı çıktıyı üretiyor.
+  Depo Yapısı: G: (`TeklifPro_Flutter_Kaynak_2026-09-17`) kanonik çalışma kökü olarak belirlendi;
+  C: eski referans depo olarak korunacak ve dokunulmayacaktır. Devam protokolü artık doğrudan proje
+  kökünde Git ile sürümlenip takip edilmektedir.
+FILES: backend/tools/catalog_dry_run.py, backend/tests/test_catalog_dry_run.py,
+  backend/tools/catalog_dry_run_report.txt, backend/.env.example, TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 33/33 passed (27 yeni + 6 önceki), 0 başarısız,
+  1 deprecation uyarısı (starlette/anyio — önceden mevcut, değişikliğimizden değil).
+ERRORS: GÜVENLİK NOTU — Yerel `deploy.ps1` dosyasında düz metin FTP kimlik bilgileri tespit edildi.
+  Bilgiler Git'e veya protokole yazılmadı; `/deploy.ps1` doğrudan `.gitignore` kapsamına alındı.
+  Güvenli şablon olarak `deploy.example.ps1` (yalnız ortam değişkenleri kullanan ve FTPS/TLS zorunlu tutan)
+  oluşturuldu. Açık görev: Canlı sunucu FTP parolası kullanıcı tarafından değiştirilmelidir (rotasyon).
+NEXT_ACTION: TP-004 — v0.7.9 referans paketindeki 548 görselin dosya varlığı, çoklu eşleşme ve
+  kayıp durumlarını ölçen salt-okunur görsel manifest analizi ve testleri.
+RESUME_AFTER: HEMEN
+COMMIT: 0d5701b (Baseline: 7bc563d)
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-003A2 tamamlandı. Mevcut ürün alanları korunarak v0.7.9 katalog mirası için display name, teklif açıklaması, tedarikçi, etiketler, eşleştirme kodları, liste fiyatı, kaynak görsel/PDF/sayfa, import kaynağı ve benzersiz legacy key alanları ayrı `0003` migration'ıyla eklendi. Henüz veri içe aktarılmadı.
+FILES: `backend/app/models/product.py`, `backend/alembic/versions/0003_product_catalog_metadata.py`, `backend/tests/test_product_metadata_migration.py`, `backend/tests/test_product_migration.py`
+TEST: Compile PASS; backend pytest 6 passed, 1 bağımlılık deprecation uyarısı. `0003` upgrade/downgrade ve `0002` temel şema sınırı doğrulandı.
+ERRORS: Canlı PostgreSQL testi yapılmadı; geçici SQLite kullanıldı. Liste fiyatı mevcut `price_currency` alanıyla USD/EUR destekler; gerçek kayıt eşleştirmesi dry-run aşamasında doğrulanacak.
+NEXT_ACTION: TP-003A3 ile dört katalog JSON kaynağını veritabanına yazmadan analiz eden deterministik dry-run raporu oluştur.
+RESUME_AFTER: HEMEN
+COMMIT: 0e6b9d2
+```
+
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: v0.7.9 referans analizi tamamlandı ve çalışma sırası revize edildi. Paket Python/Tkinter/SQLite prototipidir; yeni Flutter/FastAPI koduyla birleştirilmeyecek. Buna karşılık 700 tam anahtar bakımından benzersiz ham ürün (693 USD, 7 EUR), 548 görsel, 9 hızlı teklif şablonu, kaynak fiyat listeleri ve doğrulanmış HDD/PoE/fare kuralları yeni sisteme taşınacak. Ürün CRUD, alan kaybını önlemek için katalog şeması tamamlanana kadar bir adım ertelendi.
+FILES: `TEKLIF_PRO_DEVAM_PROTOKOLU.md`; salt-okuma referans `GudeTeklif_v0_7_9_paket.zip`
+TEST: ZIP kimliği, teknoloji/import yapısı, JSON kayıt sayıları, exact-key tekrarları, para birimi dağılımı ve görsel/şablon sayıları salt-okuma doğrulandı.
+ERRORS: Ham kayıtlarda exact-key tekrarı yok; ancak model kodu/benzer ad düzeyindeki olası eşleşmeler dry-run görevinde ayrıca ölçülmeli. Kaynak pakette çalışan kullanıcı SQLite veritabanı yok; yalnız seed/addition verileri var.
+NEXT_ACTION: TP-003A2 ile katalog metadata alanlarını yeni migration olarak ekle; daha önce commit edilmiş `0002_products` revision'ını değiştirme.
+RESUME_AFTER: HEMEN
+COMMIT: Yok
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-003A tamamlandı. Flutter ürün modeliyle uyumlu `products` tablosu ve SQLAlchemy modeli eklendi. SKU/barkod benzersizliği, taksonomi, stok, USD/EUR için para birimi alanı ve gelecekteki katalog görselleri için `image_url` hazırlandı.
+FILES: `backend/app/models/product.py`, `backend/app/models/__init__.py`, `backend/alembic/env.py`, `backend/alembic/versions/0002_products.py`, `backend/tests/test_product_migration.py`, `backend/tests/test_database.py`
+TEST: Compile PASS; backend pytest 5 passed, 1 bağımlılık deprecation uyarısı. Ürün migration upgrade/downgrade doğrulandı.
+ERRORS: Canlı PostgreSQL testi yapılmadı; geçici SQLite yalnız migration davranışını doğruladı.
+NEXT_ACTION: TP-003B ile Flutter uyumlu ürün CRUD API'sini ve çakışma kontrollerini ekle.
+RESUME_AFTER: HEMEN
+COMMIT: e885bac
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-002B tamamlandı. Async SQLAlchemy bağlantısı, session yaşam döngüsü, secretsız `.env.example` ve boş Alembic baseline kuruldu.
+FILES: `backend/.env.example`, `backend/app/database.py`, `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/script.py.mako`, `backend/alembic/versions/0001_baseline.py`, `backend/tests/test_database.py`
+TEST: Compile PASS; backend pytest 4 passed, 1 bağımlılık deprecation uyarısı. Geçici SQLite üzerinde baseline upgrade/downgrade PASS.
+ERRORS: Canlı PostgreSQL veya üretim şeması kullanılmadı.
+NEXT_ACTION: Ürün katalog kalıcılık modelini ayrı migration olarak oluştur.
+RESUME_AFTER: TAMAMLANDI
+COMMIT: 9848ba5
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-002A tamamlandı. Eksik backend yerine doğrulanmış Flutter `/api/v1` sözleşmesini temel alan temiz FastAPI iskeleti oluşturuldu. `/api/v1/health` ve OpenAPI sözleşmesi eklendi. Ortam dosyası veya varsayılan parola eklenmedi; canlı sistemle bağlantı kurulmadı.
+FILES: `.gitignore`, `backend/requirements.txt`, `backend/requirements-dev.txt`, `backend/pytest.ini`, `backend/app/__init__.py`, `backend/app/config.py`, `backend/app/main.py`, `backend/tests/test_health.py`
+TEST: `python -m compileall -q app tests` PASS; `python -m pytest` 2 passed, 1 bağımlılık deprecation uyarısı.
+ERRORS: Flutter SDK hâlâ bu ortamda yok; backend test ortamı `.venv` içinde hazırlandı. Eski backend kaynakları bulunmadığı için mevcut üretim şemasıyla geriye uyumluluk iddia edilmiyor.
+NEXT_ACTION: TP-002B ile SQLAlchemy async bağlantı ve boş Alembic baseline'ı kurup geçici test veritabanında ileri/geri doğrula.
+RESUME_AFTER: HEMEN
+COMMIT: a31a63c
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-001B statik istemci matrisi tamamlandı. Teklif formunda manuel kalem ve manuel USD fiyat, düğmeyle kalem silme, USD/TRY kur snapshot'ı ve toplam TL mevcut. Ayrı ürün sayfasına giden `Yeni Ürün` yolu var; kaydedilmemiş yeni teklif taslağını koruduğu garanti edilmiyor. Revizyon, toplu/satır iskontosu, satır sıralama, sağ tık/çift tık, ürün görseli, hızlı teklif ve EUR akışı yok. Ürün CRUD, taksonomi, barkod ve stok alanları var; form fiyat para birimini USD'ye sabitliyor. Dört temel test var, `integration_test/` yok. Flutter SDK bu çalışma ortamında bulunmadı.
+FILES: Kaynak değişikliği yok; inceleme `current_flutter_source` üzerinde yapıldı.
+TEST: Hedefli `rg`/dosya envanteri ve yönlendirme akışı salt-okuma incelendi; gerçek API/DB çağrısı yapılmadı.
+ERRORS: Çalıştırılabilir Flutter analiz/test ortamı yok; backend kaynağı yok.
+NEXT_ACTION: Gerçek FastAPI/Alembic kaynak paketini secretsız salt-okuma doğrula.
+RESUME_AFTER: BACKEND KAYNAĞI GELDİĞİNDE
+COMMIT: Yok
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-SEC-001 güvenli kaynak tabanı tamamlandı. Proje dokümanındaki düz metin bağlantı/sır değerleri yer tutucularla değiştirildi; kök `.gitignore` ile `.env`, anahtarlar, yerel ayarlar, cache ve derleme çıktıları dışlandı. Temiz Flutter kaynak arşivi üretildi.
+FILES: `current_flutter_source/CLAUDE.md`, `current_flutter_source/.gitignore`, `TeklifPro_Flutter_Kaynak_2026-09-17.zip`
+TEST: Hassas bağlantı kalıbı taraması PASS; ignore kuralları PASS; Git çalışma ağacı temiz.
+ERRORS: Kaynakta yer almış gerçek sır artık ifşa olmuş kabul edilmeli; sunucu tarafında döndürme işlemi kullanıcı/yetkili yönetici tarafından yapılmalı. Flutter SDK olmadığı için uygulama testleri bu dokümantasyon görevinde çalıştırılmadı.
+NEXT_ACTION: TP-001C için backend kaynak paketini al; ayrı olarak güvenli zamanda sunucu sırrını döndür.
+RESUME_AFTER: BACKEND KAYNAĞI GELDİĞİNDE
+COMMIT: 28ed6be
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-001A tamamlandı. Yüklenen 86 MB paket gerçek Flutter istemcisidir ve eski Python/Excel v0.7.x projesi değildir. `pubspec.yaml` sürümü 1.0.0+1, Dart sınırı ^3.11.1; `lib/` altında 90 kaynak, `test/` altında 4 test ve Windows runner yapısı bulundu. FastAPI, Alembic ve `integration_test/` pakette yok. Teklifte manuel kalem/fiyat, kalem silme düğmesi, USD→TRY kur snapshot'ı ve toplam TL görünümü mevcut; revizyon, iskonto, sıralama, sağ/çift tık, ürün görseli ve hızlı teklif bulunmadı. Ürün CRUD/taksonomi/barkod/stok alanları mevcut ancak fiyat para birimi formda USD'ye sabit. Kaynak notlarından birinde düz metin sunucu sırrı bulundu; değer bu protokole kopyalanmadı ve döndürülmesi gerekiyor.
+FILES: TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: ZIP bütünlüğü ve kaynak envanteri salt-okuma incelendi. API/DB çağrısı yapılmadı; protokol gereği `flutter analyze` ve `flutter test` bu görevde çalıştırılmadı. Ayrıca çalışma ortamında Flutter SDK bulunmadığı doğrulandı.
+ERRORS: FastAPI/PostgreSQL migration kaynakları pakette yok. `integration_test/` yok. Paket Git geçmişi içermediği için branch/commit doğrulanamıyor. Hassas bilgi içeren proje notu kaynak güvenliği riski oluşturuyor.
+NEXT_ACTION: TP-001B kapsamında teklif ve ürün akışının mevcut davranış/test matrisini çıkar; backend gerektirmeyen ilk küçük istemci görevini belirle. FastAPI/Alembic değişikliği gerekirse gerçek backend kaynağı gelene kadar uydurma dosya oluşturma.
+RESUME_AFTER: HEMEN
+COMMIT: Yok
+```
+
+## 14. Araştırma dayanakları
+
+- Git, commit'lerin mantıksal olarak ayrı ve kolay geri alınabilir değişiklikler olmasını önerir: https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project
+- Flutter, çok sayıda hızlı unit/widget testi ve önemli akışlar için yeterli integration testi yaklaşımını açıklar: https://docs.flutter.dev/testing/overview
+- FastAPI, endpoint'lerin `TestClient` ve `pytest` ile hedefli test edilmesini destekler: https://fastapi.tiangolo.com/tutorial/testing/
+- Alembic migration ortamı kaynak kodla birlikte tutulur ve sıralı revision geçmişi oluşturur: https://alembic.sqlalchemy.org/en/latest/tutorial.html
+- PostgreSQL transaction'ları birden çok adımı tek “ya hep ya hiç” işlemine dönüştürür: https://www.postgresql.org/docs/current/tutorial-transactions.html
+- OWASP, API işlevlerinde varsayılan reddetme ve rol/işlev bazında açık yetki verilmesini önerir: https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/
+- FastAPI, uygulama ve kullanıcılar için ayrıntılı OAuth2 izin kapsamlarını OpenAPI ile birlikte destekler: https://fastapi.tiangolo.com/advanced/security/oauth2-scopes/
+- Transactional Outbox yaklaşımı, iş verisi ile entegrasyon olayını aynı transaction'da saklayarak kayıp ve hayalet olay riskini azaltır: https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-outbox-cosmos
