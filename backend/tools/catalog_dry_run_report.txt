@@ -1,0 +1,131 @@
+﻿Veri dizini: G:\Drive'ım\antigv\teklif pro\GudeTeklif_v0_7_9_paket\data
+
+============================================================
+  TP-003A3 -- Katalog Dry-Run Raporu
+============================================================
+
+Toplam kayit          : 700
+
+--- Para Birimi Dagilimi ---
+  EUR       :    7
+  USD       :  693
+
+--- Kaynak Bazinda Sayi ---
+  seed                          :  464
+  v072                          :   36
+  v073                          :   96
+  v075                          :  104
+
+--- Eksik Zorunlu Alanlar ---
+  category            :    0 kayit eksik
+  brand               :    0 kayit eksik
+  name                :    0 kayit eksik
+  list_price          :   51 kayit eksik
+  currency            :    0 kayit eksik
+
+--- Eksik Opsiyonel Alanlar ---
+  description         :   12 kayit eksik
+  display_name        :  464 kayit eksik
+  offer_description   :  464 kayit eksik
+  image               :  132 kayit eksik
+  source_pdf          :   36 kayit eksik
+  source_page         :   88 kayit eksik
+  supplier            :  480 kayit eksik
+  tags                :  464 kayit eksik
+  match_codes         :  607 kayit eksik
+  product_type        :  464 kayit eksik
+  system_type         :  464 kayit eksik
+
+--- Fiyat Durumu ---
+  Fiyat alani yok (null)     : 51
+  Fiyat sifir (0.0)          : 1
+  Fiyat yok ornekler (ilk 5):
+    - Makim / ZKTeco | BG-LCD 100 OTOPARK BARİYER SET (3 mt) [seed]
+    - Makim / ZKTeco | BG-SPB200 OTOPARK BARİYER SET [seed]
+    - Makim / ZKTeco | BGM1045 (4 mt) [seed]
+    - Makim / ZKTeco | BGM1060 (6 mt) [seed]
+    - Makim / ZKTeco | BGM2000 OTOPARK BARİYER SET (3 mt) [seed]
+  Fiyat sifir ornekler (ilk 5):
+    - Makim | MW 10 Wiegand Mf 13,56 Mhz Kart Okuyucu (IP 68) [seed]
+
+--- Tam Tekrarlar (ayni match_key) ---
+  Tekrar sayisi: 0
+
+--- Normalize Adda Cakisma (benzer urunler, farkli kaynak/marka) ---
+  Toplam norm_name cakisma grubu     : 5
+  Farkli kaynak/marka iceren gruplar : 5
+  norm='cmp-bg-seri̇si̇-emn-fotoseli̇-12-24vac-dc-emfb': markalar={'Makim / ZKTeco', 'Makim'}, kaynaklar=['seed']
+    -> CMP BG SERİSİ EMN. FOTOSELİ 12/24VAC-DC (EMFB)
+    -> CMP BG SERİSİ EMN. FOTOSELİ 12/24VAC-DC (EMFB)
+  norm='cmp-bg-seri̇si̇-flaşör-24v-dc-220v-ac-fl': markalar={'Makim / ZKTeco', 'Makim'}, kaynaklar=['seed']
+    -> CMP BG SERİSİ FLAŞÖR (24V DC-220V AC) FL
+    -> CMP BG SERİSİ FLAŞÖR (24V DC-220V AC) FL
+  norm='cmp-bg-seri̇si̇-fotosel-ayaği-emfp-ve-emfb-i̇çi̇n': markalar={'Makim / ZKTeco', 'Makim'}, kaynaklar=['seed']
+    -> CMP BG SERİSİ FOTOSEL AYAĞI (EMFP VE EMFB İÇİN)
+    -> CMP BG SERİSİ FOTOSEL AYAĞI (EMFP VE EMFB İÇİN)
+  norm='cmp-bg-seri̇si̇-pi̇lli̇-emn-fotoseli̇-12-24vac-dc-emfp': markalar={'Makim / ZKTeco', 'Makim'}, kaynaklar=['seed']
+    -> CMP BG SERİSİ PİLLİ EMN.FOTOSELİ 12/24VAC- DC (EMFP)
+    -> CMP BG SERİSİ PİLLİ EMN.FOTOSELİ 12/24VAC-DC (EMFP)
+  norm='cmp-bg-seri̇si̇-sesli̇-flaşör-24v-dc-220v-ac-sfl': markalar={'Makim / ZKTeco', 'Makim'}, kaynaklar=['seed']
+    -> CMP BG SERİSİ SESLİ FLAŞÖR (24V DC-220V AC) SFL
+    -> CMP BG SERİSİ SESLİ FLAŞÖR (24V DC-220V AC) SFL
+
+--- Legacy Key Cakismalari ---
+  Cakisma sayisi: 0
+
+--- Birden Fazla Urune Eslesen Gorsel ---
+  Coklu esleme sayisi: 19
+  assets/product_images_v073/TT31M.png
+    -> TT31M
+    -> TT31
+  assets/product_images_v073/TT607C-S1.png
+    -> TT607C-S1
+    -> TT607 CS2
+    -> TT607 CS4
+  assets/product_images_v073/TT603-F.png
+    -> TT603 F
+    -> TT603 F S2
+    -> TT603 F S4
+  assets/product_images_v073/TT-IPG.png
+    -> TT-IPG
+    -> DT-IPG
+  assets/product_images_v073/TT-DBC4A.png
+    -> TT-DBC4A
+    -> DBC4A1
+  ... ve 14 gorsel daha
+
+--- Gorselsiz Urunler ---
+  Gorsel alani bos : 132 kayit
+
+--- Kategori Dagilimi (26 benzersiz) ---
+  Ses Sistemi                                  :  139
+  Kamera ve Kayıt                              :   96
+  Kart Okuyucu                                 :   66
+  Kilit                                        :   50
+  Yardımcı Ekipman                             :   50
+  Switch - TP-Link                             :   37
+  Buton & Adaptör                              :   36
+  Uydu & TV Dağıtım                            :   34
+  Bariyer                                      :   30
+  Hoparlör / Mouse / Kulaklık                  :   19
+  İnterkom Aksesuarı                           :   19
+  İnterkom - 2 Kablolu                         :   18
+  Kablo & Sarf                                 :   17
+  İnterkom - IP                                :   17
+  UHF                                          :   11
+  Kayar Kapı Motoru                            :   10
+  Yangın Sistemi                               :    8
+  Monitör                                      :    7
+  İnterkom - SIP                               :    7
+  Alarm                                        :    6
+  Araç İçi Kamera                              :    5
+  Network Aksesuarı                            :    5
+  Switch - Mercusys                            :    4
+  Switch - PoE                                 :    4
+  İnterkom - IP Altyapı                        :    3
+  Kamera Aksesuarı                             :    2
+
+============================================================
+  Rapor sonu
+============================================================
+
