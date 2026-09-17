@@ -357,18 +357,44 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-006
-BAŞLIK: v0.7.9 dokuz hızlı teklif şablonu ve hesap kurallarını kabul testlerine dönüştürme
+TASK_ID: TP-007
+BAŞLIK: Flutter ile uyumlu ürün CRUD API'si ve SKU/barkod çakışma kontrolleri
 DURUM: HAZIR
-AMAÇ: v0.7.9 referans paketindeki 9 hızlı teklif şablonu ve hesap kurallarını (HDD %25 gün azaltma, %15 pay, disk yuvası/TB, PoE) doğrulanmış kabul testlerine dönüştürmek
-KAPSAM: Şablon ve kural analizi, test senaryoları, kabul kriterleri
-KAPSAM_DIŞI: Canlı teklif oluşturma, üretim veritabanı yazması
-KABUL: 9 şablon ve kuralların doğrulanması, testlerin geçmesi
-TEST: pytest ile hızlı teklif ve hesaplama testleri
-GERİ_ALMA: Yeni test ve araç dosyaları eklenecek, önceki testler korunacak
+AMAÇ: Flutter istemcisinin ürün listeleme, arama, ekleme, güncelleme ve pasife alma işlemlerini karşılayan FastAPI ürün CRUD API'sini ve benzersizlik/çakışma kontrollerini tamamlamak
+KAPSAM: FastAPI product router, Pydantic şemaları, servis katmanı, SKU/barkod kontrolleri
+KAPSAM_DIŞI: Canlı veritabanı yazması, Flutter istemci değişikliği
+KABUL: Tüm CRUD endpoint'lerinin test edilmesi, çakışma durumlarında 409 dönmesi, testlerin geçmesi
+TEST: pytest ile ürün CRUD API testleri
+GERİ_ALMA: Yeni router ve testler eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-006B UI-bağımsız hızlı teklif hesap motoru ve kabul testleri tamamlandı.
+  - backend/tools/quick_quote_calculator.py oluşturuldu:
+    - Saf Python input->output fonksiyonları (Tkinter, UI, DB, SQLAlchemy, session bağımlılığı SIFIR).
+    - Merkezi bitrate tablosu (2/4/5/6/8 MP x H.265+/H.265/H.264) ve manuel override desteği; bilinmeyen kombinasyonlar için sessiz tahmin engellendi (ValueError).
+    - Kayıt günü %25 düşürme (30 gün -> 22.5 gün); sıfır veya negatif gün engeli.
+    - Doğrulanmış v0.7.9 depolama formülü (%15 ek kapasite güvenlik payı dahil: 13 kamera, 2.4 Mbps, 30 gün -> 8.72 TB).
+    - Kayıt cihazı uygunluk değerlendirmesi: yetersiz kanal, yetersiz SATA yuvası, bilinmeyen SATA yuvası (2+ disk için) ve yetersiz max TB filtreleri.
+    - Minimum yeterli kanal kapasitesine göre deterministik kayıt cihazı seçimi.
+    - Ağ trafiği + %25 pay üzerinden 80 Mbps Gigabit eşiği (80.00 -> 100 Mbps, 80.01 -> 1000 Mbps).
+    - PoE switch adedi hesabı: ceil(endpoints / usable_ports), 4/6/8/16 port desteği, 0 endpoint -> 0 switch.
+    - IP interkom uç sayısı: monitor + panel + console toplamı.
+    - Sarf çarpanları: 30m kablo/uç, 2x konnektör, 1x buat/kamera, 1x sarf seti, 3m spiral, 5m kanal.
+    - Dokuz şablon kimliği (ANALOG_CAMERA, IP_CAMERA, TWO_WIRE_INTERCOM, IP_INTERCOM, SIP_INTERCOM, WIRED_ALARM, WIRELESS_ALARM, ADDRESSABLE_FIRE, CONVENTIONAL_FIRE) merkezi ve benzersiz olarak tanımlandı.
+  - backend/tests/test_quick_quote_calculator.py içinde 24 zorunlu kabul testi (A'dan X'e) eksiksiz yazıldı ve geçti.
+FILES: backend/tools/quick_quote_calculator.py, backend/tests/test_quick_quote_calculator.py,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest 121/121 passed (24 yeni hesap motoru testi + 97 önceki test),
+  0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: Yok. Gerçek ürün SKU seçimi, katalog aktarımı ve teklif ekranı kapsam dışı bırakılmıştır.
+NEXT_ACTION: TP-007 — Flutter ile uyumlu ürün CRUD API'si ve çakışma kontrolleri (Faz 3).
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-006B)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
@@ -395,7 +421,7 @@ ERRORS: Yok. Gerçek hedef katalog eksikliği ana akışta STATUS = BLOCKED_NO_T
   olarak güvenli biçimde korunmaktadır.
 NEXT_ACTION: TP-006 — v0.7.9 dokuz hızlı teklif şablonu ve hesap kurallarının kabul testlerine dönüştürülmesi.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-005C-2)
+COMMIT: eb87cf0 (TP-005C-2)
 ```
 
 ```text
