@@ -1,6 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
 from .config import get_settings
+from .routers import products_router
 
 
 def create_app() -> FastAPI:
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
             "version": settings.app_version,
         }
 
+    router.include_router(products_router)
     application.include_router(router)
     return application
 

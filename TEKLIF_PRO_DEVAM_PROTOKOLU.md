@@ -357,18 +357,49 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-007
-BAŞLIK: Flutter ile uyumlu ürün CRUD API'si ve SKU/barkod çakışma kontrolleri
+TASK_ID: TP-008
+BAŞLIK: Ürün bulunamadığında 'Yeni ürün oluştur' seçeneği ve teklif entegrasyonu hazırlığı
 DURUM: HAZIR
-AMAÇ: Flutter istemcisinin ürün listeleme, arama, ekleme, güncelleme ve pasife alma işlemlerini karşılayan FastAPI ürün CRUD API'sini ve benzersizlik/çakışma kontrollerini tamamlamak
-KAPSAM: FastAPI product router, Pydantic şemaları, servis katmanı, SKU/barkod kontrolleri
-KAPSAM_DIŞI: Canlı veritabanı yazması, Flutter istemci değişikliği
-KABUL: Tüm CRUD endpoint'lerinin test edilmesi, çakışma durumlarında 409 dönmesi, testlerin geçmesi
-TEST: pytest ile ürün CRUD API testleri
-GERİ_ALMA: Yeni router ve testler eklenecek, önceki testler korunacak
+AMAÇ: Teklif hazırlama ekranında aranan ürün bulunamadığında hızlı ürün oluşturma akışını ve benzer ürün tespit mantığını hazırlamak
+KAPSAM: FastAPI quote/product adaptörleri, benzerlik denetleyicisi
+KAPSAM_DIŞI: Canlı PostgreSQL bağlantısı, Flutter istemci değişikliği
+KABUL: Benzer ürün uyarılarının üretilmesi, testlerin geçmesi
+TEST: pytest ile benzer ürün ve tekliften ürün oluşturma testleri
+GERİ_ALMA: Yeni servis ve testler eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-007 Flutter ile uyumlu ürün CRUD API'si ve SKU/barkod/legacy_key çakışma kontrolleri tamamlandı.
+  - backend/app/schemas/product.py oluşturuldu:
+    - ProductCreate (SKU opsiyonel, min 1 karakter isim, strip validator'ları).
+    - ProductUpdate (exclude_unset ile kısmi güncelleme; SKU ve non-nullable alanlara null/boş verilirse 422, gönderilmeyenler korunur).
+    - ProductResponse (Float tipinde sayısal/fiyat alanları, ISO 8601 created_at/updated_at, Flutter Product.fromJson tam uyumu).
+  - backend/app/services/product_service.py oluşturuldu:
+    - exc.orig analizi ile kesin SQLite ve PostgreSQL UNIQUE constraint tespiti (is_column_unique_violation); SQL metnindeki ilgisiz kelimeler unique sayılmaz.
+    - classify_and_raise_integrity_error ile her dalda kesin exception (NoReturn; normal dönüp SKU retry'a düşmez; tanınmayan hatalar 500).
+    - Otomatik SKU: Manuel SKU yoksa PRD-XXXXXXXX üretimi; commit anındaki SKU unique ihlalinde rollback + 5 denemelik retry döngüsü.
+    - Barkod ve legacy_key yazma çakışmalarında SKU retry yapılmaz; doğrudan rollback ve HTTP 409 üretilir.
+    - Soft-delete: DELETE /products/{id} ürünü is_active=False yapar (200 OK JSON döner).
+    - Listeleme: Limit verilmediğinde tüm eşleşenler döner (sessiz kesilme yok; 1001 aktif ürün testi doğrulandı).
+    - Filtre önceliği: include_inactive=True parametresi is_active filtresini ezer ve tümünü döndürür; varsayılan yalnız aktif ürünlerdir.
+  - backend/app/routers/products.py oluşturuldu ve backend/app/main.py içinde /api/v1 prefix'ine bağlandı.
+  - backend/tests/test_products_api.py içinde 37 hedefli kabul testi eksiksiz geçti.
+FILES: backend/app/schemas/product.py, backend/app/schemas/__init__.py,
+  backend/app/services/product_service.py, backend/app/services/__init__.py,
+  backend/app/routers/products.py, backend/app/routers/__init__.py,
+  backend/app/main.py, backend/tests/test_products_api.py,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall app tests PASS; pytest 158/158 passed (37 hedefli ürün CRUD testi + 78 entegrasyon testi + 43 önceki test),
+  0 başarısız; git diff --check PASS.
+WARNING: 1 adet Starlette TestClient / AnyIO DeprecationWarning mevcut (üçüncü taraf bağımlılık uyarısı, mevcut test çalıştırmalarında non-blocking).
+ERRORS: Yok. Gerçek PostgreSQL kullanılmadı, production/deploy yapılmadı, migration yapılmadı; izole bellek-içi SQLite kullanılmıştır.
+NEXT_ACTION: TP-008 — Ürün bulunamadığında 'Yeni ürün oluştur' seçeneği ve teklif entegrasyonu hazırlığı.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-007)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
