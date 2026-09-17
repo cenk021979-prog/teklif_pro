@@ -1,0 +1,189 @@
+============================================================
+  TP-004 — v0.7.9 Gorsel Manifest Raporu
+============================================================
+
+Toplam Katalog Urun Sayisi          : 700
+Diskteki Toplam Gorsel Dosyasi     : 550
+Tekil SHA-256 Icerik Hash Sayisi   : 515
+
+--- Kategori Dagilimlari ---
+  MATCHED          (Referans var, dosya diskte)       : 568
+  MISSING_FILE     (Referans var, dosya diskte YOK)   : 0
+  NO_REFERENCE     (Urunde gorsel referansi YOK)      : 132
+  SHARED_FILE      (Birden cok urunun kullandigi gorsel): 19 grup
+  ORPHAN_FILE      (Referans verilmeyen yetim dosya)  : 3
+  DUPLICATE_CONTENT(Farkli ad, ayni SHA-256 icerik)  : 24 grup
+  MULTI_MATCH      (Coklu aday gorsel eslesmesi)      : 0
+
+--- SHARED_FILE Detaylari (19 gorsel) ---
+  Gorsel: assets/product_images_v073/GMS_10x12_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/12 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/12 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x12_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/12 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/12 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x16_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/16 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/16 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x16_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/16 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/16 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x20_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/20 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/20 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x20_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/20 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/20 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x24_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/24 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/24 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x24_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/24 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/24 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x32_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/32 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/32 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x32_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/32 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/32 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x40_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/40 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/40 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x40_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/40 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/40 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x8_K.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/8 K — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/8 K — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/GMS_10x8_S.png (2 urun tarafindan kullaniliyor)
+    - TEKNİKSAT | GMS 10/8 S — TERR AKTİF [v073]
+    - TEKNİKSAT | GMS 10/8 S — TERR PASİF [v073]
+  Gorsel: assets/product_images_v073/TT-DBC4A.png (2 urun tarafindan kullaniliyor)
+    - TEKNOLINE | TT-DBC4A [v073]
+    - TEKNOLINE | DBC4A1 [v073]
+  Gorsel: assets/product_images_v073/TT-IPG.png (2 urun tarafindan kullaniliyor)
+    - TEKNOLINE | TT-IPG [v073]
+    - TEKNOLINE | DT-IPG [v073]
+  Gorsel: assets/product_images_v073/TT31M.png (2 urun tarafindan kullaniliyor)
+    - TEKNOLINE | TT31M [v073]
+    - TEKNOLINE | TT31 [v073]
+  Gorsel: assets/product_images_v073/TT603-F.png (3 urun tarafindan kullaniliyor)
+    - TEKNOLINE | TT603 F [v073]
+    - TEKNOLINE | TT603 F S2 [v073]
+    - TEKNOLINE | TT603 F S4 [v073]
+  Gorsel: assets/product_images_v073/TT607C-S1.png (3 urun tarafindan kullaniliyor)
+    - TEKNOLINE | TT607C-S1 [v073]
+    - TEKNOLINE | TT607 CS2 [v073]
+    - TEKNOLINE | TT607 CS4 [v073]
+
+--- ORPHAN_FILE Detaylari (3 dosya) ---
+  - assets/branding/gude_logo.png (424280 byte, SHA: 1295C81D56AD...)
+  - assets/company_logos/gude.jpg (232047 byte, SHA: 922A352C6E37...)
+  - assets/product_images/Yardmc_Ekipman_IZOLEBANT_2_0_4.png (5717 byte, SHA: E65A3035B17D...)
+
+--- DUPLICATE_CONTENT Detaylari (24 grup) ---
+  Hash: 0416F45E247C725E64A54BBE8BF7FEA16294F95D3F9A20179677896230339B0B (3 dosya):
+    - assets/product_images/Ses_Sistemi_T_4240DS_4_0_5.png
+    - assets/product_images/Ses_Sistemi_T_4350DS_4_0_6.png
+    - assets/product_images/Ses_Sistemi_T_4500DS_4_0_7.png
+  Hash: 0E103D9CA95951E3630E6F8516EABA30F9F9BD8DD814D0CBD0A39B869B1DE5B8 (2 dosya):
+    - assets/product_images/Ses_Sistemi_TS_003DRM_10_0_2.png
+    - assets/product_images/Ses_Sistemi_TS_3400MIX_9_0_11.png
+  Hash: 16A65CFF24269A87946C48E389F816FCEF583129828EB0FC101E7A9D1344E272 (2 dosya):
+    - assets/product_images/Ses_Sistemi_VA_P2500_2_0_13.png
+    - assets/product_images/Ses_Sistemi_VA_P4240_2_0_14.png
+  Hash: 32880735D69CECFE0150487385BBB586BF48FBCC50BDB4A4780B72D135A6A610 (2 dosya):
+    - assets/product_images_v073/TT-DBC2S.png
+    - assets/product_images_v073/TT-DBC4A.png
+  Hash: 351442E52B9A8D5A3C781EB5C5E365C09406AFDD58DF355D4E6A24A0AC78F897 (5 dosya):
+    - assets/product_images/Ses_Sistemi_VA_6000RC_2_0_8.png
+    - assets/product_images/Ses_Sistemi_VA_6100MA_2_0_2.png
+    - assets/product_images/Ses_Sistemi_VA_6100RM_2_0_7.png
+    - assets/product_images/Ses_Sistemi_VA_6100RT_2_0_5.png
+    - assets/product_images/Ses_Sistemi_WA_6100MS_2_0_3.png
+  Hash: 44ADACC0BF6DA203F6A5DA5A8659437FB1FBE92C236747FDAEF78E89D780F2A7 (2 dosya):
+    - assets/product_images_v075/Hikvision_DS-7104HGHI-K1_p5_r3.png
+    - assets/product_images_v075/Hikvision_DS-7108HGHI-K1_p5_r9.png
+  Hash: 5EFF13C5413D138F3F5ED55BF3FE72EB7A42A6545BBAA368989136CDE20D3756 (2 dosya):
+    - assets/product_images/Ses_Sistemi_T_671F_5_0_14.png
+    - assets/product_images/Ses_Sistemi_T_675F_6_0_2.png
+  Hash: 64DFB03784B8C50EE9BE9F006696BBA3636684D32D16AD9D7B0A1EB0A3C94101 (2 dosya):
+    - assets/product_images/Ses_Sistemi_TW_776C_7_0_6.png
+    - assets/product_images/Ses_Sistemi_VA_6100P85_2_0_4.png
+  Hash: 687392C24AD7EB56E33B83599D63B495E69C84E9CEFD3C15F1E703173F0099EB (2 dosya):
+    - assets/product_images_v073/TT-BDU.png
+    - assets/product_images_v073/TT-IPG.png
+  Hash: 7902225C34DBEC445716D50FBC4CDC08640E73DB44F1286B6349C078419E2F90 (2 dosya):
+    - assets/product_images/Ses_Sistemi_TS_0602A_9_0_4.png
+    - assets/product_images/Ses_Sistemi_TS_0602_9_0_3.png
+  Hash: 8779EE433DAAEA7B2C8374784AAA0B5E43B8F737476BA3F87C7E2DCE15317149 (2 dosya):
+    - assets/product_images/Ses_Sistemi_TI_1206S_4_0_16.png
+    - assets/product_images/Ses_Sistemi_TI_2406S_4_0_17.png
+  Hash: 8E20F07F674BED2992FFF455DCEFF6779ECE28B23BFE1DCA8C45377AF43A9BD3 (2 dosya):
+    - assets/product_images_v075/Hikvision_DS-7208HQHI-K1_E_p5_r10.png
+    - assets/product_images_v075/Hikvision_DS-7232HGHI-K2_p5_r17.png
+  Hash: 9CC9C30872D8E265FC265B46608AF539EE39E0E3CEF1624E9D06196A1891E79D (3 dosya):
+    - assets/product_images/Ses_Sistemi_TS_0300M_9_0_10.png
+    - assets/product_images/Ses_Sistemi_TS_0310A_10_0_1.png
+    - assets/product_images/Ses_Sistemi_TS_0310_10_0_0.png
+  Hash: A8553A2F18D995BE25772799F7BC75CA49D886DE7D43AF0ABF8A303F0847F77A (2 dosya):
+    - assets/product_images/Ses_Sistemi_TS_0308A_9_0_13.png
+    - assets/product_images/Ses_Sistemi_TS_0308_9_0_12.png
+  Hash: AC37367C764046815D03D4EC7CBFC1657919864570159940200E95B07AD38EF7 (2 dosya):
+    - assets/product_images/Ses_Sistemi_T_2350DS_4_0_2.png
+    - assets/product_images/Ses_Sistemi_T_2500DS_4_0_3.png
+  Hash: AC5527F07ACAD5A6C4A276E04476B0C4DA232D728D1DC48DDD12F3BA44F39757 (2 dosya):
+    - assets/product_images/Ses_Sistemi_T_4240UC_5_0_7.png
+    - assets/product_images/Ses_Sistemi_T_500DTB_4_0_13.png
+  Hash: CB83AF25AAB2F5ED93914AE668B24E862147C1F4808FA96C4D63A5DBEE4F0FBE (2 dosya):
+    - assets/product_images_v075/Hikvision_DS-8632NI-I8_p3_r21.png
+    - assets/product_images_v075/Hikvision_DS-8664NI-I8_p3_r24.png
+  Hash: CBA20B83EF5192DD2FEB1E05151708257D4BCF2D44347CADA1E90FA1DFA007D1 (7 dosya):
+    - assets/product_images/Ses_Sistemi_T_2120UC_5_0_4.png
+    - assets/product_images/Ses_Sistemi_T_2240UC_5_0_5.png
+    - assets/product_images/Ses_Sistemi_T_240DTB_4_0_11.png
+    - assets/product_images/Ses_Sistemi_T_350DTB_4_0_12.png
+    - assets/product_images/Ses_Sistemi_T_4120UC_5_0_6.png
+    - assets/product_images/Ses_Sistemi_T_60DTB_4_0_9.png
+    - assets/product_images/Ses_Sistemi_T_650DTB_4_0_14.png
+  Hash: CC5C9B08186E5B8D72D835DE3068C9F8D434DEB20CC47E68B0E105572AE1A3F0 (2 dosya):
+    - assets/product_images/Ses_Sistemi_T_2240ME_5_0_11.png
+    - assets/product_images/Ses_Sistemi_T_2S01_6_0_5.png
+  Hash: CCA0F03B85331E9A2F504B97E3E0C7E7E4CD05BCD5729EB16BD2AC2E16558297 (2 dosya):
+    - assets/product_images/Ses_Sistemi_TI_5006S_5_0_1.png
+    - assets/product_images/Ses_Sistemi_T_319_6_0_6.png
+  Hash: D30CBE259930A6D09BB5A6AA21030ACAEE6484D19C551412218044D036F5AD11 (3 dosya):
+    - assets/product_images/Ses_Sistemi_VA_P2240_2_0_12.png
+    - assets/product_images/Ses_Sistemi_VA_P240_2_0_10.png
+    - assets/product_images/Ses_Sistemi_VA_P500_2_0_11.png
+  Hash: DBE52488BC1B97A56EC3E300D731DA5CE80F9D6448DC81B1EFEBD81083F21100 (2 dosya):
+    - assets/product_images_v073/TGD-P424.png
+    - assets/product_images_v073/TGD-P824.png
+  Hash: DD82570E71925AA630BD634683C7659221A97A1669ABB4BB13581A4683C3D2E4 (2 dosya):
+    - assets/product_images/Ses_Sistemi_T_775HW_7_0_12.png
+    - assets/product_images/Ses_Sistemi_T_778HW_7_0_14.png
+  Hash: FFDC0222C271A0407597D12FABB15D7E6AD132D3DFBED059CDC965BBCD1C2F1B (2 dosya):
+    - assets/product_images/Ses_Sistemi_X_KS_12A35_10_0_5.png
+    - assets/product_images/Ses_Sistemi_X_TS_DP440_10_0_7.png
+
+--- NO_REFERENCE Urunler (132 urun, ilk 15 ornek) ---
+  - Makim / ZKTeco | BG-560 (6 mt) [seed] (Kategori: Bariyer)
+  - Makim / ZKTeco | BGM-460 (6 mt) [seed] (Kategori: Bariyer)
+  - Makim / ZKTeco | BGM1060 (6 mt) [seed] (Kategori: Bariyer)
+  - Makim / ZKTeco | CMP 200 OTOPARK BARİYER SET (6 mt) [seed] (Kategori: Bariyer)
+  - Makim | 1202 HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | 5009 KABLOSUZ HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | CJ-802 HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | CJ-810 2.1 HOPARLÖR SİSTEMİ [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | HF3225-3223 TAŞINABİLİR HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | J27 AC HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | MARVO MS003 BK USB KABLOLU MOUSE [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | MMS-66 KABLOSUZ HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | MY-7082 KABLOSUZ MOUSE [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | S-16 HOPARLÖR DESKTOP BİLGİSAYAR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  - Makim | S300 MİNİ HOPARLÖR [seed] (Kategori: Hoparlör / Mouse / Kulaklık)
+  ... ve 117 urun daha.
+
+============================================================
+  Rapor Sonu
+============================================================

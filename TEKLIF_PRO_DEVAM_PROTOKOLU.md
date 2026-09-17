@@ -357,21 +357,50 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-004
-BAŞLIK: v0.7.9 görsel manifest — dosya varlığı, çoklu eşleşme ve kayıp görsel raporu
+TASK_ID: TP-005
+BAŞLIK: v0.7.9 katalog ve görselleri idempotent içe aktarma aracı
 DURUM: HAZIR
-AMAÇ: 548 görsel dosyasını ve 700 ürün kaydındaki image referanslarını karşılaştırarak
-  hangi görsellerin mevcut, eksik veya birden fazla ürüne eşlenmiş olduğunu ölçmek
-KAPSAM: Salt-okuma görsel manifest; GudeTeklif_v0_7_9_paket/assets içindeki gerçek
-  dosyaları tarar, JSON kaynaklardaki image alanlarıyla eşleştirir
-KAPSAM_DIŞI: Görsel kopyalama/değiştirme, DB yazma, canlı API/DB
-KABUL: Her görsel dosyası için var/yok durumu; çoklu ürün eşlemesi; referans ama
-  dosya yok; dosya var ama referanssız (orphan); deterministik çıktı; testler
-TEST: Küçük fixture unit testi + GudeTeklif_v0_7_9_paket gerçek görsel sayım doğrulaması
-GERİ_ALMA: Yeni dosyalar eklenecek, mevcut kod değişmeyecek; git revert 0d5701b
+AMAÇ: v0.7.9 700 katalog kaydını ve doğrulanmış 548 ürün görselini veritabanına ve
+  uygulama depolama alanına idempotent ve transaction'lı biçimde aktarmak
+KAPSAM: İçe aktarma scripti, transaction sınırları, çakışma yönetimi, kabul testleri
+KAPSAM_DIŞI: Canlı PostgreSQL / production bağlantısı, Flutter arayüz değişiklikleri
+KABUL: 700 kayıt eksiksiz aktarılmalı, tekrar çalıştırmada kayıtlar çoğaltılmamalı
+  (idempotent), görseller doğru ürünlerle ilişkilendirilmeli, testler geçmeli
+TEST: SQLite test ortamında temiz import, ikinci kez çalıştırma (idempotency) testi
+GERİ_ALMA: Yeni import scripti eklenecek, önceki testler korunacak
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-004 tamamlandı. v0.7.9 referans paketindeki tüm görseller (550 toplam dosya: 548 ürün
+  görseli + 2 logo/branding) salt-okunur olarak tarandı ve SHA-256 içerik hash'leri çıkarıldı.
+  700 katalog ürünüyle karşılaştırma yapıldı:
+  - MATCHED: 568 ürün (547 tekil dosya yolunu işaret ediyor, tüm dosyalar diskte eksiksiz mevcut).
+  - MISSING_FILE: 0 (Kayıp görsel dosyası yok).
+  - NO_REFERENCE: 132 ürünün görsel referansı yok.
+  - SHARED_FILE: 19 grup (aynı görseli paylaşan ürün aileleri, örn. v073 interkom ve multiswitch).
+  - ORPHAN_FILE: 3 dosya (1 adet referans verilmeyen ürün görseli: `assets/product_images/Yardmc_Ekipman_IZOLEBANT_2_0_4.png`,
+    2 adet kurumsal logo: `assets/company_logos/gude.jpg`, `assets/branding/gude_logo.png`).
+  - DUPLICATE_CONTENT: 24 grup (farklı adlarda aynı SHA-256 içerik hash'ine sahip dosya grupları).
+  - MULTI_MATCH: 0 (Doğrudan referanslı ürünlerde belirsiz/çoklu eşleşme yok).
+  Yol normalizasyonu platform bağımsız '/' ile sağlandı, Windows case-insensitive eşleme korundu.
+  Deterministik metin raporu (`catalog_image_manifest_report.txt`) ve makine tarafından okunabilir
+  JSON manifest (`catalog_image_manifest.json`) üretildi. Referans dosyalarına hiçbir yazma yapılmadı.
+FILES: backend/tools/catalog_image_manifest.py, backend/tests/test_catalog_image_manifest.py,
+  backend/tools/catalog_image_manifest_report.txt, backend/tools/catalog_image_manifest.json,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST: python -m compileall PASS; pytest backend/tests 46/46 passed (13 yeni manifest testi + 33
+  önceki test), 0 başarısız, 1 deprecation uyarısı (starlette/anyio — önceden mevcut).
+ERRORS: Yok. 132 görselsiz ürün ve 1 referanssız ürün görseli sonraki fazlarda manuel katalog
+  zenginleştirmesi için raporda listelendi.
+NEXT_ACTION: TP-005 — v0.7.9 katalog ve görsellerini idempotent ve transaction'lı içe aktarma
+  aracıyla taşıma.
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-004)
+```
+
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
