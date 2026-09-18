@@ -372,6 +372,38 @@ GERİ_ALMA: Git commit geri alma
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-011B1
+RESULT: Yerel Katalog Aktivasyonu ve Local DB Entegrasyonu tamamlandı.
+  - Kalıcı local development veritabanı kuruldu: `backend/dev_teklif_pro.db`.
+  - Alembic migration HEAD sürümüne (`0004_quotes`) eksiksiz uygulandı.
+  - 700 kaynak ürün analiz edildi:
+    - 648 ürün (INSERT) tek atomik transaction ile yerel DB'ye yazıldı.
+    - 52 ürün REVIEW olarak güvenle ayrıldı ve DB'ye YAZILMADI (51 liste fiyatı None/boş + 1 liste fiyatı 0.0 TL).
+    - 0 çakışma (CONFLICT: 0).
+  - İdempotency kanıtlandı: Runner ikinci kez dry-run ve apply ile çalıştırıldığında 648 SKIP, 52 REVIEW, 0 INSERT, 0 yazım üretti.
+  - Product API (`/api/v1/products`) local SQLite veritabanından 648 ürünü pagination, filtre ve arama ile hatasız okudu.
+  - Pydantic şemalarında (`ProductCreate`, `ProductUpdate`, `ProductResponse`) string/csv/json `tags` ve `match_codes` normalizasyonu tamamlandı.
+  - Bellek-içi test izolasyonu (`test_m_sqlite_memory_only_no_disk_files`) güncellendi; testlerin diske kalıntı bırakmadığı ve meşru `dev_teklif_pro.db` haricinde geçici dosya bulunmadığı doğrulandı.
+  - Artık yerel geliştirme ortamında (local dev) 648 gerçek ürün katalog verisiyle tam kapasite çalışılabilir.
+FILES:
+  - `backend/tools/catalog_import_runner.py` (Oluşturuldu)
+  - `backend/tests/test_catalog_import_runner.py` (Oluşturuldu - 10 test)
+  - `backend/tests/test_local_catalog_activation.py` (Oluşturuldu - 6 test)
+  - `backend/app/schemas/product.py` (Geliştirildi - tags/match_codes normalizasyonu ve validator'ları)
+  - `backend/tests/test_catalog_import_writer.py` (Düzeltildi - test_m_sqlite_memory_only_no_disk_files)
+  - `backend/dev_teklif_pro.db` (.gitignore kapsamında, 648 ürünle hazır)
+TEST:
+  - Full backend pytest: 190 passed, 0 failed, 1 warning (%100 PASS).
+  - Local DB bütünlüğü: 648 aktif ürün, 0 pasif ürün, 0 duplicate SKU, 0 duplicate barcode, 0 boş SKU, 0 boş ad, 0 geçersiz fiyat.
+  - Alembic current: 0004_quotes (head).
+ERRORS: Yok. Production DB ve git commit işlemlerine dokunulmadı.
+NEXT_ACTION: TP-011C veya TP-010C kapsamında yerel katalog ile Flutter arayüzünün bağlanması veya teklif görsel/ek geliştirmeleri.
+RESUME_AFTER: HEMEN
+COMMIT: Yerel geliştirme aşamasında (uncommitted working tree).
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
 RESULT: TP-010B 3 PDF Stili (Sade, Kurumsal, Teknik) ve Belge Motoru tamamlandı.
 TP-010B STATUS: COMPLETED
 

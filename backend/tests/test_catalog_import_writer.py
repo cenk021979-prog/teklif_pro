@@ -581,15 +581,31 @@ def test_l_consecutive_runs_produce_same_final_snapshot(memory_session):
 
 def test_m_sqlite_memory_only_no_disk_files():
     """M) Yalnizca sqlite:///:memory: kullanilir; diskte kalici dosya olusmaz."""
+    backend_dir = Path(__file__).resolve().parents[1]
+
+    # Test oncesi disk snapshot'i
+    before_files = set()
+    for ext in ("*.db", "*.sqlite", "*.sqlite3"):
+        before_files.update(backend_dir.glob(ext))
+
     engine, session = create_memory_test_session()
     assert str(engine.url) == "sqlite:///:memory:"
     session.close()
     engine.dispose()
 
-    # Proje kokunde ve backend dizininde kalici db dosyasi olmamali
+    # Test sonrasi disk durumu: Testin kendisi hicbir yeni disk dosyasi uretmemelidir
+    after_files = set()
     for ext in ("*.db", "*.sqlite", "*.sqlite3"):
-        matches = list(Path(__file__).resolve().parents[1].glob(ext))
-        assert len(matches) == 0
+        after_files.update(backend_dir.glob(ext))
+
+    new_files = after_files - before_files
+    assert len(new_files) == 0, f"Bellek testi diske dosya sizdirdi: {new_files}"
+
+    # Diskteki mevcut dosyalar arasinda yalnizca mesru yerel DB (dev_teklif_pro.db) bulunabilir,
+    # testi kirleten istenmeyen/gecici SQLite dosyalari bulunmamalidir.
+    legitimate_local_dbs = {"dev_teklif_pro.db"}
+    unexpected_files = [p for p in after_files if p.name not in legitimate_local_dbs]
+    assert len(unexpected_files) == 0, f"Beklenmeyen gecici SQLite dosyalari bulundu: {unexpected_files}"
 
 
 # ---------------------------------------------------------------------------

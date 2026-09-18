@@ -14,6 +14,41 @@ def _strip_or_none(value: Any) -> Any:
     return value
 
 
+def _normalize_string_list(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("[") and cleaned.endswith("]"):
+            try:
+                import json
+                parsed = json.loads(cleaned)
+                if isinstance(parsed, list):
+                    items = [str(x).strip() for x in parsed if str(x).strip()]
+                    return items if items else None
+            except Exception:
+                pass
+            try:
+                import ast
+                parsed = ast.literal_eval(cleaned)
+                if isinstance(parsed, (list, tuple, set)):
+                    items = [str(x).strip() for x in parsed if str(x).strip()]
+                    return items if items else None
+            except Exception:
+                pass
+            cleaned = cleaned[1:-1].strip()
+            if not cleaned:
+                return None
+        items = [part.strip() for part in cleaned.split(",") if part.strip()]
+        return items if items else None
+    if isinstance(value, (list, tuple, set)):
+        items = [str(x).strip() for x in value if str(x).strip()]
+        return items if items else None
+    return value
+
+
 class ProductBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=240)
     product_type: str = Field(default="inventory", max_length=32)
@@ -86,6 +121,11 @@ class ProductBase(BaseModel):
                 raise ValueError("Alan boş bırakılamaz.")
         return v
 
+    @field_validator("tags", "match_codes", mode="before")
+    @classmethod
+    def clean_tags_match_codes(cls, v: Any) -> Any:
+        return _normalize_string_list(v)
+
 
 class ProductCreate(ProductBase):
     sku: str | None = Field(default=None, max_length=80)
@@ -150,6 +190,11 @@ class ProductUpdate(BaseModel):
     @classmethod
     def clean_nullable_update_strings(cls, v: Any) -> Any:
         return _strip_or_none(v)
+
+    @field_validator("tags", "match_codes", mode="before")
+    @classmethod
+    def clean_update_tags_match_codes(cls, v: Any) -> Any:
+        return _normalize_string_list(v)
 
     @model_validator(mode="after")
     def validate_non_nullable_fields_not_set_to_none(self) -> ProductUpdate:
@@ -223,3 +268,8 @@ class ProductResponse(BaseModel):
     is_active: bool = True
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("tags", "match_codes", mode="before")
+    @classmethod
+    def clean_response_tags_match_codes(cls, v: Any) -> Any:
+        return _normalize_string_list(v)
