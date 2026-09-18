@@ -141,6 +141,58 @@ def test_product_api_reads_local_catalog():
         assert any(p["id"] == prod_id for p in search_data)
 
 
+def test_real_catalog_search_queries_via_api():
+    """Gerçek 648 ürünlük yerel veritabanında Product API üzerinden çok kelimeli aramaları doğrular."""
+    db_url = f"sqlite+aiosqlite:///{DB_PATH.as_posix()}"
+    engine = create_engine(db_url)
+    session_factory = create_session_factory(engine)
+
+    app = create_app()
+
+    async def override_get_session():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override_get_session
+
+    with TestClient(app) as client:
+        # 1. 'Hikvision 4 MP' -> Marka + Açıklama
+        res1 = client.get("/api/v1/products?q=Hikvision 4 MP")
+        assert res1.status_code == 200
+        items1 = res1.json()
+        assert len(items1) >= 50
+        assert all("hikvision" in (p["brand"] or "").lower() for p in items1)
+
+        # 2. '8 port poe' -> Kelime sırası önemsiz
+        res2_a = client.get("/api/v1/products?q=8 port poe")
+        res2_b = client.get("/api/v1/products?q=poe 8 port")
+        assert res2_a.status_code == 200
+        assert res2_b.status_code == 200
+        assert len(res2_a.json()) == len(res2_b.json())
+        assert len(res2_a.json()) >= 20
+
+        # 3. 'interkom monitör' -> Türkçe karakter ve kategori + açıklama eşleşmesi
+        res3 = client.get("/api/v1/products?q=interkom monitör")
+        assert res3.status_code == 200
+        items3 = res3.json()
+        assert len(items3) >= 15
+        for p in items3:
+            haystack = f"{p['category']} {p['offer_description']} {p['name']}".lower()
+            assert "interkom" in haystack or "nterkom" in haystack or "monit" in haystack
+
+        # 4. 'DS-2CD' -> SKU prefix
+        res4 = client.get("/api/v1/products?q=DS-2CD")
+        assert res4.status_code == 200
+        assert len(res4.json()) >= 25
+        assert all("ds-2cd" in (p["sku"] or "").lower() or "ds-2cd" in (p["name"] or "").lower() for p in res4.json())
+
+        # 5. '16 kanal nvr'
+        res5 = client.get("/api/v1/products?q=16 kanal nvr")
+        assert res5.status_code == 200
+        assert len(res5.json()) >= 10
+
+
+
 def test_normalize_string_list_edge_cases():
     """_normalize_string_list fonksiyonunun edge-case girdilerini doğru işlediğini kanıtlar."""
     from app.schemas.product import _normalize_string_list

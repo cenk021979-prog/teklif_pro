@@ -372,6 +372,45 @@ GERİ_ALMA: Git commit geri alma
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-011B2
+RESULT: Çok Terimli, Sıra Bağımsız ve Türkçe Duyarsız Katalog Arama Motoru tamamlandı.
+  - Problem: Eski arama tek bir bloğu (`%q%`) yalnız 5 alanda arıyor, kelimeleri ayırmıyordu.
+    "Hikvision 4 MP" (farklı alanlar), "8 port poe", "interkom monitör" gibi aramalar 0 sonuç veriyordu.
+    Ayrıca SQLite LIKE varsayılan olarak ASCII-only olduğundan Türkçe İ/i harflerinde eşleşme yapılamıyordu.
+  - Çözüm:
+    1. Multi-token AND mimarisi kuruldu: Sorgudaki her bir kelime (token) aranabilir alanların en az birinde eşleşmeli.
+    2. Kelime sırası bağımsızlığı sağlandı: "4 MP Hikvision" == "Hikvision 4 MP".
+    3. Aranabilir alanlar genişletildi: `sku`, `name`, `brand`, `display_name`, `barcode`, `category`, `sub_category`,
+       `device_type`, `technology`, `offer_description`, `description` (11 kritik alan).
+    4. Türkçe karakter varyasyon motoru eklendi (`_get_tr_search_variants`): İ/i, I/ı, Ş/ş, Ğ/ğ, Ü/ü, Ö/ö, Ç/ç
+       harfleri SQLite ve PostgreSQL üzerinde %100 case-insensitive arama sağlar.
+    5. SQL injection koruması ve parametrik binding korundu.
+    6. Sayfalama (skip, limit), boş sorgu ve aktiflik filtresi (`include_inactive`, `is_active`) sözleşmesi korundu.
+  - Gerçek Local DB (dev_teklif_pro.db - 648 ürün) Doğrulaması:
+    - "Hikvision 4 MP": 53 sonuç (Marka + Teklif Açıklaması)
+    - "4 MP Hikvision": 53 sonuç (Birebir aynı sonuç ve sıralama)
+    - "8 port poe": 23 sonuç
+    - "DS-2CD": 28 sonuç
+    - "interkom monitör": 19 sonuç (Eski sistemde 0 sonuçtu; Kategori + Açıklama eşleşti)
+    - "16 kanal nvr": 10 sonuç
+    - "nonexistenttermxyz": 0 sonuç (Yanlış eşleşme yok)
+FILES:
+  - `backend/app/services/product_service.py` (Geliştirildi - _get_tr_search_variants ve multi-token AND filtreleme)
+  - `backend/tests/test_products_api.py` (Geliştirildi - 8 yeni arama testi: SKU, çok kelimeli, sıra bağımsızlığı, Türkçe karakter, pagination, inactive)
+  - `backend/tests/test_local_catalog_activation.py` (Geliştirildi - gerçek local DB API arama testi)
+TEST:
+  - Full backend pytest: 199 passed, 0 failed, 1 warning (11.45s) (%100 PASS).
+  - test_products_api: 45 passed.
+  - test_local_catalog_activation: 7 passed.
+  - Catalog regression: 49 passed.
+ERRORS: Yok. Production DB ve git push işlemlerine dokunulmadı.
+NEXT_ACTION: TP-011B2 kullanıcı incelemesi ve ardından katalog aramasının Flutter arayüzüne entegrasyonu.
+RESUME_AFTER: HEMEN
+COMMIT: Working tree'de uncommitted (kullanıcı direktifine uygun olarak TP-011B1'den izole tutuldu).
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
 TASK_ID: TP-011B1
 RESULT: Yerel Katalog Aktivasyonu ve Local DB Entegrasyonu tamamlandı.
   - Kalıcı local development veritabanı kuruldu: `backend/dev_teklif_pro.db`.
@@ -397,9 +436,9 @@ TEST:
   - Local DB bütünlüğü: 648 aktif ürün, 0 pasif ürün, 0 duplicate SKU, 0 duplicate barcode, 0 boş SKU, 0 boş ad, 0 geçersiz fiyat.
   - Alembic current: 0004_quotes (head).
 ERRORS: Yok. Production DB ve git commit işlemlerine dokunulmadı.
-NEXT_ACTION: TP-011C veya TP-010C kapsamında yerel katalog ile Flutter arayüzünün bağlanması veya teklif görsel/ek geliştirmeleri.
+NEXT_ACTION: TP-011B2 — Çok terimli, sıra bağımsız katalog arama motorunun geliştirilmesi.
 RESUME_AFTER: HEMEN
-COMMIT: Yerel geliştirme aşamasında (uncommitted working tree).
+COMMIT: 9053848 (feat(catalog): TP-011B1 local catalog activation and db runner)
 ```
 
 ```text

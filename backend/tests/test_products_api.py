@@ -615,6 +615,207 @@ def test_search_by_query_string(test_setup):
     assert res2.json()[0]["name"] == "Hikvision NVR"
 
 
+def test_search_sku_code(test_setup):
+    client, _ = test_setup
+    client.post("/api/v1/products/", json={"name": "Dome Kamera", "sku": "DS-2CD1043G0-IUF"}).json()
+    client.post("/api/v1/products/", json={"name": "Bullet Kamera", "sku": "IPC-HFW1230S"}).json()
+
+    # Tam SKU araması
+    res_full = client.get("/api/v1/products/?q=DS-2CD1043G0-IUF")
+    assert len(res_full.json()) == 1
+    assert res_full.json()[0]["sku"] == "DS-2CD1043G0-IUF"
+
+    # Kısmi SKU araması
+    res_part = client.get("/api/v1/products/?q=1043g0")
+    assert len(res_part.json()) == 1
+    assert res_part.json()[0]["sku"] == "DS-2CD1043G0-IUF"
+
+
+def test_search_multi_token_across_different_fields(test_setup):
+    """
+    Farklı alanlarda bulunan terimlerin (marka, açıklama, kategori, cihaz tipi)
+    AND mantığıyla birlikte aranabilmesini doğrular.
+    """
+    client, _ = test_setup
+    client.post(
+        "/api/v1/products/",
+        json={
+            "name": "Fixed Bullet Network Kamera",
+            "sku": "DS-2CD1043",
+            "brand": "Hikvision",
+            "category": "Kamera",
+            "device_type": "Bullet Kamera",
+            "offer_description": "4 MP IP IR Bullet Kamera, H.265+",
+        },
+    ).json()
+    client.post(
+        "/api/v1/products/",
+        json={
+            "name": "NVR Kayıt Cihazı",
+            "sku": "DS-7608NI",
+            "brand": "Hikvision",
+            "category": "Kayıt Cihazı",
+            "device_type": "NVR",
+            "offer_description": "8 Kanal 4K NVR",
+        },
+    ).json()
+
+    # Marka (Hikvision) + Teklif açıklaması (4 MP)
+    res = client.get("/api/v1/products/?q=Hikvision 4 MP")
+    assert len(res.json()) == 1
+    assert res.json()[0]["sku"] == "DS-2CD1043"
+
+    # Cihaz tipi (Bullet) + Çözünürlük (4 MP) + Marka (Hikvision)
+    res2 = client.get("/api/v1/products/?q=Bullet 4 MP Hikvision")
+    assert len(res2.json()) == 1
+    assert res2.json()[0]["sku"] == "DS-2CD1043"
+
+
+def test_search_token_order_independence(test_setup):
+    """
+    Arama terimlerinin sırasının sonucu değiştirmediğini kanıtlar.
+    """
+    client, _ = test_setup
+    client.post(
+        "/api/v1/products/",
+        json={
+            "name": "Gigabit Desktop Switch",
+            "sku": "MS108GP",
+            "brand": "Mercusys",
+            "device_type": "Switch",
+            "offer_description": "8 Port Gigabit Desktop Switch with 7-Port PoE+",
+        },
+    ).json()
+
+    # '8 port poe' vs 'poe 8 port' vs 'port poe 8'
+    res1 = client.get("/api/v1/products/?q=8 port poe")
+    res2 = client.get("/api/v1/products/?q=poe 8 port")
+    res3 = client.get("/api/v1/products/?q=port poe 8")
+
+    assert len(res1.json()) == 1
+    assert len(res2.json()) == 1
+    assert len(res3.json()) == 1
+    assert res1.json()[0]["sku"] == res2.json()[0]["sku"] == res3.json()[0]["sku"] == "MS108GP"
+
+
+def test_search_unmatched_token_returns_empty(test_setup):
+    """
+    Tüm kelimeler eşleşmeli; bir kelime dahi eşleşmezse yanlış eşleşme dönmemelidir (AND mantığı).
+    """
+    client, _ = test_setup
+    client.post(
+        "/api/v1/products/",
+        json={
+            "name": "Kamera",
+            "sku": "CAM-01",
+            "brand": "Hikvision",
+            "offer_description": "4 MP IP Kamera",
+        },
+    ).json()
+
+    # Hikvision ve 4 MP var, ancak Panasonic yok
+    res = client.get("/api/v1/products/?q=Hikvision 4 MP Panasonic")
+    assert len(res.json()) == 0
+
+
+def test_search_turkish_character_case_insensitivity(test_setup):
+    """
+    Türkçe büyük/küçük harf duyarsızlığı: 'İnterkom' vs 'interkom', 'monitör' vs 'MONİTÖR'.
+    """
+    client, _ = test_setup
+    client.post(
+        "/api/v1/products/",
+        json={
+            "name": "Daire Monitörü",
+            "sku": "TGD-7IP24",
+            "brand": "TEKNOLINE",
+            "category": "İnterkom - IP",
+            "offer_description": "7 inç IP daire monitörü, 24 V PoE",
+        },
+    ).json()
+
+    # Küçük harfle 'interkom monitör'
+    res1 = client.get("/api/v1/products/?q=interkom monitör")
+    assert len(res1.json()) == 1
+    assert res1.json()[0]["sku"] == "TGD-7IP24"
+
+    # Büyük harfle 'İNTERKOM MONİTÖR'
+    res2 = client.get("/api/v1/products/?q=İNTERKOM MONİTÖR")
+    assert len(res2.json()) == 1
+    assert res2.json()[0]["sku"] == "TGD-7IP24"
+
+    # Baş harfleri büyük 'İnterkom Monitör'
+    res3 = client.get("/api/v1/products/?q=İnterkom Monitör")
+    assert len(res3.json()) == 1
+    assert res3.json()[0]["sku"] == "TGD-7IP24"
+
+
+def test_search_empty_and_whitespace_query(test_setup):
+    """
+    Boş arama veya salt boşluk girildiğinde tüm ürünler listelenmeli, hata veya boş dönmemelidir.
+    """
+    client, _ = test_setup
+    client.post("/api/v1/products/", json={"name": "Ürün 1", "sku": "P-1"}).json()
+    client.post("/api/v1/products/", json={"name": "Ürün 2", "sku": "P-2"}).json()
+
+    # Boş string
+    res_empty = client.get("/api/v1/products/?q=")
+    assert len(res_empty.json()) == 2
+
+    # Salt boşluk
+    res_spaces = client.get("/api/v1/products/?q=    ")
+    assert len(res_spaces.json()) == 2
+
+
+def test_search_pagination_and_limit(test_setup):
+    """
+    Arama sonuçlarında skip ve limit sayfalama mekanizmasının çalıştığını doğrular.
+    """
+    client, _ = test_setup
+    for i in range(5):
+        client.post(
+            "/api/v1/products/",
+            json={"name": f"Kamera {i}", "sku": f"DH-CAM-{i}", "brand": "Dahua"},
+        ).json()
+
+    res_all = client.get("/api/v1/products/?q=Dahua")
+    assert len(res_all.json()) == 5
+
+    res_page1 = client.get("/api/v1/products/?q=Dahua&skip=0&limit=2")
+    assert len(res_page1.json()) == 2
+
+    res_page2 = client.get("/api/v1/products/?q=Dahua&skip=2&limit=2")
+    assert len(res_page2.json()) == 2
+
+    res_page3 = client.get("/api/v1/products/?q=Dahua&skip=4&limit=2")
+    assert len(res_page3.json()) == 1
+
+    # Sayfalar arası çakışma olmamalı
+    ids_p1 = {p["id"] for p in res_page1.json()}
+    ids_p2 = {p["id"] for p in res_page2.json()}
+    assert ids_p1.isdisjoint(ids_p2)
+
+
+def test_search_inactive_products_behavior(test_setup):
+    """
+    Arama yapılırken pasif ürünlerin varsayılan olarak elendiğini,
+    ancak include_inactive=True olduğunda listelendiğini kanıtlar.
+    """
+    client, _ = test_setup
+    p_active = client.post("/api/v1/products/", json={"name": "Aktif Switch", "sku": "SW-ACT"}).json()
+    p_passive = client.post("/api/v1/products/", json={"name": "Eski Switch", "sku": "SW-PAS"}).json()
+    client.delete(f"/api/v1/products/{p_passive['id']}")
+
+    # Varsayılan arama: Yalnız aktif switch gelmeli
+    res_default = client.get("/api/v1/products/?q=Switch")
+    assert len(res_default.json()) == 1
+    assert res_default.json()[0]["id"] == p_active["id"]
+
+    # include_inactive=True ile arama: Her ikisi de gelmeli
+    res_inactive = client.get("/api/v1/products/?q=Switch&include_inactive=true")
+    assert len(res_inactive.json()) == 2
+
+
 def test_filter_by_category_and_type(test_setup):
     client, _ = test_setup
     client.post("/api/v1/products/", json={"name": "Kamera 1", "category": "Kamera", "product_type": "inventory"}).json()

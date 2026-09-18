@@ -5,7 +5,7 @@ import secrets
 from typing import Any, NoReturn
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -247,6 +247,27 @@ async def delete_product(session: AsyncSession, product_id: int) -> Product:
     return product
 
 
+def _get_tr_search_variants(text: str) -> list[str]:
+    """
+    Kelimelerin Türkçe ve standart büyük/küçük harf varyasyonlarını üretir.
+    SQLite varsayılan LIKE ASCII-only sınırlamasını aşar; PostgreSQL ILIKE ile de tam uyumludur.
+    """
+    t = text.strip()
+    if not t:
+        return []
+    variants = {t, t.lower(), t.upper()}
+    tr_map_upper = str.maketrans({"i": "İ", "ı": "I", "ç": "Ç", "ş": "Ş", "ğ": "Ğ", "ü": "Ü", "ö": "Ö"})
+    tr_map_lower = str.maketrans({"İ": "i", "I": "ı", "Ç": "ç", "Ş": "ş", "Ğ": "ğ", "Ü": "ü", "Ö": "ö"})
+    v_upper = t.translate(tr_map_upper).upper()
+    v_lower = t.translate(tr_map_lower).lower()
+    variants.add(v_upper)
+    variants.add(v_lower)
+    first_tr = t[0].translate(tr_map_upper).upper()
+    rest_tr = t[1:].translate(tr_map_lower).lower() if len(t) > 1 else ""
+    variants.add(first_tr + rest_tr)
+    return [v for v in variants if v]
+
+
 async def list_products(
     session: AsyncSession,
     q: str | None = None,
@@ -266,16 +287,31 @@ async def list_products(
         query = query.where(Product.is_active == is_active)
 
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                Product.name.ilike(pattern),
-                Product.sku.ilike(pattern),
-                Product.barcode.ilike(pattern),
-                Product.brand.ilike(pattern),
-                Product.display_name.ilike(pattern),
-            )
-        )
+        tokens = [t.strip() for t in q.strip().split() if t.strip()]
+        if tokens:
+            searchable_columns = [
+                Product.sku,
+                Product.name,
+                Product.brand,
+                Product.display_name,
+                Product.barcode,
+                Product.category,
+                Product.sub_category,
+                Product.device_type,
+                Product.technology,
+                Product.offer_description,
+                Product.description,
+            ]
+            token_and_conditions = []
+            for token in tokens:
+                variants = _get_tr_search_variants(token)
+                field_or_conditions = []
+                for col in searchable_columns:
+                    for var in variants:
+                        field_or_conditions.append(col.ilike(f"%{var}%"))
+                token_and_conditions.append(or_(*field_or_conditions))
+
+            query = query.where(and_(*token_and_conditions))
 
     if category:
         query = query.where(Product.category == category)
