@@ -12,6 +12,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../../widgets/products/quick_product_create_dialog.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
@@ -245,12 +246,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     return '/customers/new?returnTo=${Uri.encodeComponent(destination)}';
   }
 
-  String get _productCreateRoute {
-    final destination = _isEdit
-        ? '/quotes/${widget.quoteId}/edit'
-        : '/quotes/new';
-    return '/products/new?returnTo=${Uri.encodeComponent(destination)}';
-  }
 
   String _formatProductNumber(double value) {
     if (value == value.roundToDouble()) {
@@ -271,6 +266,44 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       row.unitCtrl.text = product.unit;
       row.priceCtrl.text = _formatProductNumber(product.servicePriceUsd);
       row.vatCtrl.text = _formatProductNumber(product.vatRate);
+    });
+  }
+
+  Future<void> _openQuickProductDialog({_ItemRow? targetRow}) async {
+    final double? initialPrice = targetRow != null
+        ? double.tryParse(targetRow.priceCtrl.text.replaceAll(',', '.'))
+        : null;
+    final double? initialVatRate = targetRow != null
+        ? double.tryParse(targetRow.vatCtrl.text.replaceAll(',', '.'))
+        : null;
+
+    final createdOrSelected = await showQuickProductCreateDialog(
+      context,
+      initialName: targetRow?.descCtrl.text,
+      initialPrice: initialPrice,
+      initialUnit: targetRow?.unitCtrl.text,
+      initialVatRate: initialVatRate,
+    );
+
+    if (createdOrSelected == null || !mounted) return;
+
+    setState(() {
+      _ItemRow rowToApply;
+      if (targetRow != null) {
+        rowToApply = targetRow;
+      } else {
+        if (_items.length == 1 &&
+            _items.first.description.isEmpty &&
+            _items.first.productCode.isEmpty &&
+            _items.first.selectedProductId == null &&
+            _items.first.priceCtrl.text.trim().isEmpty) {
+          rowToApply = _items.first;
+        } else {
+          rowToApply = _ItemRow.empty();
+          _items.add(rowToApply);
+        }
+      }
+      _applyProductToRow(rowToApply, createdOrSelected);
     });
   }
 
@@ -521,7 +554,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     label: const Text('Yeni Firma'),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: () => context.go(_productCreateRoute),
+                    onPressed: () => _openQuickProductDialog(),
                     icon: const Icon(Icons.inventory_2_outlined),
                     label: const Text('Yeni Ürün'),
                   ),
@@ -824,7 +857,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                 runSpacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: () => context.go(_productCreateRoute),
+                    onPressed: () => _openQuickProductDialog(),
                     icon: const Icon(Icons.inventory_2_outlined, size: 18),
                     label: const Text('Yeni Ürün'),
                   ),
@@ -845,6 +878,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     exchangeRate: _activeRate,
                     onDelete: () => _removeItem(entry.key),
                     onChanged: () => setState(() {}),
+                    onQuickCreate: () => _openQuickProductDialog(
+                      targetRow: entry.value,
+                    ),
                     onProductSelected: (productId) => _applyProductToRow(
                       entry.value,
                       products
@@ -924,6 +960,7 @@ class _QuoteItemCard extends StatelessWidget {
   final double exchangeRate;
   final VoidCallback onDelete;
   final VoidCallback onChanged;
+  final VoidCallback onQuickCreate;
   final ValueChanged<int?> onProductSelected;
 
   const _QuoteItemCard({
@@ -934,6 +971,7 @@ class _QuoteItemCard extends StatelessWidget {
     required this.exchangeRate,
     required this.onDelete,
     required this.onChanged,
+    required this.onQuickCreate,
     required this.onProductSelected,
   });
 
@@ -956,8 +994,14 @@ class _QuoteItemCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: _buildProductSelector()),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Bu kalemden hızlı ürün oluştur',
+                    onPressed: onQuickCreate,
+                    icon: const Icon(Icons.add_box_outlined),
+                  ),
                   if (canDelete) ...[
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     IconButton.filledTonal(
                       onPressed: onDelete,
                       icon: const Icon(Icons.delete_outline),
@@ -1026,17 +1070,17 @@ class _QuoteItemCard extends StatelessWidget {
   Widget _buildProductSelector() {
     if (products.isEmpty) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFFF4F8FC),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFD8E3EE)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.inventory_2_outlined, color: AppTheme.textMedium),
-            SizedBox(width: 10),
-            Expanded(
+            const Icon(Icons.inventory_2_outlined, color: AppTheme.textMedium),
+            const SizedBox(width: 10),
+            const Expanded(
               child: Text(
                 'Kayıtlı ürün yok. Kalemi manuel girebilir veya önce ürün ekleyebilirsiniz.',
                 style: TextStyle(
@@ -1045,6 +1089,10 @@ class _QuoteItemCard extends StatelessWidget {
                   height: 1.4,
                 ),
               ),
+            ),
+            TextButton(
+              onPressed: onQuickCreate,
+              child: const Text('Ürün Ekle'),
             ),
           ],
         ),

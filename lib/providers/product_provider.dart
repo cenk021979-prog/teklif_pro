@@ -28,10 +28,11 @@ class ProductProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Product> create(Map<String, dynamic> data) async {
     final product = await _service.create(data);
     _items.insert(0, product);
     notifyListeners();
+    return product;
   }
 
   Future<void> update(int id, Map<String, dynamic> data) async {

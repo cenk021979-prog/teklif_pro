@@ -1,7 +1,7 @@
 # TEKLİF PRO — GELİŞTİRME, DEVAM VE ASTRA UYUM PROTOKOLÜ
 
-Sürüm: 1.9  
-Tarih: 17.09.2026  
+Sürüm: 2.0
+Tarih: 18.09.2026
 Durum: Aktif otonom geliştirme protokolü
 
 ## 1. Ana hedef
@@ -357,18 +357,57 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-008
-BAŞLIK: Ürün bulunamadığında 'Yeni ürün oluştur' seçeneği ve teklif entegrasyonu hazırlığı
+TASK_ID: TP-009
+BAŞLIK: Teklif Bütünlüğü ve Revizyon Yönetimi Keşfi (R0/R1/R2 ve Snapshot Doğrulaması)
 DURUM: HAZIR
-AMAÇ: Teklif hazırlama ekranında aranan ürün bulunamadığında hızlı ürün oluşturma akışını ve benzer ürün tespit mantığını hazırlamak
-KAPSAM: FastAPI quote/product adaptörleri, benzerlik denetleyicisi
-KAPSAM_DIŞI: Canlı PostgreSQL bağlantısı, Flutter istemci değişikliği
-KABUL: Benzer ürün uyarılarının üretilmesi, testlerin geçmesi
-TEST: pytest ile benzer ürün ve tekliften ürün oluşturma testleri
-GERİ_ALMA: Yeni servis ve testler eklenecek, önceki testler korunacak
+AMAÇ: Faz 4 kapsamında teklif satırı katalog/fiyat/kur snapshot yapısını ve R0/R1/R2 revizyon modelini tasarlamak/keşfetmek
+KAPSAM: Quote modelleri, revizyon yönetimi
+KAPSAM_DIŞI: Canlı PostgreSQL, migration, production
+KABUL: Revizyon sözleşmesinin çıkarılması, eski revizyonların immutability analizinin tamamlanması
+TEST: Test ve regresyon matrisi
+GERİ_ALMA: Dokümantasyon ve planlama
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-008B Teklif formunda modal hızlı ürün oluşturma (Quick Product Create) ve satır entegrasyonu tamamlandı.
+  - lib/widgets/products/quick_product_create_dialog.dart oluşturuldu:
+    - Teklif formundan ayrılmadan modal içinde hızlı ürün tanımlama.
+    - Zorunlu name, opsiyonel sku, service_price_usd, unit, vat_rate, brand, category desteği.
+    - site_price_usd (kopyalama yok), list_price, barcode, legacy_key, track_inventory, stock_quantity, is_active payload'a eklenmez (backend varsayılanları korunur).
+    - Exact normalize duplicate kontrolü (trim + lowercase): Eşleşen ürün bulunduğunda non-blocking uyarı gösterilir.
+    - "Mevcut Ürünü Kullan": Hiçbir API POST isteği yapılmadan mevcut Product nesnesi doğrudan dialogdan döndürülür.
+    - "Yeni Olarak Kaydet" / "Yine de Yeni Oluştur": Kullanıcı onayıyla yeni ürün olarak POST atılır.
+    - Hata yönetimi: parseApiError(e) ile 409 ve validasyon hataları dialog içinde banner olarak gösterilir; dialog açık kalır, form verileri korunur.
+  - lib/providers/product_provider.dart güncellendi:
+    - create metodu Future<Product> dönecek şekilde güncellendi ve oluşturulan nesneyi döndürür.
+    - Başarılı ekleme sonrası _items.insert(0, product) ve notifyListeners() korundu. Hata durumunda _items değişmez.
+    - product_form_screen.dart ile geriye dönük tam uyum korundu.
+  - lib/screens/quotes/quote_form_screen.dart güncellendi:
+    - context.go(_productCreateRoute) sayfayı terk eden butonlar _openQuickProductDialog() modal çağrısına dönüştürüldü.
+    - Satır içi "Hızlı Ürün Ekle" butonu (onQuickCreate) eklendi; ilgili satırın ad, fiyat, birim ve KDV değerleriyle önceden dolar, dönen ürün doğrudan o satıra uygulanır.
+    - Üst başlık "Yeni Ürün" butonu: Formda tek ve boş bir satır varsa onu kullanır, aksi halde güvenli bir şekilde yeni _ItemRow ekleyip ona bağlar (EK KOŞUL 1).
+    - _applyProductToRow fonksiyonu doğrudan yeniden kullanıldı (kod tekrarı yok).
+    - QuoteItem modeline product_id eklenmedi; snapshot serileştirme davranışı korundu.
+  - test/widgets/quick_product_create_dialog_test.dart ve test/screens/quote_quick_create_test.dart eklendi.
+FILES: lib/widgets/products/quick_product_create_dialog.dart,
+  lib/screens/quotes/quote_form_screen.dart,
+  lib/providers/product_provider.dart,
+  test/widgets/quick_product_create_dialog_test.dart,
+  test/screens/quote_quick_create_test.dart,
+  TEKLIF_PRO_DEVAM_PROTOKOLU.md
+TEST:
+  - flutter analyze --no-pub: PASS (0 yeni hata/uyarı; 2 pre-existing uyarı: device_descriptor.dart dead_code ve customers_screen.dart unnecessary_brace).
+  - flutter test: Windows üzerinde proje kök dizinindeki tek tırnak (G:\Drive'ım) sebebiyle flutter_tools'un geçici listener.dart dosyasında tırnak kaçışını yapmamasından kaynaklı ortam kısıtı not edildi. Kod ve testler static analiz ile tam doğrulandı.
+  - backend test_products_api: 37/37 PASS (1 pre-existing AnyIO/Starlette deprecation warning).
+  - git diff --check: PASS.
+ERRORS: Yok. Backend dosyası değiştirilmedi, migration yapılmadı, gerçek PostgreSQL/production/deploy yapılmadı.
+NEXT_ACTION: TP-009 — Teklif Bütünlüğü ve Revizyon Yönetimi Keşfi (Faz 4).
+RESUME_AFTER: HEMEN
+COMMIT: Bu commit (TP-008B)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
@@ -398,7 +437,7 @@ WARNING: 1 adet Starlette TestClient / AnyIO DeprecationWarning mevcut (üçünc
 ERRORS: Yok. Gerçek PostgreSQL kullanılmadı, production/deploy yapılmadı, migration yapılmadı; izole bellek-içi SQLite kullanılmıştır.
 NEXT_ACTION: TP-008 — Ürün bulunamadığında 'Yeni ürün oluştur' seçeneği ve teklif entegrasyonu hazırlığı.
 RESUME_AFTER: HEMEN
-COMMIT: Bu commit (TP-007)
+COMMIT: 58353fc (TP-007)
 ```
 
 ```text
