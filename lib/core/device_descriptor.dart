@@ -78,5 +78,4 @@ Future<DeviceDescriptor> resolveCurrentDeviceDescriptor() async {
         platform: 'Fuchsia',
       );
   }
-  throw UnimplementedError('Unsupported platform');
 }

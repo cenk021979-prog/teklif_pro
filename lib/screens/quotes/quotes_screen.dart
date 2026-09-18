@@ -10,6 +10,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
@@ -125,8 +126,12 @@ class _QuotesScreenState extends State<QuotesScreen> {
     final filteredItems = _filtered(quotes.items);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Teklifler')),
-      drawer: const AppDrawer(currentRoute: '/quotes'),
+      appBar: AppOperationAppBar(
+        title: 'Teklifler (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/quotes'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/quotes/new'),
         icon: const Icon(Icons.note_add_outlined),

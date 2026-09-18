@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/product.dart';
 import '../../providers/product_provider.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 
 class ProductFormScreen extends StatefulWidget {
@@ -204,7 +205,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Ürünü Düzenle' : 'Yeni Ürün')),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Ürünü Düzenle' : 'Yeni Ürün',
+        parentTitle: 'Ürünler',
+        parentRoute: '/products',
+      ),
       body: Form(
         key: _formKey,
         child: AppScrollableBody(

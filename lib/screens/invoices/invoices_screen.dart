@@ -9,6 +9,7 @@ import '../../models/invoice.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -91,8 +92,12 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         customers.where((c) => c.id == id).firstOrNull?.companyName ?? '#$id';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Faturalar')),
-      drawer: const AppDrawer(currentRoute: '/invoices'),
+      appBar: AppOperationAppBar(
+        title: 'Faturalar (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/invoices'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/invoices/new'),
         icon: const Icon(Icons.receipt_long_outlined),

@@ -11,6 +11,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
@@ -154,12 +155,10 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     final statusColor = AppTheme.statusColor(quote.status);
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(quote.title),
+      appBar: AppOperationAppBar(
+        title: quote.title,
+        parentTitle: 'Teklifler',
+        parentRoute: '/quotes',
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),

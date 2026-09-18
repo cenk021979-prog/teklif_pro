@@ -52,6 +52,8 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(buildErrorSnackBar(auth.error ?? 'Giriş başarısız'));
+    } else if (mounted) {
+      context.go('/panel');
     }
   }
 
@@ -108,21 +110,24 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             TextFormField(
               controller: _emailCtrl,
-              keyboardType: TextInputType.emailAddress,
+              keyboardType: TextInputType.text,
               autofillHints: const [AutofillHints.username],
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'E-posta',
-                hintText: 'ornek@firma.com',
-                prefixIcon: Icon(Icons.email_outlined),
+                labelText: 'Kullanıcı Adı veya E-posta',
+                hintText: 'cenk veya ornek@firma.com',
+                prefixIcon: Icon(Icons.person_outline),
               ),
               validator: (value) =>
-                  value == null || value.isEmpty ? 'E-posta girin' : null,
+                  value == null || value.trim().isEmpty ? 'Kullanıcı adı veya e-posta girin' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _passCtrl,
               obscureText: _obscure,
               autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: 'Şifre',
                 hintText: 'Şifrenizi girin',
@@ -139,6 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
               validator: (value) =>
                   value == null || value.isEmpty ? 'Şifre girin' : null,
             ),
+
             const SizedBox(height: 20),
             FilledButton(
               style: FilledButton.styleFrom(

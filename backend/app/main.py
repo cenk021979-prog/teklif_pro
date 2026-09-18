@@ -1,7 +1,8 @@
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .routers import products_router, quotes_router
+from .routers import auth_router, products_router, quotes_router
 
 
 def create_app() -> FastAPI:
@@ -9,6 +10,14 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     router = APIRouter(prefix=settings.api_prefix)
@@ -21,10 +30,12 @@ def create_app() -> FastAPI:
             "version": settings.app_version,
         }
 
+    router.include_router(auth_router)
     router.include_router(products_router)
     router.include_router(quotes_router)
     application.include_router(router)
     return application
+
 
 
 app = create_app()

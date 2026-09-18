@@ -7,6 +7,7 @@ import '../../core/app_theme.dart';
 import '../../models/product.dart';
 import '../../providers/product_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import '../widgets/app_shell.dart';
@@ -247,8 +248,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final filteredItems = _filteredProducts(provider.items);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ürünler')),
-      drawer: const AppDrawer(currentRoute: '/products'),
+      appBar: AppOperationAppBar(
+        title: 'Ürün Kataloğu (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/products'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/products/new'),
         icon: const Icon(Icons.inventory_2_outlined),

@@ -1,6 +1,6 @@
 class Branding {
   static const companyName = 'Güde Teknoloji';
-  static const companyTagline = 'Kurumsal yazılım ve ürün deneyimi';
+  static const companyTagline = 'Güvenlik ve Bina Teknolojileri';
   static const logoAsset = 'assets/branding/gude_logo.png';
   static const website = 'www.gudeteknoloji.com.tr';
   static const companyPhoneDisplay = '0 543 795 60 44';

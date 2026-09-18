@@ -13,6 +13,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../../services/exchange_rate_service.dart';
 import '../../widgets/products/quick_product_create_dialog.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
@@ -500,8 +501,10 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
     if (customerProvider.loading && customers.isEmpty) {
       return Scaffold(
-        appBar: AppBar(
-          title: Text(_isEdit ? 'Teklifi Düzenle' : 'Yeni Teklif'),
+        appBar: AppOperationAppBar(
+          title: _isEdit ? 'Teklifi Düzenle' : 'Yeni Teklif',
+          parentTitle: 'Teklifler',
+          parentRoute: '/quotes',
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -509,7 +512,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
     if (!_isEdit && customers.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Yeni Teklif')),
+        appBar: const AppOperationAppBar(
+          title: 'Yeni Teklif',
+          parentTitle: 'Teklifler',
+          parentRoute: '/quotes',
+        ),
         body: AppScrollableBody(
           maxWidth: 920,
           children: [
@@ -540,7 +547,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Teklifi Düzenle' : 'Yeni Teklif')),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Teklifi Düzenle' : 'Yeni Teklif',
+        parentTitle: 'Teklifler',
+        parentRoute: '/quotes',
+      ),
       body: Form(
         key: _formKey,
         child: AppScrollableBody(

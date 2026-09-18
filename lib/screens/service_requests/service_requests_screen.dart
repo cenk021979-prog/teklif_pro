@@ -8,6 +8,7 @@ import '../../models/service_request.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/service_request_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -89,8 +90,12 @@ class _ServiceRequestsScreenState extends State<ServiceRequestsScreen> {
         customers.where((c) => c.id == id).firstOrNull?.companyName ?? '#$id';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Servis Talepleri')),
-      drawer: const AppDrawer(currentRoute: '/service-requests'),
+      appBar: AppOperationAppBar(
+        title: 'Servis Talepleri (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/service-requests'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/service-requests/new'),
         icon: const Icon(Icons.build_outlined),

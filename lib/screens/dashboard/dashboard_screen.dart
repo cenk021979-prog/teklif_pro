@@ -92,7 +92,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: Text(user?.companyName ?? 'Teklif Pro'),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadAll),
+          TextButton.icon(
+            onPressed: () => context.go('/products'),
+            icon: const Icon(Icons.inventory_2_outlined, size: 16),
+            label: const Text('Ürünler (648)'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.primary,
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => context.go('/quotes'),
+            icon: const Icon(Icons.request_quote_outlined, size: 16),
+            label: const Text('Teklifler'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.textDark,
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => context.go('/customers'),
+            icon: const Icon(Icons.people_alt_outlined, size: 16),
+            label: const Text('Firmalar'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.textDark,
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Yenile',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadAll,
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       drawer: const AppDrawer(currentRoute: '/panel'),
@@ -120,6 +162,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     runSpacing: 10,
                     children: [
                       AppIntroStatCard(
+                        label: 'Ürün Kataloğu',
+                        value: '648 Ürün',
+                        icon: Icons.inventory_2_outlined,
+                      ),
+                      AppIntroStatCard(
                         label: 'Müşteri',
                         value: '${customers.length}',
                         icon: Icons.people_alt_outlined,
@@ -144,20 +191,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: Icons.rocket_launch_outlined,
               title: 'Hızlı Başlangıç',
               description:
-                  'En sık kullanılan üç kayıt akışını tek dokunuşla başlatın.',
+                  'En sık kullanılan operasyon ve kayıt akışlarını tek dokunuşla başlatın.',
               children: [
                 AdaptiveFieldRow(
-                  maxColumns: 3,
-                  minItemWidth: 230,
+                  maxColumns: 4,
+                  minItemWidth: 220,
                   children: [
                     _LaunchPadCard(
-                      icon: Icons.add_business_outlined,
-                      title: 'Şirket Ekle',
+                      icon: Icons.inventory_2_outlined,
+                      title: 'Ürün Kataloğu',
                       description:
-                          'Sadece şirket ünvanı ile hızlı kayıt açın, diğer bilgileri sonra düzenleyin.',
-                      buttonLabel: 'Yeni Firma',
-                      color: AppTheme.primary,
-                      onTap: () => context.go('/customers/new'),
+                          '648 aktif ürün, kamera, kayıt cihazı, switch ve aksesuarlar.',
+                      buttonLabel: 'Ürünleri Gör',
+                      color: AppTheme.secondary,
+                      onTap: () => context.go('/products'),
                     ),
                     _LaunchPadCard(
                       icon: Icons.request_quote_outlined,
@@ -167,6 +214,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       buttonLabel: 'Teklif Oluştur',
                       color: const Color(0xFF1F7A8C),
                       onTap: () => context.go('/quotes/new'),
+                    ),
+                    _LaunchPadCard(
+                      icon: Icons.add_business_outlined,
+                      title: 'Şirket Ekle',
+                      description:
+                          'Sadece şirket ünvanı ile hızlı kayıt açın, diğer bilgileri sonra düzenleyin.',
+                      buttonLabel: 'Yeni Firma',
+                      color: AppTheme.primary,
+                      onTap: () => context.go('/customers/new'),
                     ),
                     _LaunchPadCard(
                       icon: Icons.build_circle_outlined,

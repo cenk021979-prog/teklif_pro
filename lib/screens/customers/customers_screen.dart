@@ -8,6 +8,7 @@ import '../../providers/customer_provider.dart';
 import '../../services/customer_delete_service.dart';
 import '../../services/customer_delete_verification_service.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'customer_delete_verification_dialog.dart';
@@ -162,8 +163,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final filteredItems = _filtered(provider.items);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Firmalar')),
-      drawer: const AppDrawer(currentRoute: '/customers'),
+      appBar: AppOperationAppBar(
+        title: 'Müşteri ve Firmalar (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/customers'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/customers/new'),
         icon: const Icon(Icons.add_business_outlined),
@@ -375,7 +380,7 @@ class _FilterBar extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${filteredCount} sonuç  •  toplam $totalCount $entityLabel',
+                    '$filteredCount sonuç  •  toplam $totalCount $entityLabel',
                     style: TextStyle(fontSize: 13, color: summaryColor),
                   ),
                 ),

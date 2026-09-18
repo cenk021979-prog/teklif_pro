@@ -8,6 +8,7 @@ import '../../models/visit.dart' show ServiceVisit;
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -84,8 +85,12 @@ class _VisitsScreenState extends State<VisitsScreen> {
     final filteredItems = _filtered(visits.items);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Servis Formları')),
-      drawer: const AppDrawer(currentRoute: '/visits'),
+      appBar: AppOperationAppBar(
+        title: 'Servis Formları (${filteredItems.length})',
+        parentTitle: 'Panel',
+        parentRoute: '/panel',
+      ),
+      endDrawer: const AppDrawer(currentRoute: '/visits'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/visits/new'),
         icon: const Icon(Icons.build_circle_outlined),

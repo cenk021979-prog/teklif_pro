@@ -9,6 +9,7 @@ import '../../providers/customer_provider.dart';
 import '../../services/customer_delete_service.dart';
 import '../../services/customer_delete_verification_service.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'customer_delete_verification_dialog.dart';
@@ -149,12 +150,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
     if (customer == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Firma Bulunamadı'),
+        appBar: AppOperationAppBar(
+          title: 'Firma Bulunamadı',
+          parentTitle: 'Firmalar',
+          parentRoute: '/customers',
+          onBack: _goBack,
         ),
         body: const Center(
           child: Text(
@@ -166,12 +166,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(customer.companyName),
+      appBar: AppOperationAppBar(
+        title: customer.companyName,
+        parentTitle: 'Firmalar',
+        parentRoute: '/customers',
+        onBack: _goBack,
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),

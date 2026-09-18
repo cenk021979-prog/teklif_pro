@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/customer.dart';
 import '../../providers/customer_provider.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 
 class CustomerFormScreen extends StatefulWidget {
@@ -297,7 +298,11 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
         : DateFormat('dd.MM.yyyy').format(_foundationDate!);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Firmayı Düzenle' : 'Yeni Firma')),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Firmayı Düzenle' : 'Yeni Firma',
+        parentTitle: 'Firmalar',
+        parentRoute: '/customers',
+      ),
       body: Form(
         key: _formKey,
         child: AppScrollableBody(

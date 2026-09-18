@@ -1,0 +1,14 @@
+STATUS: PASS
+HEAD: 967e25c
+PHASE: TP-011B3-UX-NAVIGATION-AND-CATALOG-VISIBILITY
+DIRTY: clean
+TESTS: backend 206/206 PASS, flutter analyze 0 errors/0 warnings, Flutter web build PASS, Chrome CDP navigation flow PASS (7 routes verified)
+DB: local dev_teklif_pro.db; 648 active products, 1 local user (cenk/test1234), Alembic 0005_users
+LAST_CHANGE: Implemented AppOperationAppBar (back button + clickable breadcrumbs + 'Ana Panel' quick action), resolved GoRouter screen trapping across all forms/screens, removed duplicate Giriş from landing Hero section while preserving header CTA, added direct 'Ürünler (648)' AppBar action, AppPageIntro stat card, and LaunchPad card to Dashboard.
+FILES: lib/screens/widgets/app_bar.dart, lib/screens/home/company_home_screen.dart, lib/screens/dashboard/dashboard_screen.dart, lib/screens/products/products_screen.dart, lib/screens/customers/customers_screen.dart, lib/screens/quotes/quotes_screen.dart, lib/screens/quotes/quote_form_screen.dart, lib/screens/customers/customer_form_screen.dart, lib/screens/customers/customer_detail_screen.dart, lib/screens/products/product_form_screen.dart, lib/screens/service_requests/service_requests_screen.dart, lib/screens/invoices/invoices_screen.dart, lib/screens/visits/visits_screen.dart, lib/screens/quotes/quote_detail_screen.dart, lib/core/device_descriptor.dart, POLARIS_HANDOFF.txt
+RISKS: Local preview/login akışında blocker yok. Production security review henüz yapılmadı (token expiration, revocation/logout, rate limit, secret management, password policy ve role yetkileri prod aşamasında ayrıca incelenecektir).
+PREVIEW: READY (http://127.0.0.1:5055/ -> #/panel, #/products, #/customers, #/quotes, #/quotes/new)
+REAL_CHROME_VERIFIED: YES (Landing single CTA, Login, Dashboard with 648 products button/card, Products catalog with Panel>Ürünler breadcrumb & back button, Customers, Quotes, and Quote Form back navigation verified via CDP)
+BLOCKER: none
+RECOMMENDATION: Cenk'in gerçek Chrome tarayıcısında (http://127.0.0.1:5055/) açarak Panel üzerindeki 'Ürünler (648)' kısayolu ve 'Teklif Hazırla' akışındaki geri dönüş butonlarını (<- ve [Ana Panel]) bizzat test etmesi.
+NEXT: Cenk'in kullanıcı deneyimi doğrulamasının ardından bir sonraki fazda Typeahead/autocomplete ürün seçici (Product Picker) ve Hızlı Sistem (Quick System) motoru geliştirmesine geçilmesi.
