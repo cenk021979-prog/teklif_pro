@@ -416,9 +416,19 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       return;
     }
 
+    final customers = context.read<CustomerProvider>().items;
+    final selectedCust = _selectedCustomer(customers);
+
     setState(() => _saving = true);
     final data = {
       'customer_id': _customerId,
+      'customer_company_name': selectedCust?.companyName,
+      'customer_contact_name': selectedCust?.contactName,
+      'customer_phone': selectedCust?.phone,
+      'customer_address': selectedCust?.address,
+      'customer_email': selectedCust?.email,
+      'customer_tax_number': selectedCust?.taxNumber,
+      'customer_tax_office': selectedCust?.taxOffice,
       'title': _titleCtrl.text.trim(),
       'description': _descCtrl.text.trim().isEmpty
           ? null

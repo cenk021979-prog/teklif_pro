@@ -21,6 +21,24 @@ class QuoteService {
     await ApiClient.instance.delete('/quotes/$id');
   }
 
+  Future<Quote> updateStatus(int id, String status) async {
+    final res = await ApiClient.instance.patch(
+      '/quotes/$id/status',
+      data: {'status': status},
+    );
+    return Quote.fromJson(res.data);
+  }
+
+  Future<Quote> createRevision(int id) async {
+    final res = await ApiClient.instance.post('/quotes/$id/revisions');
+    return Quote.fromJson(res.data);
+  }
+
+  Future<List<Quote>> revisions(int id) async {
+    final res = await ApiClient.instance.get('/quotes/$id/revisions');
+    return (res.data as List).map((e) => Quote.fromJson(e)).toList();
+  }
+
   Future<void> sendEmail(
     int id, {
     required String email,

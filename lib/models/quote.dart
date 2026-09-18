@@ -69,6 +69,9 @@ class Quote {
   final int customerId;
   final int? serviceRequestId;
   final String? quoteCode;
+  final int revisionNumber;
+  final int? rootQuoteId;
+  final int? parentQuoteId;
   final String title;
   final String? description;
   final String? customerCompanyName;
@@ -102,6 +105,9 @@ class Quote {
     required this.customerId,
     this.serviceRequestId,
     this.quoteCode,
+    this.revisionNumber = 0,
+    this.rootQuoteId,
+    this.parentQuoteId,
     required this.title,
     this.description,
     this.customerCompanyName,
@@ -136,6 +142,9 @@ class Quote {
     customerId: json['customer_id'],
     serviceRequestId: json['service_request_id'],
     quoteCode: json['quote_code'],
+    revisionNumber: (json['revision_number'] as num?)?.toInt() ?? 0,
+    rootQuoteId: json['root_quote_id'] as int?,
+    parentQuoteId: json['parent_quote_id'] as int?,
     title: json['title'],
     description: json['description'],
     customerCompanyName: json['customer_company_name'],

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_exception.dart';
 import '../../core/app_theme.dart';
 import '../../models/customer.dart';
 import '../../models/quote.dart';
@@ -79,6 +80,22 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       );
     } else if (value == 'edit') {
       context.push('/quotes/${quote.id}/edit');
+    } else if (value == 'revision') {
+      try {
+        final newRev = await quotes.createRevision(quote.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${newRev.quoteCode ?? 'Yeni revizyon'} oluşturuldu')),
+          );
+          context.push('/quotes/${newRev.id}/edit');
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(parseApiError(e))),
+          );
+        }
+      }
     } else if (value == 'invoice') {
       await invoices.createFromQuote(quote.id);
       if (mounted) {
@@ -149,36 +166,45 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
             tooltip: 'Teklif işlemleri',
             onSelected: (value) =>
                 _handleMenuAction(value, quote: quote, customer: customer),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
                 value: 'print',
                 child: ActionMenuRow(
                   icon: Icons.print_outlined,
                   label: 'Teklif Çıktısı',
                 ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'mail',
                 child: ActionMenuRow(
                   icon: Icons.email_outlined,
                   label: 'Mail Gönder',
                 ),
               ),
-              PopupMenuItem(
-                value: 'edit',
-                child: ActionMenuRow(
-                  icon: Icons.edit_outlined,
-                  label: 'Düzenle',
+              if (quote.status == 'draft')
+                const PopupMenuItem(
+                  value: 'edit',
+                  child: ActionMenuRow(
+                    icon: Icons.edit_outlined,
+                    label: 'Düzenle',
+                  ),
                 ),
-              ),
-              PopupMenuItem(
+              if (quote.status != 'draft' && quote.status != 'accepted')
+                const PopupMenuItem(
+                  value: 'revision',
+                  child: ActionMenuRow(
+                    icon: Icons.history_edu_outlined,
+                    label: 'Yeni Revizyon Aç',
+                  ),
+                ),
+              const PopupMenuItem(
                 value: 'invoice',
                 child: ActionMenuRow(
                   icon: Icons.receipt_long_outlined,
                   label: 'Fatura Oluştur',
                 ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'delete',
                 child: ActionMenuRow(
                   icon: Icons.delete_outline,
@@ -260,15 +286,26 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                         customer: customer,
                       ),
                     ),
-                    AppIntroActionButton(
-                      icon: Icons.edit_outlined,
-                      label: 'Düzenle',
-                      onPressed: () => _handleMenuAction(
-                        'edit',
-                        quote: quote,
-                        customer: customer,
+                    if (quote.status == 'draft')
+                      AppIntroActionButton(
+                        icon: Icons.edit_outlined,
+                        label: 'Düzenle',
+                        onPressed: () => _handleMenuAction(
+                          'edit',
+                          quote: quote,
+                          customer: customer,
+                        ),
+                      )
+                    else if (quote.status != 'accepted')
+                      AppIntroActionButton(
+                        icon: Icons.history_edu_outlined,
+                        label: 'Yeni Revizyon',
+                        onPressed: () => _handleMenuAction(
+                          'revision',
+                          quote: quote,
+                          customer: customer,
+                        ),
                       ),
-                    ),
                     AppIntroActionButton(
                       icon: Icons.receipt_long_outlined,
                       label: 'Fatura',
@@ -300,14 +337,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
             children: [
               _InfoLine(
                 'Firma',
-                customer?.companyName ?? quote.customerCompanyName,
+                quote.customerCompanyName ?? customer?.companyName,
               ),
               _InfoLine(
                 'Yetkili',
-                customer?.contactName ?? quote.customerContactName,
+                quote.customerContactName ?? customer?.contactName,
               ),
-              _InfoLine('Telefon', customer?.phone ?? quote.customerPhone),
-              _InfoLine('Adres', customer?.address ?? quote.customerAddress),
+              _InfoLine('Telefon', quote.customerPhone ?? customer?.phone),
+              _InfoLine('Adres', quote.customerAddress ?? customer?.address),
             ],
           ),
           const SizedBox(height: 20),

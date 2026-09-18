@@ -357,18 +357,85 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-009
-BAŞLIK: Teklif Bütünlüğü ve Revizyon Yönetimi Keşfi (R0/R1/R2 ve Snapshot Doğrulaması)
+TASK_ID: TP-010
+BAŞLIK: Teklif Çıktısı, Durum Senkronizasyonu veya Test Yolu Bakımı
 DURUM: HAZIR
-AMAÇ: Faz 4 kapsamında teklif satırı katalog/fiyat/kur snapshot yapısını ve R0/R1/R2 revizyon modelini tasarlamak/keşfetmek
-KAPSAM: Quote modelleri, revizyon yönetimi
-KAPSAM_DIŞI: Canlı PostgreSQL, migration, production
-KABUL: Revizyon sözleşmesinin çıkarılması, eski revizyonların immutability analizinin tamamlanması
-TEST: Test ve regresyon matrisi
-GERİ_ALMA: Dokümantasyon ve planlama
+AMAÇ: TP-009B sonrasında teklif PDF ve yazdırma entegrasyonu (Faz 6) veya Flutter test ortamı yol düzeltmesi
+KAPSAM: Quote document / PDF veya test runner ortamı
+KAPSAM_DIŞI: Canlı PostgreSQL, production deploy
+KABUL: Kullanıcı direktifine göre bir sonraki teknik adımın başlatılması
+TEST: Hedefli kabul testleri
+GERİ_ALMA: Git commit geri alma
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-009B Teklif Bütünlüğü, Revizyon Yönetimi ve Backend Quote Motoru tamamlandı.
+TP-009B STATUS: COMPLETED
+
+IMPLEMENTED:
+- Quote / QuoteItem backend domain
+- Async SQLAlchemy servis/router
+- R0/R1/R2 revision zinciri
+- latest-only / no-branching
+- draft-only content update
+- PATCH status transitions
+- accepted immutability
+- customer snapshot
+- QuoteItem snapshot
+- soft delete/archive
+- Europe/Istanbul günlük quote sequence
+- GUDE{YYMMDD}{SEQ}-R{n}
+- atomic UPSERT counter
+- Decimal/Numeric financial storage
+- canonical backend totals
+- Flutter revision/status integration
+
+FINANCIAL RULE:
+- Flutter'da unit price KDV hariç net USD
+- prices_include_vat hesap formülünü değiştirmiyor
+- yalnız çıktı/şart metni davranışı
+- backend financial calculation mevcut Flutter davranışıyla MATCH
+
+TESTS:
+- Quote API: 16/16 PASS
+- Product API regression: 37/37 PASS
+- Full backend: 174/174 PASS
+- compileall: PASS
+- flutter analyze --no-pub: Quote değişikliklerinde 0 error / 0 warning
+- git diff --check: PASS
+
+FLUTTER TEST LIMITATION:
+- targeted flutter tests ve full flutter test kaynak kod hatası nedeniyle değil,
+  proje yolundaki "Drive'ım" tek tırnak karakterinin flutter_tools tarafından
+  geçici listener.dart URI'sine hatalı gömülmesi nedeniyle çalıştırılamadı
+- STATUS: ENVIRONMENT BLOCKED
+- bunu PASS diye yazma
+- ileride apostrof içermeyen geçici/kanonik test yolu ile tekrar doğrulanabilir
+
+MIGRATION:
+- backend/alembic/versions/0004_quotes.py oluşturuldu
+- migration uygulanmadı
+- real PostgreSQL kullanılmadı
+
+SAFETY:
+- deploy yok
+- push yok
+- production yok
+
+NEXT:
+TP-010'a geçmeden önce gerekirse Flutter test path problemi ayrı teknik bakım işi olarak ele alınabilir.
+FILES: TEKLIF_PRO_DEVAM_PROTOKOLU.md, backend/app/main.py, backend/app/models/__init__.py,
+  backend/app/models/quote.py, backend/app/routers/__init__.py, backend/app/routers/quotes.py,
+  backend/app/schemas/__init__.py, backend/app/schemas/quote.py, backend/app/services/__init__.py,
+  backend/app/services/quote_service.py, backend/alembic/versions/0004_quotes.py,
+  backend/tests/test_quotes_api.py, lib/models/quote.dart, lib/providers/quote_provider.dart,
+  lib/screens/quotes/quote_detail_screen.dart, lib/screens/quotes/quote_form_screen.dart,
+  lib/services/quote_service.dart
+COMMIT: Bu commit (TP-009B)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI

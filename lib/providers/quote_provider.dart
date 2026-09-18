@@ -63,6 +63,30 @@ class QuoteProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateStatus(int id, String status) async {
+    final q = await _service.updateStatus(id, status);
+    final idx = _items.indexWhere((e) => e.id == id);
+    if (idx != -1) _items[idx] = q;
+    notifyListeners();
+    await AppNotifications.instance.notify(
+      AppNotificationTopic.quoteLifecycle,
+      title: 'Teklif durumu güncellendi',
+      body: '${q.title} durumu ${q.statusLabel} oldu.',
+    );
+  }
+
+  Future<Quote> createRevision(int id) async {
+    final newRev = await _service.createRevision(id);
+    _items.insert(0, newRev);
+    notifyListeners();
+    await AppNotifications.instance.notify(
+      AppNotificationTopic.quoteLifecycle,
+      title: 'Yeni revizyon oluşturuldu',
+      body: '${newRev.title} için ${newRev.quoteCode ?? 'yeni revizyon'} hazırlandı.',
+    );
+    return newRev;
+  }
+
   Future<void> sendEmail(
     int id, {
     required String email,
