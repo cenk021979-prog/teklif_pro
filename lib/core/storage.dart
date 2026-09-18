@@ -27,6 +27,16 @@ class Storage {
   static bool getBool(String key, {bool defaultValue = false}) =>
       _prefs?.getBool(key) ?? defaultValue;
 
+  static const String quotePdfStyleKey = 'quote_pdf_style';
+
+  static String getQuotePdfStyle({String defaultValue = 'kurumsal'}) =>
+      _prefs?.getString(quotePdfStyleKey) ?? defaultValue;
+
+  static Future<void> saveQuotePdfStyle(String style) async {
+    final prefs = await _ensurePrefs();
+    await prefs.setString(quotePdfStyleKey, style);
+  }
+
   static Future<void> remove(String key) async {
     final prefs = await _ensurePrefs();
     await prefs.remove(key);

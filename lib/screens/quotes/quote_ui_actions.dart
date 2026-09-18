@@ -5,6 +5,7 @@ import '../../models/customer.dart';
 import '../../models/quote.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/quote_provider.dart';
+import '../../services/pdf/quote_pdf_style.dart';
 import 'quote_pdf_preview_screen.dart';
 
 class QuoteUiActions {
@@ -12,6 +13,7 @@ class QuoteUiActions {
     BuildContext context, {
     required Quote quote,
     required Customer? customer,
+    QuotePdfStyle? initialStyle,
   }) async {
     try {
       final user = context.read<AuthProvider>().user;
@@ -24,6 +26,7 @@ class QuoteUiActions {
             quote: quote,
             customer: customer,
             user: user,
+            initialStyle: initialStyle,
           ),
         ),
       );

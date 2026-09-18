@@ -78,6 +78,9 @@ class Quote {
   final String? customerContactName;
   final String? customerPhone;
   final String? customerAddress;
+  final String? customerEmail;
+  final String? customerTaxNumber;
+  final String? customerTaxOffice;
   final double subtotalUsd;
   final double subtotal;
   final double vatTotalUsd;
@@ -114,6 +117,9 @@ class Quote {
     this.customerContactName,
     this.customerPhone,
     this.customerAddress,
+    this.customerEmail,
+    this.customerTaxNumber,
+    this.customerTaxOffice,
     required this.subtotalUsd,
     required this.subtotal,
     required this.vatTotalUsd,
@@ -151,6 +157,9 @@ class Quote {
     customerContactName: json['customer_contact_name'],
     customerPhone: json['customer_phone'],
     customerAddress: json['customer_address'],
+    customerEmail: json['customer_email'],
+    customerTaxNumber: json['customer_tax_number'],
+    customerTaxOffice: json['customer_tax_office'],
     subtotalUsd:
         ((json['subtotal_usd'] as num?) ??
                 (json['subtotal'] as num?) ??

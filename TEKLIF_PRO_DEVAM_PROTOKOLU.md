@@ -357,18 +357,86 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-010
-BAŞLIK: Teklif Çıktısı, Durum Senkronizasyonu veya Test Yolu Bakımı
+TASK_ID: TP-010C
+BAŞLIK: Teklif Görsel / Ek / Proforma veya Sonraki Belge Özellikleri
 DURUM: HAZIR
-AMAÇ: TP-009B sonrasında teklif PDF ve yazdırma entegrasyonu (Faz 6) veya Flutter test ortamı yol düzeltmesi
-KAPSAM: Quote document / PDF veya test runner ortamı
+AMAÇ: TP-010B sonrasında teklif PDF motoruna opsiyonel ürün görselleri veya eklerin bağlanması
+KAPSAM: Quote document / PDF geliştirmeleri
 KAPSAM_DIŞI: Canlı PostgreSQL, production deploy
-KABUL: Kullanıcı direktifine göre bir sonraki teknik adımın başlatılması
+KABUL: Kullanıcı direktifine göre teknik adımın başlatılması
 TEST: Hedefli kabul testleri
 GERİ_ALMA: Git commit geri alma
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+RESULT: TP-010B 3 PDF Stili (Sade, Kurumsal, Teknik) ve Belge Motoru tamamlandı.
+TP-010B STATUS: COMPLETED
+
+IMPLEMENTED:
+- QuotePdfStyle enum:
+  sade / kurumsal / teknik
+- QuotePdfThemeConfig ile tek PDF motorunda 3 stil
+- preview ekranında canlı stil seçici
+- device-level quote_pdf_style persistence
+- unknown/null style => kurumsal fallback
+- müşteri email / vergi no / vergi dairesi snapshot alanlarının Dart modeline eklenmesi
+- Kurumsal/Teknik stillerde dolu vergi alanlarının koşullu gösterimi
+- çok sayfalı tabloda TableRow(repeat: true)
+- Sayfa X / Y footer
+- güvenli PDF dosya adı:
+  Teklif_{safeCode}.pdf
+- Quote / QuoteItem snapshot bütünlüğü korunuyor
+- Product live lookup yok
+- ürün görseli yok
+- açıklama truncation yok
+- finansal formül değiştirilmedi
+- prices_include_vat yalnız metin davranışı olarak kaldı
+
+TEST FILE:
+- eski tracked:
+  test/quote_document_service_test.dart
+- yeni düzenli konum:
+  test/services/quote_document_service_test.dart
+- ACTION: RENAMED + EXPANDED
+- OLD TEST CONTENT PRESERVED: YES
+
+VALIDATION:
+- flutter analyze --no-pub:
+  TP-010B değişikliklerinde 0 error / 0 warning
+- pre-existing warnings:
+  device_descriptor.dart dead_code
+  customers_screen.dart unnecessary_brace
+- git diff --check: PASS
+
+FLUTTER TESTS:
+- TARGETED PDF TEST: ENVIRONMENT_BLOCKED
+- FULL FLUTTER TEST: ENVIRONMENT_BLOCKED
+- sebep:
+  G:\Drive'ım\...
+  yolundaki apostrof nedeniyle flutter_tools geçici listener.dart
+  URI/string üretimi bozuluyor
+- bunu PASS veya CODE FAILURE olarak yazma
+
+SCOPE:
+- backend change yok
+- migration yok
+- Product lookup yok
+- product image yok
+- proforma yok
+- EK-1 / EK-2 yok
+- bunlar TP-010C / sonraki faz konusu
+
+NEXT:
+TP-010C öncesi mevcut PDF motoru güvenli temel olarak kullanılabilir.
+FILES: TEKLIF_PRO_DEVAM_PROTOKOLU.md, lib/core/storage.dart, lib/models/quote.dart,
+  lib/screens/quotes/quote_pdf_preview_screen.dart, lib/screens/quotes/quote_ui_actions.dart,
+  lib/services/quote_document_service.dart, lib/services/pdf/quote_pdf_style.dart,
+  test/services/quote_document_service_test.dart
+COMMIT: Bu commit (TP-010B)
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI
