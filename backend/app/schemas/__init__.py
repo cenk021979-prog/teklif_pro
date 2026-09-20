@@ -2,6 +2,7 @@
 Schemas package for Teklif Pro API.
 """
 
+from .customer import CustomerCreate, CustomerResponse, CustomerUpdate
 from .product import ProductCreate, ProductResponse, ProductUpdate
 from .quote import (
     QuoteCreate,
@@ -13,6 +14,9 @@ from .quote import (
 )
 
 __all__ = [
+    "CustomerCreate",
+    "CustomerUpdate",
+    "CustomerResponse",
     "ProductCreate",
     "ProductUpdate",
     "ProductResponse",

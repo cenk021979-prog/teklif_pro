@@ -130,6 +130,61 @@ HTTPS → proxy_pass http://127.0.0.1:8001
 - `/visits`, `/visits/new`, `/visits/:id/edit`
 - `/invoices`, `/invoices/new`, `/invoices/:id/edit`
 
+- **Port:** 127.0.0.1:5432
+
+### Tablolar
+| Tablo | Açıklama |
+|-------|----------|
+| users | Kullanıcılar (JWT auth) |
+| customers | Müşteriler |
+| service_requests | Servis talepleri |
+| quotes | Teklifler |
+| quote_items | Teklif kalemleri |
+| service_visits | Ziyaretler |
+| invoices | Faturalar |
+| invoice_items | Fatura kalemleri |
+
+### DB Erişimi (sunucudan)
+```bash
+docker exec site_kapi_kontrol_postgres psql -U postgres -d teklif_pro
+```
+
+## Nginx (teklif.gudeteknoloji.com.tr)
+HTTPS → proxy_pass http://127.0.0.1:8001
+
+## Flutter App (bu repo)
+
+### API
+- Base URL: `https://teklif.gudeteknoloji.com.tr/api/v1`
+- Auth: Bearer token (SharedPreferences'ta saklanır)
+- Client: Dio (`lib/core/api_client.dart`) — 15s connect, 30s receive timeout
+
+### Mimari
+- **State Management:** Provider + ChangeNotifier
+- **Routing:** GoRouter (`lib/core/router.dart`) — korumalı rotalar, unauthenticated → /login
+- **Storage:** SharedPreferences wrapper (`lib/core/storage.dart`)
+- **Locale:** Türkçe (tr_TR), intl paketi
+
+### Modüller
+
+| Modül | Model | Provider | Service | Screens |
+|-------|-------|----------|---------|---------|
+| Auth | user.dart | auth_provider.dart | auth_service.dart | auth/ |
+| Müşteriler | customer.dart | customer_provider.dart | customer_service.dart | customers/ |
+| Servis Talepleri | service_request.dart | service_request_provider.dart | service_request_service.dart | service_requests/ |
+| Teklifler | quote.dart | quote_provider.dart | quote_service.dart | quotes/ |
+| Ziyaretler | visit.dart | visit_provider.dart | visit_service.dart | visits/ |
+| Faturalar | invoice.dart | invoice_provider.dart | invoice_service.dart | invoices/ |
+
+### Ekranlar
+- `/` → DashboardScreen
+- `/login`, `/register`
+- `/customers`, `/customers/new`, `/customers/:id/edit`
+- `/service-requests`, `/service-requests/new`, `/service-requests/:id/edit`
+- `/quotes`, `/quotes/new`, `/quotes/:id/edit`
+- `/visits`, `/visits/new`, `/visits/:id/edit`
+- `/invoices`, `/invoices/new`, `/invoices/:id/edit`
+
 ### Model Statüsleri
 - **Quote:** draft, sent, accepted, rejected, expired
 - **Invoice:** draft, sent, paid, overdue, cancelled
@@ -141,3 +196,4 @@ HTTPS → proxy_pass http://127.0.0.1:8001
 - Dashboard'da zaman bazlı selamlama (Günaydın/İyi günler/İyi akşamlar)
 - API restart: `pm2 restart teklif-pro-api`
 - API logları: `pm2 logs teklif-pro-api`
+- **Otomatik Git Senkronizasyonu:** Başarıyla tamamlanan ve doğrulanan (test/analiz geçen) her değişiklik commit edilerek derhal GitHub reposuna (`git push origin main`) aktarılır.

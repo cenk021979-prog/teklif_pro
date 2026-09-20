@@ -33,7 +33,7 @@ class CustomerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Customer> create(Map<String, dynamic> data) async {
     final customer = await _service.create(data);
     _items.insert(0, customer);
     notifyListeners();
@@ -42,6 +42,7 @@ class CustomerProvider extends ChangeNotifier {
       title: 'Yeni firma kaydedildi',
       body: '${customer.companyName} için firma kartı oluşturuldu.',
     );
+    return customer;
   }
 
   Future<void> update(int id, Map<String, dynamic> data) async {

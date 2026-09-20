@@ -38,7 +38,7 @@ def test_alembic_head_version(sqlite_conn: sqlite3.Connection):
     cur = sqlite_conn.cursor()
     row = cur.execute("SELECT version_num FROM alembic_version").fetchone()
     assert row is not None
-    assert row["version_num"] in ("0004_quotes", "0005_users")
+    assert row["version_num"] in ("0004_quotes", "0005_users", "0006_customers")
 
 
 

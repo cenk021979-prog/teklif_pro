@@ -138,9 +138,10 @@ Yalnız gerekli basamaklar çalıştırılır:
 2. Test başarılıysa `TAMAMLANDI` yap.
 3. Değişen dosyaları ve test sonucunu yaz.
 4. Tek mantıksal Git commit'i oluştur.
-5. Bir sonraki yalnızca tek görevi belirle.
-6. Bu dosyayı aynı commit'te son kez güncelle.
-7. Güvenli ve hazır bir sonraki görev varsa kullanıcı onayı beklemeden döngüyü yeniden başlat.
+5. Başarıyla tamamlanan ve doğrulanan her değişiklik otomatik olarak GitHub reposuna (`origin main`) gönderilir (`git push origin main`).
+6. Bir sonraki yalnızca tek görevi belirle.
+7. Bu dosyayı aynı commit'te son kez güncelle.
+8. Güvenli ve hazır bir sonraki görev varsa kullanıcı onayı beklemeden döngüyü yeniden başlat.
 
 ### 6.5 Otonom test ve doğrulama zinciri
 
@@ -150,7 +151,7 @@ Normal yerel geliştirme döngüsü insan onayı beklemez:
 2. Deterministik test çalıştırıcı analiz, unit, widget, API ve gerekli entegrasyon testlerini yürütür.
 3. Beta Tester ajanı kritik kullanıcı akışını kullanır ve kanıt toplar.
 4. Değişikliği yapmayan bağımsız doğrulayıcı; kabul ölçütü, test kaydı ve regresyonu kontrol eder.
-5. Doğrulama başarılıysa görev `TAMAMLANDI_DOĞRULANDI` olur ve sıradaki göreve otomatik geçilir.
+5. Doğrulama başarılıysa görev `TAMAMLANDI_DOĞRULANDI` olur, commit otomatik olarak GitHub'a (`origin main`) push edilir ve sıradaki göreve otomatik geçilir.
 6. Başarısızsa aynı göreve hata kanıtıyla dönülür; iki veya üç ciddi denemede ilerleme yoksa `STOP_LOOP` uygulanır.
 
 İnsan kontrolü günlük ilerleme kapısı değildir. Kullanıcı istediği zaman durum dosyasını inceleyebilir veya genel durdurma komutu verebilir.

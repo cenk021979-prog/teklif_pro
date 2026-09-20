@@ -46,6 +46,11 @@ htmlcov/
 *.log
 *.zip
 *.bak
+/*.png
+backend/tools/*.png
+backend/tools/chrome_stderr.txt
+backend/tools/main_dart_js.txt
+.metadata
 
 # Local deployment script containing credentials
 /deploy.ps1
