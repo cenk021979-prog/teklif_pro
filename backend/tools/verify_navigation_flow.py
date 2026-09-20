@@ -33,7 +33,7 @@ async def run_verification():
     # 2. Launch headless Chrome with remote debugging
     chrome_exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
     port = 9870
-    user_data = os.path.join(os.environ.get("TEMP", "."), "chrome_cdp_nav_flow")
+    user_data = os.path.join(os.environ.get("TEMP", "."), f"chrome_cdp_nav_{int(time.time())}")
     
     cmd = [
         chrome_exe,
@@ -42,6 +42,7 @@ async def run_verification():
         f"--user-data-dir={user_data}",
         "--window-size=1366,768",
         "--disable-gpu",
+        "--disable-cache",
         "about:blank"
     ]
     
@@ -99,7 +100,7 @@ async def run_verification():
             # Route 1: Landing Page
             print("\n--- Route 1: Landing Page (/) ---")
             await send("Page.navigate", {"url": f"{WEB_URL}/#/"})
-            await asyncio.sleep(4.0)
+            await asyncio.sleep(7.0)
             await capture_shot("nav_01_landing.png")
 
             # Route 2: Login Screen

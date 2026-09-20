@@ -137,7 +137,7 @@ class _CompanyHomeScreenState extends State<CompanyHomeScreen> {
                             key: _solutionsKey,
                             child: _SolutionsSection(
                               compact: width < 900,
-                              onLoginTap: () => context.go('/login'),
+                              onContactTap: () => _scrollTo(_contactKey),
                             ),
                           ),
                           const SizedBox(height: 24),
@@ -214,61 +214,70 @@ class _LandingHeader extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const _CompanyMark(),
-                  const Spacer(),
-                  if (!compact) ...[
-                    for (final item in navItems)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: TextButton(
-                          onPressed: () => onNavTap(item.key),
-                          child: Text(item.label),
+                  if (!compact)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final item in navItems)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: TextButton(
+                              onPressed: () => onNavTap(item.key),
+                              child: Text(item.label),
+                            ),
+                          ),
+                        const SizedBox(width: 16),
+                        FilledButton.icon(
+                          onPressed: onLoginTap,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.primary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          icon: const Icon(Icons.login_rounded, size: 18),
+                          label: const Text('Giriş'),
                         ),
-                      ),
-                    const SizedBox(width: 16),
-                    FilledButton.icon(
-                      onPressed: onLoginTap,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
+                      ],
+                    )
+                  else
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: onLoginTap,
+                          style: FilledButton.styleFrom(
+                            foregroundColor: AppTheme.primary,
+                            backgroundColor: AppTheme.primary.withValues(
+                              alpha: 0.08,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                          ),
+                          child: const Text(
+                            'Giriş',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: onMenuTap,
+                          icon: const Icon(Icons.menu_rounded, color: AppTheme.textDark),
                         ),
-                      ),
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: const Text('Giriş'),
+                      ],
                     ),
-                  ] else ...[
-                    FilledButton.tonal(
-                      onPressed: onLoginTap,
-                      style: FilledButton.styleFrom(
-                        foregroundColor: AppTheme.primary,
-                        backgroundColor: AppTheme.primary.withValues(
-                          alpha: 0.08,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                      ),
-                      child: const Text(
-                        'Giriş',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      onPressed: onMenuTap,
-                      icon: const Icon(Icons.menu_rounded, color: AppTheme.textDark),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -521,9 +530,9 @@ class _AboutSection extends StatelessWidget {
 
 class _SolutionsSection extends StatelessWidget {
   final bool compact;
-  final VoidCallback onLoginTap;
+  final VoidCallback onContactTap;
 
-  const _SolutionsSection({required this.compact, required this.onLoginTap});
+  const _SolutionsSection({required this.compact, required this.onContactTap});
 
   @override
   Widget build(BuildContext context) {
@@ -667,9 +676,9 @@ class _SolutionsSection extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
                     FilledButton.icon(
-                      onPressed: onLoginTap,
-                      icon: const Icon(Icons.login_rounded),
-                      label: const Text('Giriş'),
+                      onPressed: onContactTap,
+                      icon: const Icon(Icons.support_agent_rounded),
+                      label: const Text('Keşif & İletişim'),
                     ),
                   ],
                 ),
@@ -1014,11 +1023,6 @@ class _Footer extends StatelessWidget {
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
-              TextButton.icon(
-                onPressed: onLoginTap,
-                icon: const Icon(Icons.login_rounded, size: 16),
-                label: const Text('Giriş', style: TextStyle(fontSize: 13)),
-              ),
             ],
           );
 
