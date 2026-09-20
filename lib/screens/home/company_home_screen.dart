@@ -209,77 +209,88 @@ class _LandingHeader extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Center(
-          child: ConstrainedBox(
+          child: Container(
+            width: double.infinity,
             constraints: const BoxConstraints(maxWidth: 1240),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const _CompanyMark(),
-                  if (!compact)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final item in navItems)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: TextButton(
-                              onPressed: () => onNavTap(item.key),
-                              child: Text(item.label),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const _CompanyMark(),
+                if (!compact)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final item in navItems)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: TextButton(
+                            onPressed: () => onNavTap(item.key),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.textDark,
+                              textStyle: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
                             ),
-                          ),
-                        const SizedBox(width: 16),
-                        FilledButton.icon(
-                          onPressed: onLoginTap,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 12,
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          icon: const Icon(Icons.login_rounded, size: 18),
-                          label: const Text('Giriş'),
-                        ),
-                      ],
-                    )
-                  else
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FilledButton.tonal(
-                          onPressed: onLoginTap,
-                          style: FilledButton.styleFrom(
-                            foregroundColor: AppTheme.primary,
-                            backgroundColor: AppTheme.primary.withValues(
-                              alpha: 0.08,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                          ),
-                          child: const Text(
-                            'Giriş',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            child: Text(item.label),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: onMenuTap,
-                          icon: const Icon(Icons.menu_rounded, color: AppTheme.textDark),
+                      const SizedBox(width: 16),
+                      ElevatedButton.icon(
+                        onPressed: onLoginTap,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 2,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ],
-                    ),
-                ],
-              ),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('Giriş'),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ElevatedButton(
+                        onPressed: onLoginTap,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Giriş',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        onPressed: onMenuTap,
+                        icon: const Icon(Icons.menu_rounded, color: AppTheme.textDark),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
         ),
