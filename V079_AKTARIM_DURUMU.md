@@ -10,7 +10,7 @@ referans uygulamayla birebir özellik eşitliği henüz tamamlanmamıştır.
 | Bölüm | Kullanılabilir Davranış |
 | :--- | :--- |
 | Katalog | Türkçe harflerden bağımsız çok sözcüklü arama; tedarikçi/eşleştirme kodu araması; görsel, temsili etiketi, liste fiyatı ve kısa açıklama. |
-| Hızlı teklif | Analog/IP kamera, 2 kablolu/IP/SIP interkom, kablolu/kablosuz alarm, adresli/konvansiyonel yangın için dokuz sistem akışı. Aktif katalogdan aday seçimi ve normal teklife satır ekleme. |
+| Hızlı teklif (TP-013A) | Analog/IP kamera, 2 kablolu/IP/SIP interkom, kablolu/kablosuz alarm, adresli/konvansiyonel yangın için dokuz sistem akışı. Aktif katalogdan aday seçimi ve normal teklife satır ekleme. Windows ve küçük ekranlarda theme RenderFlex sonsuz genişlik çökmesi giderildi. |
 | Kamera hesabı | Kayıt günü × 0,75; %15 disk payı; %25 ağ payı; kanal, SATA, bilinen disk başına TB ve bant genişliği kontrolü; PoE uç portu hesabı; kablo ve sarf miktarları. |
 | Dövizli teklif | Aynı teklifte USD/EUR/TRY; özgün liste/net fiyatı, iskonto ve döviz toplamları; kayıtlı USD/TRY ve EUR/TRY tarih/kaynak bilgisi. USD genel toplamı tüm kalemlerin USD karşılığıdır. |
 | Teklif düzenleme | Satır sırası, satır bazında ve toplu iskonto. Liste fiyatı/iskonto/net fiyat teklif ve revizyon kaydında korunur. |
@@ -47,9 +47,9 @@ Kaydedilmiş eski JSON şablonları bu çalışmada topluca içe aktarılmadı.
 
 Son teyitli test ve derleme durumu:
 
-- Backend test grubu: **343 test başarılı** (0 hata).
-- Flutter test grubu: **73 test başarılı** (0 hata).
-- `dart analyze lib test`: temiz (0 issue).
+- Backend test grubu: **343 test başarılı** (48/48 quick_quotes_api dahil, 0 hata).
+- Flutter test grubu: **76 test başarılı** (0 hata).
+- `flutter analyze`: temiz (0 issue).
 - `flutter build web --no-pub`: başarılı (`build/web`).
 - `flutter build windows --debug`: başarılı (`build/windows/x64/runner/Debug/teklif_pro.exe`).
 - Veritabanı bütünlüğü korundu; şema değişikliği veya migration gerekmedi.

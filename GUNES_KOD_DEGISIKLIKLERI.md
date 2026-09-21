@@ -323,3 +323,38 @@ SONUÇ:
 PASS (Dokümantasyon temizliği tamamlandı; kod değişikliği yapılmadı)
 
 ---
+
+TARİH/SAAT:
+21.09.2026 22:45
+
+GÖREV:
+TP-013A — Hızlı Teklif Windows Regresyonu ve Dialog RenderFlex Sonsuz Genişlik Hatası Düzeltmesi
+
+DOSYA:
+lib/screens/quotes/widgets/quick_quote_dialog.dart, test/widgets/quick_quote_dialog_test.dart, test/widgets/quick_quote_open_smoke_test.dart
+
+FONKSİYON/BÖLÜM:
+`QuickQuoteDialog.build()` alt buton satırı (`Row`), `FilledButton.icon` buton stili ve `Flexible` sarmalayıcısı.
+
+NE DEĞİŞTİ:
+1. `AppTheme.light` içindeki global `filledButtonTheme` tanımının `minimumSize: Size(double.infinity, 54)` zorlaması nedeniyle, `QuickQuoteDialog` alt eylem çubuğundaki `FilledButton.icon` bir `Row` içinde render edilirken oluşan `BoxConstraints forces an infinite width` RenderFlex layout kilitlenmesi ve çökmesi giderildi.
+2. `FilledButton.icon` butonu `Flexible` ile sarıldı, butona yerel `styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10))` verilerek global sonsuz genişlik kuralı ezildi ve etiket metnine `overflow: TextOverflow.ellipsis` eklendi.
+3. Test paketlerinde (`quick_quote_dialog_test.dart` ve `quick_quote_open_smoke_test.dart`) `MaterialApp` widget'ına `theme: AppTheme.light` eklendi; böylece uygulamanın gerçek global temasıyla birebir uyumluluk regresyon testlerine bağlandı.
+
+NEDEN DEĞİŞTİ:
+Kullanıcı Windows masaüstü uygulamasında Yeni Teklif ekranında Hızlı Teklif butonuna bastığında arka plan kararırken diyaloğun çizilememesi ve uygulamanın donuk kalması sorununu kökten çözmek için.
+
+KULLANICIYA ETKİSİ:
+Windows uygulamasında ve tüm platformlarda "Hızlı Teklif" butonuna basıldığında dialog anında ve sorunsuz şekilde ekranda görüntülenir; 1. ve 2. adım kontrolleri, hesaplama ve teklife ekleme akışı eksiksiz çalışır.
+
+TEST:
+flutter test test/widgets/quick_quote_dialog_test.dart (7/7 PASS), flutter test test/widgets/quick_quote_open_smoke_test.dart (1/1 PASS), backend pytest test_quick_quotes_api.py (48/48 PASS), flutter analyze (0 issue), flutter test tam grup (76/76 PASS), flutter build windows --debug (PASS).
+
+SONUÇ:
+PASS (Gerçek kök neden bulundu, testlerle ve Windows debug build ile doğrulandı).
+
+COMMIT:
+07e67ab fix(quotes): TP-013A quick quote dialog RenderFlex sonsuz genislik hatasini gider
+
+---
+
