@@ -292,3 +292,34 @@ COMMIT:
 feat(exchange): TP-012G tcmb kur kalici onbellegi ve offline fallback
 
 ---
+
+TARİH/SAAT:
+21.09.2026 19:25
+
+GÖREV:
+DOCS — Protokol ve Aktarım Durumu Sadeleştirme / Çalışma Modeli Senkronizasyonu
+
+DOSYA:
+TEKLIF_PRO_DEVAM_PROTOKOLU.md, V079_AKTARIM_DURUMU.md
+
+FONKSİYON/BÖLÜM:
+Protokol Sürüm 2.1; Çalışma modeli, yetki sınırları ve aktif kontrol noktası; V079 durum tablosu ve kullanım yönergeleri
+
+NE DEĞİŞTİ:
+1. `TEKLIF_PRO_DEVAM_PROTOKOLU.md`: Yeni otonom çalışma modeline göre sadeleştirildi. Güneş'in görev süresince okuma, kodlama, test, analiz, derleme, yerel DB ve yerel commit işlemlerinde ara izin sormadan otonom çalışacağı; Polaris/Cenk denetiminin görev bitiminde rapor ve commitler üzerinden yapılacağı; Git push ve production işlemlerinin ayrı kontrol kapısı olduğu tescillendi. 700+ satırlık eski görev dökümü temizlenerek yalnızca son 3 görev özeti ve aktif kontrol noktası bırakıldı.
+2. `V079_AKTARIM_DURUMU.md`: TP-012F ve TP-012G tamamlandığı için eski ve yeni durumların çakıştığı tekrarlı/çelişkili satırlar, eski "kalan iştir" ibareleri ve mükerrer kullanım maddeleri temizlendi; dosya yalın ve güncel hale getirildi.
+3. Uygulama kodu, test dosyaları, backend veya Flutter kaynaklarına kesinlikle dokunulmadı.
+
+NEDEN DEĞİŞTİ:
+Polaris ve Cenk yönlendirmesi doğrultusunda dokümantasyon bütünlüğünü sağlamak ve token tüketimini optimize etmek için.
+
+KULLANICIYA ETKİSİ:
+Protokol ve aktarım takip belgeleri berrak, güncel ve çelişkisiz hale geldi.
+
+TEST:
+Markdown dokümantasyon incelemesi.
+
+SONUÇ:
+PASS (Dokümantasyon temizliği tamamlandı; kod değişikliği yapılmadı)
+
+---
