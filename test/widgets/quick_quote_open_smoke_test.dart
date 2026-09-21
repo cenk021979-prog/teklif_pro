@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:teklif_pro/core/app_theme.dart';
 import 'package:teklif_pro/models/customer.dart';
 import 'package:teklif_pro/models/product.dart';
 import 'package:teklif_pro/models/quick_quote.dart';
@@ -182,7 +183,10 @@ void main() {
               create: (_) => _MockQuoteProvider(),
             ),
           ],
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.light,
+          ),
         ),
       );
       await tester.pumpAndSettle();

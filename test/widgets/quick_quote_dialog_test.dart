@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:teklif_pro/core/app_theme.dart';
 import 'package:teklif_pro/models/product.dart';
 import 'package:teklif_pro/models/quick_quote.dart';
 import 'package:teklif_pro/screens/quotes/widgets/quick_quote_dialog.dart';
@@ -84,6 +85,7 @@ Future<void> _open(
 ) async {
   await tester.pumpWidget(
     MaterialApp(
+      theme: AppTheme.light,
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(

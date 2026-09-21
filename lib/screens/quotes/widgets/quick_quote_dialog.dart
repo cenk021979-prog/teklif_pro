@@ -297,17 +297,27 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                       child: const Text('Geri'),
                     ),
                   const Spacer(),
-                  FilledButton.icon(
-                    onPressed: _busy || _templates.isEmpty
-                        ? null
-                        : (_preview == null ? _calculate : _apply),
-                    icon: Icon(
-                      _preview == null
-                          ? Icons.calculate_outlined
-                          : Icons.playlist_add,
-                    ),
-                    label: Text(
-                      _preview == null ? 'Hesapla ve ürün seç' : 'Teklife ekle',
+                  Flexible(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                      ),
+                      onPressed: _busy || _templates.isEmpty
+                          ? null
+                          : (_preview == null ? _calculate : _apply),
+                      icon: Icon(
+                        _preview == null
+                            ? Icons.calculate_outlined
+                            : Icons.playlist_add,
+                      ),
+                      label: Text(
+                        _preview == null ? 'Hesapla ve ürün seç' : 'Teklife ekle',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ],
