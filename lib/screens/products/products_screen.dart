@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,17 +10,20 @@ import 'package:provider/provider.dart';
 import '../../core/app_theme.dart';
 import '../../core/browser_file_download.dart';
 import '../../core/desktop_file_saver.dart';
+import '../../core/file_reader_helper.dart';
 import '../../core/product_search.dart';
 import '../../models/product.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/product_excel_service.dart';
+import '../../services/product_service.dart';
 import '../../widgets/products/product_image.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import '../widgets/app_shell.dart';
+import 'widgets/catalog_import_preview_dialog.dart';
 
 enum _ProductSort { newest, name, servicePrice, sitePrice, stock }
 
@@ -232,6 +236,68 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
+  Future<void> _importCatalogExcel() async {
+    try {
+      final file = await FileReaderHelper.pickExcelFile();
+      if (file == null) return;
+
+      if (!mounted) return;
+      // Show loading indicator dialog while analyzing
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => const Center(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Excel dosyası inceleniyor ve önizleme hazırlanıyor...'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final b64 = base64Encode(file.bytes);
+      final productService = ProductService();
+      final previewReport = await productService.importPreview(
+        fileBytesBase64: b64,
+        filename: file.name,
+      );
+
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop(); // dismiss loading dialog
+
+      final applied = await CatalogImportPreviewDialog.show(
+        context,
+        previewReport: previewReport,
+        filename: file.name,
+      );
+
+      if (applied == true && mounted) {
+        // Refresh the catalog
+        final provider = context.read<ProductProvider>();
+        await provider.load();
+        if (_query.isNotEmpty) {
+          await provider.search(_query);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        // Dismiss loading if still showing
+        Navigator.of(context, rootNavigator: true).maybePop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Excel dosyası okunurken hata oluştu: $e')),
+        );
+      }
+    }
+  }
+
   void _clearFilters() {
     _searchController.clear();
     setState(() {
@@ -419,9 +485,24 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 );
               } else if (action == 'download_template') {
                 _downloadImportTemplate();
+              } else if (action == 'import_excel') {
+                _importCatalogExcel();
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'import_excel',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.file_upload_outlined,
+                    color: Colors.indigo,
+                  ),
+                  title: Text('Excel\'den Ürün Aktar (.xlsx)'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuDivider(),
               const PopupMenuItem(
                 value: 'export_all',
                 child: ListTile(
@@ -463,6 +544,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ),
               ),
             ],
+
           ),
         ],
       ),

@@ -6,10 +6,19 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
-from app.services import product_service
+from app.schemas.product import (
+    ProductCreate,
+    ProductImportApplyRequest,
+    ProductImportApplyResponse,
+    ProductImportPreviewRequest,
+    ProductImportPreviewResponse,
+    ProductResponse,
+    ProductUpdate,
+)
+from app.services import product_import_service, product_service
 
 router = APIRouter(prefix="/products", tags=["products"])
+
 
 
 @router.get("", response_model=list[ProductResponse])
@@ -51,6 +60,34 @@ async def create_new_product(
 ) -> ProductResponse:
     product = await product_service.create_product(session, payload)
     return ProductResponse.model_validate(product)
+
+
+@router.post("/import-preview", response_model=ProductImportPreviewResponse)
+async def preview_products_import(
+    payload: ProductImportPreviewRequest,
+    session: AsyncSession = Depends(get_session),
+) -> ProductImportPreviewResponse:
+    raw_rows: list[list[str]] = []
+    if payload.file_bytes_base64:
+        import base64
+
+        file_bytes = base64.b64decode(payload.file_bytes_base64)
+        raw_rows = product_import_service.read_xlsx_rows_from_bytes(file_bytes)
+    elif payload.rows:
+        raw_rows = payload.rows
+
+    parsed_rows, _ = product_import_service.parse_imported_rows(raw_rows)
+    report = await product_import_service.preview_catalog_import(session, parsed_rows)
+    return ProductImportPreviewResponse.model_validate(report)
+
+
+@router.post("/import-apply", response_model=ProductImportApplyResponse)
+async def apply_products_import(
+    payload: ProductImportApplyRequest,
+    session: AsyncSession = Depends(get_session),
+) -> ProductImportApplyResponse:
+    result = await product_import_service.apply_catalog_import(session, payload.items)
+    return ProductImportApplyResponse.model_validate(result)
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

@@ -2,8 +2,12 @@ import '../core/api_client.dart';
 import '../models/product.dart';
 
 class ProductService {
-  Future<List<Product>> list() async {
-    final res = await ApiClient.instance.get('/products/');
+  Future<List<Product>> list({String? search}) async {
+    final query = search?.trim();
+    final res = await ApiClient.instance.get(
+      '/products/',
+      queryParameters: {if (query != null && query.isNotEmpty) 'search': query},
+    );
     return (res.data as List).map((e) => Product.fromJson(e)).toList();
   }
 
@@ -20,4 +24,31 @@ class ProductService {
   Future<void> delete(int id) async {
     await ApiClient.instance.delete('/products/$id');
   }
+
+  Future<Map<String, dynamic>> importPreview({
+    String? fileBytesBase64,
+    String? filename,
+    List<List<String>>? rows,
+  }) async {
+    final res = await ApiClient.instance.post(
+      '/products/import-preview',
+      data: {
+        'file_bytes_base64': ?fileBytesBase64,
+        'filename': ?filename,
+        'rows': ?rows,
+      },
+    );
+    return Map<String, dynamic>.from(res.data as Map);
+  }
+
+  Future<Map<String, dynamic>> importApply({
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final res = await ApiClient.instance.post(
+      '/products/import-apply',
+      data: {'items': items},
+    );
+    return Map<String, dynamic>.from(res.data as Map);
+  }
 }
+

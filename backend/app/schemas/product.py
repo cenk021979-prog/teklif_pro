@@ -273,3 +273,49 @@ class ProductResponse(BaseModel):
     @classmethod
     def clean_response_tags_match_codes(cls, v: Any) -> Any:
         return _normalize_string_list(v)
+
+
+class ProductImportRowPreview(BaseModel):
+    row_number: int
+    status: str
+    sku: str
+    name: str
+    category: str | None = None
+    brand: str | None = None
+    sub_category: str | None = None
+    old_price: float | None = None
+    new_price: float | None = None
+    currency: str = "USD"
+    changes: list[str] = Field(default_factory=list)
+    error_message: str | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProductImportPreviewRequest(BaseModel):
+    file_bytes_base64: str | None = None
+    filename: str | None = None
+    rows: list[list[str]] | None = None
+
+
+class ProductImportPreviewResponse(BaseModel):
+    total_rows: int
+    eklenecek_count: int
+    guncellenecek_count: int
+    atlanacak_count: int
+    hatali_count: int
+    cakisan_count: int
+    rows: list[ProductImportRowPreview] = Field(default_factory=list)
+
+
+class ProductImportApplyRequest(BaseModel):
+    items: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ProductImportApplyResponse(BaseModel):
+    success: bool
+    message: str
+    added_count: int
+    updated_count: int
+    unchanged_count: int
+    failed_count: int
+

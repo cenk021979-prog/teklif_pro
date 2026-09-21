@@ -215,3 +215,41 @@ COMMIT:
 feat(catalog): TP-012E katalog excel disa aktarma ve aktarim sablonu destegi
 
 ---
+
+TARİH/SAAT:
+21.09.2026 18:55
+
+GÖREV:
+TP-012F — Katalog Excel İçe Aktarma ve Önizleme (Import with Preview / Dry-run)
+
+DOSYA:
+backend/app/services/product_import_service.py, backend/app/schemas/product.py, backend/app/routers/products.py, backend/tests/test_catalog_excel_import.py, lib/core/selected_file.dart, lib/core/file_reader_helper.dart, lib/core/file_reader_helper_stub.dart, lib/core/file_reader_helper_io.dart, lib/core/file_reader_helper_web.dart, lib/screens/products/widgets/catalog_import_preview_dialog.dart, lib/services/product_service.dart, lib/screens/products/products_screen.dart, test/widgets/catalog_import_preview_dialog_test.dart
+
+FONKSİYON/BÖLÜM:
+ProductImportService.read_xlsx_rows_from_bytes, ProductImportService.parse_imported_rows, ProductImportService.preview_catalog_import, ProductImportService.apply_catalog_import, POST /products/import-preview, POST /products/import-apply, FileReaderHelper.pickExcelFile, CatalogImportPreviewDialog, _ProductsScreenState._importCatalogExcel
+
+NE DEĞİŞTİ:
+1. Python backend'de sıfır ek paket bağımlılığı ile (yalnızca standart kütüphane zipfile ve xml.etree.ElementTree kullanılarak) OpenXML (.xlsx) sayfalarını okuyan `read_xlsx_rows_from_bytes`, Türkçe başlık eşleme ve sayısal format ayrıştırma (`float_tr`) yapan `parse_imported_rows`, veritabanını değiştirmeden dry-run analizi yapan `preview_catalog_import` ve tek bir atomik transaction içinde ekleme/güncelleme yapan `apply_catalog_import` fonksiyonları geliştirildi.
+2. Satırlar 'EKLENECEK', 'GÜNCELLENECEK', 'ATLANACAK', 'HATALI' ve 'ÇAKIŞAN' olmak üzere 5 kesin duruma ayrıldı; değişen alanlar (fiyat, para birimi, marka, açıklama vb.) ayrıntılı diff olarak listelendi.
+3. FastAPI rotalarına `POST /api/v1/products/import-preview` ve `POST /api/v1/products/import-apply` eklendi.
+4. Flutter istemcisinde çapraz platform dosya seçici (`FileReaderHelper`: Web'de FileReader, Windows'ta yerel OpenFileDialog) kuruldu.
+5. Kullanıcıya işlem öncesi tam şeffaflık sağlayan, durum rozetleri, filtreleme sekmeleri, fiyat ve değişiklik karşılaştırma tablosu içeren zengin `CatalogImportPreviewDialog` modal ekranı geliştirildi.
+6. `ProductsScreen` AppBar menüsüne "Excel'den Ürün Aktar (.xlsx)" eylemi bağlandı.
+
+NEDEN DEĞİŞTİ:
+v0.7.9'da yer alan Excel'den ürün içe aktarma yeteneğini modern mimariyle birleştirerek, kataloğu körü körüne ezmeden önce kullanıcıya kuru çalıştırma (dry-run) önizlemesi ve onaylı atomik aktarım imkanı sunmak için.
+
+KULLANICIYA ETKİSİ:
+Kullanıcı istediği Excel tablosunu seçtiğinde kaç ürünün ekleneceğini, kaçının güncelleneceğini (hangi fiyat ve alanların değişeceğini), hangi satırların hatalı veya çakışan olduğunu net biçimde görür; "Onayla ve Kataloğa Aktar" düğmesine basana kadar veritabanına hiçbir şey yazılmaz.
+
+TEST:
+backend/tests/test_catalog_excel_import.py (5/5 PASS), backend pytest tam grup (339/339 PASS), test/widgets/catalog_import_preview_dialog_test.dart (PASS), flutter test tam grup (64/64 PASS), flutter analyze --no-pub lib test (0 issue), flutter build web --no-pub (PASS, 71.6s), flutter build windows --debug (PASS, 18.8s).
+
+SONUÇ:
+PASS (Tüm backend testleri, Flutter widget/birim testleri, statik analiz ve hem Web hem Windows derlemeleri eksiksiz doğrulandı)
+
+COMMIT:
+feat(catalog): TP-012F katalog excel ice aktarma ve onizleme destegi
+
+---
+
