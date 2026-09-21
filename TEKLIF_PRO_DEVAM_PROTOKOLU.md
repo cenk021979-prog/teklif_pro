@@ -357,11 +357,52 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 TASK_ID: YOK
 BAŞLIK: Polaris / Cenk yönlendirmesi bekleniyor
 DURUM: BEKLEMEDE
-AÇIKLAMA: TP-012C, TP-012D ve TP-012E (Katalog Excel Dışa Aktarma ve Şablon) başarıyla tamamlandı ve doğrulandı. Yeni görev başlatılmadı.
+AÇIKLAMA: TP-012C, TP-012D, TP-012E, TP-012F (Katalog Excel İçe Aktarma / Önizleme) ve TP-012G (TCMB Kur Kalıcı Önbelleği / Offline Fallback) başarıyla tamamlandı ve doğrulandı. Yeni görev başlatılmadı.
 SONRAKİ_ADIM: Polaris / Cenk kontrol kapısından yeni görev tanımı bekleniyor.
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012G
+RESULT: TCMB kur kalıcı disk önbelleği ve çevrimdışı (offline) fallback desteği tamamlandı.
+  - backend/app/services/exchange_rate_service.py ile TCMB kurları atomik olarak JSON dosyasına
+    (backend/app/data/last_exchange_rates.json) kaydedildi; ağ/TCMB kesintisinde cold-start dahil
+    son doğrulanmış kur `stale: True` ve `source: "TCMB (Kalıcı Önbellek)"` ile istemciye sunuldu.
+  - Sahte/uydurma kur üretimi kesin olarak engellendi; hiç kur yoksa 503 (ExchangeRateUnavailable) korundu.
+  - Flutter istemcisinde `ExchangeRateSnapshot` modeli `stale` ve `toJson()` ile güçlendirildi.
+  - `Storage` sınıfında `lastUsdTryKey` / `lastEurTryKey` yerel önbelleği ve `ExchangeRateService`
+    içinde çevrimdışı fallback mekanizması kuruldu.
+  - `QuoteFormScreen` arayüzüne çevrimdışı/önbellek kuru kullanıldığında tarihli uyarı paneli eklendi.
+TEST: backend/tests/test_exchange_rates_api.py PASS (25/25); backend pytest PASS (343/343);
+  test/services/exchange_rate_service_test.dart PASS (9/9); flutter test PASS (73/73);
+  flutter analyze --no-pub lib test PASS (0 issue).
+DATA: Veritabanı şema değişikliği veya migration gerekmedi.
+COMMIT: feat(exchange): TP-012G tcmb kur kalici onbellegi ve offline fallback (yerel commit). Push yapılmadı.
+NEXT_ACTION: Polaris/Cenk kontrol kapısından sonraki görevi bekle.
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012F
+RESULT: Katalog Excel (.xlsx) içe aktarma ve kuru çalıştırma (dry-run) önizleme desteği tamamlandı.
+  - backend/app/services/product_import_service.py ile standart kütüphane zipfile ve xml.etree.ElementTree
+    kullanılarak .xlsx sayfaları ayrıştırıldı, Türkçe kolonlar eşlendi ve sayı formatları dönüştürüldü.
+  - preview_catalog_import ile DB'ye dokunmadan satırlar EKLENECEK, GÜNCELLENECEK, ATLANACAK, HATALI, ÇAKIŞAN
+    olarak sınıflandırıldı; diff analizi çıkarıldı.
+  - apply_catalog_import ile atomik PostgreSQL/SQLite transaction içinde aktarım sağlandı.
+  - POST /api/v1/products/import-preview ve POST /api/v1/products/import-apply endpoint'leri eklendi.
+  - Flutter tarafında FileReaderHelper (Web + Windows) ve CatalogImportPreviewDialog zengin önizleme modalı geliştirildi.
+  - ProductsScreen AppBar menüsüne "Excel'den Ürün Aktar (.xlsx)" bağlandı.
+TEST: backend/tests/test_catalog_excel_import.py PASS (5/5); backend pytest PASS (339/339);
+  test/widgets/catalog_import_preview_dialog_test.dart PASS; flutter test PASS (64/64);
+  flutter analyze --no-pub lib test PASS (0 issue); flutter build web --no-pub PASS (71,6 s);
+  flutter build windows --debug PASS (18,8 s).
+DATA: Veritabanı şema değişikliği gerekmedi; mevcut katalog yapısıyla tam uyumlu.
+COMMIT: d2f3d2e (feat(catalog): TP-012F). Push yapılmadı.
+NEXT_ACTION: TP-012G TCMB Kur Kalıcı Önbelleği / Offline Fallback.
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI

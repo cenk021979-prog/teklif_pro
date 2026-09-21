@@ -253,3 +253,42 @@ feat(catalog): TP-012F katalog excel ice aktarma ve onizleme destegi
 
 ---
 
+TARİH/SAAT:
+21.09.2026 19:10
+
+GÖREV:
+TP-012G — TCMB Kur Kalıcı Disk Önbelleği ve Çevrimdışı (Offline) Fallback Desteği
+
+DOSYA:
+backend/app/services/exchange_rate_service.py, backend/tests/test_exchange_rates_api.py, lib/models/exchange_rate_snapshot.dart, lib/core/storage.dart, lib/services/exchange_rate_service.dart, lib/screens/quotes/quote_form_screen.dart, test/services/exchange_rate_service_test.dart
+
+FONKSİYON/BÖLÜM:
+ExchangeRateService._save_persistent_cache, ExchangeRateService._load_persistent_cache, ExchangeRateService.get_rate, ExchangeRateSnapshot.toJson, ExchangeRateSnapshot.fromJson (stale desteği), Storage.getLastUsdTry, Storage.saveLastUsdTry, Storage.getLastEurTry, Storage.saveLastEurTry, ExchangeRateService.getUsdTry, ExchangeRateService.getEurTry, _QuoteFormScreenState._loadExchangeRate, _QuoteFormScreenState stale kur uyarı paneli
+
+NE DEĞİŞTİ:
+1. Backend katmanında (`backend/app/services/exchange_rate_service.py`):
+   - Alınan ve doğrulanan her TCMB kur yanıtı atomik olarak `backend/app/data/last_exchange_rates.json` dosyasına kalıcı disk önbelleği olarak kaydedildi.
+   - İnternet bağlantısı kesildiğinde veya TCMB sunucusu yanıt vermediğinde (cold-start / sunucu yeniden başlatılsa dahi) son doğrulanmış kur kaydı diskten okunarak `stale: True` ve `source: "TCMB (Kalıcı Önbellek)"` etiketiyle istemciye güvenle sunuldu.
+   - Hiçbir kur kaydı bulunmadığı durumda sahte/uydurma kur üretilmedi, kesin olarak 503 (ExchangeRateUnavailable) dönülmeye devam edildi.
+2. Flutter istemci katmanında (`lib/models/exchange_rate_snapshot.dart`, `lib/core/storage.dart`, `lib/services/exchange_rate_service.dart`):
+   - `ExchangeRateSnapshot` modeline `stale` alanı ve `toJson` serileştiricisi eklendi.
+   - `Storage` sınıfına `lastUsdTryKey` ve `lastEurTryKey` önbellekleme metotları eklendi.
+   - `ExchangeRateService` test edilebilirlik için Dio istemci enjeksiyonu alacak şekilde genişletildi ve çevrimdışı durumda yerel depodaki son bilinen kuru `stale: true` ile sunacak güvenli yakalama katmanı kuruldu.
+   - `QuoteFormScreen` formunda çevrimdışı veya bayat önbellek kuru kullanıldığında kullanıcıyı açıkça uyaran sarı bilgilendirme paneli (`Icons.cloud_off_rounded`, kur tarihiyle birlikte) eklendi.
+
+NEDEN DEĞİŞTİ:
+v0.7.9'da ve gerçek saha kullanımında internet kesintilerinde veya TCMB erişim aksaklıklarında teklif hazırlama sürecinin kilitlenmesini önlemek; uydurma kur üretmeden, kullanıcının son teyitli döviz kurlarını kullanarak teklif oluşturabilmesini ve kurun bayat olduğunu şeffafça görebilmesini sağlamak için.
+
+KULLANICIYA ETKİSİ:
+İnternet veya TCMB kapalı olsa bile kullanıcı teklif hazırlamaya kesintisiz devam edebilir. Ekranda "TCMB çevrimiçi bağlantısı kurulamadı. Son doğrulanmış önbellek kuru kullanılıyor (GG.AA.YYYY)" uyarısı belirir; böylece kullanıcı güncel olmayan kur kullanıldığının farkında olarak teklifini tamamlar veya isterse manuel günceller.
+
+TEST:
+backend/tests/test_exchange_rates_api.py (25/25 PASS), backend pytest tam grup (343/343 PASS), test/services/exchange_rate_service_test.dart (9/9 PASS), flutter test tam grup (73/73 PASS), flutter analyze --no-pub lib test (0 issue).
+
+SONUÇ:
+PASS (Tüm backend ve Flutter birim/entegrasyon testleri, statik analiz ve model serileştirmeleri eksiksiz doğrulandı)
+
+COMMIT:
+feat(exchange): TP-012G tcmb kur kalici onbellegi ve offline fallback
+
+---

@@ -4,6 +4,7 @@ class ExchangeRateSnapshot {
   final double rate;
   final DateTime rateDate;
   final String source;
+  final bool stale;
 
   const ExchangeRateSnapshot({
     required this.baseCurrency,
@@ -11,6 +12,7 @@ class ExchangeRateSnapshot {
     required this.rate,
     required this.rateDate,
     required this.source,
+    this.stale = false,
   });
 
   factory ExchangeRateSnapshot.fromJson(Map<String, dynamic> json) =>
@@ -24,5 +26,16 @@ class ExchangeRateSnapshot {
         source:
             (json['source'] ?? json['exchange_rate_source'] ?? 'TCMB')
                 as String,
+        stale: json['stale'] == true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'base_currency': baseCurrency,
+        'quote_currency': quoteCurrency,
+        'rate': rate,
+        'rate_date': rateDate.toIso8601String().substring(0, 10),
+        'source': source,
+        'stale': stale,
+      };
+
 }

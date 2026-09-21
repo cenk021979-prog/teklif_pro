@@ -28,6 +28,8 @@ class Storage {
       _prefs?.getBool(key) ?? defaultValue;
 
   static const String quotePdfStyleKey = 'quote_pdf_style';
+  static const String lastUsdTryKey = 'last_cached_usd_try';
+  static const String lastEurTryKey = 'last_cached_eur_try';
 
   static String getQuotePdfStyle({String defaultValue = 'kurumsal'}) =>
       _prefs?.getString(quotePdfStyleKey) ?? defaultValue;
@@ -35,6 +37,18 @@ class Storage {
   static Future<void> saveQuotePdfStyle(String style) async {
     final prefs = await _ensurePrefs();
     await prefs.setString(quotePdfStyleKey, style);
+  }
+
+  static String? getLastUsdTry() => _prefs?.getString(lastUsdTryKey);
+  static Future<void> saveLastUsdTry(String json) async {
+    final prefs = await _ensurePrefs();
+    await prefs.setString(lastUsdTryKey, json);
+  }
+
+  static String? getLastEurTry() => _prefs?.getString(lastEurTryKey);
+  static Future<void> saveLastEurTry(String json) async {
+    final prefs = await _ensurePrefs();
+    await prefs.setString(lastEurTryKey, json);
   }
 
   static Future<void> remove(String key) async {
