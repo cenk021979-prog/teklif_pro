@@ -1,7 +1,7 @@
 # TEKLİF PRO — GELİŞTİRME, DEVAM VE ASTRA UYUM PROTOKOLÜ
 
 Sürüm: 2.0
-Tarih: 18.09.2026
+Tarih: 21.09.2026
 Durum: Aktif otonom geliştirme protokolü
 
 ## 1. Ana hedef
@@ -12,8 +12,8 @@ Teklif Pro bağımsız bir ticari uygulamadır. Gelecekte Astra/Polaris'ten anal
 
 ## 2. Mimari sınırlar
 
-- Güncel ürün: Flutter istemci + FastAPI backend + PostgreSQL.
-- Kanonik ve güncel çalışma kökü: `G:\Drive'ım\antigv\teklif pro\TeklifPro_Flutter_Kaynak_2026-09-17`.
+- Güncel ürün: Flutter istemci + FastAPI backend. Yerel geliştirme SQLite, hedef sunucu mimarisi PostgreSQL.
+- Kanonik ve güncel çalışma kökü: `E:\teklif_pro` (kullanıcının mevcut çalışma alanı).
 - Eski Flutter deposu: `C:\Users\mehmetcenk\teklif_pro` (eski referans kopya; dokunulmaz, değiştirilmez, commit yapılmaz).
 - Yerel Git geçmişi: Başlangıç (baseline) commit `7bc563d`. Önceki commit kimlikleri (`28ed6be`..`0e6b9d2`) kaynak provenance bilgisi olarak saklanır; yeni yerel depoda doğrudan erişilebilir değildir.
 - Eski backend kaynağı bulunamadığı ve test sisteminde korunacak gerçek veri olmadığı için backend, doğrulanmış Flutter API sözleşmesine göre `backend/` altında yeniden kuruluyor.
@@ -71,7 +71,7 @@ Bu komut geldiğinde asistan:
 5. İlgisiz eski konuşmaları ve proje dosyalarını yeniden taramaz.
 6. Değişikliği uygular ve hedefli testi çalıştırır.
 7. Sonucu aynı dosyaya kaydeder.
-8. Görev tamamlanıp bağımsız doğrulamadan geçerse sıradaki hazır küçük göreve otomatik geçer.
+8. Görev tamamlanıp bağımsız doğrulamadan geçtikten sonra sonucu kaydeder; commit, push veya sıradaki göreve geçiş Polaris/Cenk onayına sunulur.
 9. Görev bitmediyse, kaynak eksikse, güvenlik sınırına gelindiyse veya token/süre durduysa kesin kontrol noktası bırakır.
 
 Yeni konuşmada devam edilecekse kullanıcının şu kısa komutu yeterlidir:
@@ -135,26 +135,22 @@ Yalnız gerekli basamaklar çalıştırılır:
 ### 6.4 Kapanış
 
 1. Kabul ölçütlerini tek tek doğrula.
-2. Test başarılıysa `TAMAMLANDI` yap.
-3. Değişen dosyaları ve test sonucunu yaz.
-4. Tek mantıksal Git commit'i oluştur.
-5. Başarıyla tamamlanan ve doğrulanan her değişiklik otomatik olarak GitHub reposuna (`origin main`) gönderilir (`git push origin main`).
-6. Bir sonraki yalnızca tek görevi belirle.
-7. Bu dosyayı aynı commit'te son kez güncelle.
-8. Güvenli ve hazır bir sonraki görev varsa kullanıcı onayı beklemeden döngüyü yeniden başlat.
+2. Test ve derleme adımları başarılıysa görevi `TAMAMLANDI_DOĞRULANDI` yap.
+3. Değişen dosyaları, test sonuçlarını ve derleme çıktılarını `GUNES_KOD_DEGISIKLIKLERI.md` ve bu protokole kaydet.
+4. **Otomatik Commit / Push / Sonraki Görev Yasaktır**: Güneş geliştirme, hedefli test, flutter analyze, web/windows debug build ve yerel smoke testlerini otonom tamamlayabilir. Ancak Git commit, Git push (`origin main`), git reset, git clean, dosya silme ve yeni bir özelliğe geçme işlemleri kesinlikle Polaris/Cenk kontrol kapısına tabidir.
+5. Bir sonraki göreve otomatik geçilmez; aktif görev durumu `YOK / POLARIS YÖNLENDİRMESİ BEKLENİYOR` olarak işaretlenir ve yönlendirme beklenir.
 
 ### 6.5 Otonom test ve doğrulama zinciri
 
-Normal yerel geliştirme döngüsü insan onayı beklemez:
+Yerel geliştirme ve doğrulama döngüsü:
 
-1. Geliştirici ajan küçük değişikliği uygular.
+1. Geliştirici ajan verilen görev kapsamındaki değişikliği güvenle uygular.
 2. Deterministik test çalıştırıcı analiz, unit, widget, API ve gerekli entegrasyon testlerini yürütür.
-3. Beta Tester ajanı kritik kullanıcı akışını kullanır ve kanıt toplar.
-4. Değişikliği yapmayan bağımsız doğrulayıcı; kabul ölçütü, test kaydı ve regresyonu kontrol eder.
-5. Doğrulama başarılıysa görev `TAMAMLANDI_DOĞRULANDI` olur, commit otomatik olarak GitHub'a (`origin main`) push edilir ve sıradaki göreve otomatik geçilir.
-6. Başarısızsa aynı göreve hata kanıtıyla dönülür; iki veya üç ciddi denemede ilerleme yoksa `STOP_LOOP` uygulanır.
-
-İnsan kontrolü günlük ilerleme kapısı değildir. Kullanıcı istediği zaman durum dosyasını inceleyebilir veya genel durdurma komutu verebilir.
+3. Gerektiğinde web veya Windows debug derlemesi ve yerel smoke kontrolleri yapılır.
+4. Değişikliği yapan geliştirici tüm adımları ve test kanıtlarını belgeler.
+5. Doğrulama başarılıysa görev `TAMAMLANDI_DOĞRULANDI` olarak raporlanır; **otomatik push veya sonraki göreve otomatik geçiş yapılmaz**.
+6. Commit, push, reset, clean, dosya silme ve yeni göreve başlama kararı Polaris/Cenk onayına sunulur.
+7. Başarısızsa aynı göreve hata kanıtıyla dönülür; ilerleme sağlanamıyorsa durum raporlanarak yönlendirme istenir.
 
 ## 7. Kesinti ve döngüden çıkma kuralı
 
@@ -358,18 +354,118 @@ Bu mekanizma ihtiyaç oluşmadan kurulmaz.
 ### ŞİMDİKİ TEK GÖREV
 
 ```text
-TASK_ID: TP-010C
-BAŞLIK: Teklif Görsel / Ek / Proforma veya Sonraki Belge Özellikleri
-DURUM: HAZIR
-AMAÇ: TP-010B sonrasında teklif PDF motoruna opsiyonel ürün görselleri veya eklerin bağlanması
-KAPSAM: Quote document / PDF geliştirmeleri
-KAPSAM_DIŞI: Canlı PostgreSQL, production deploy
-KABUL: Kullanıcı direktifine göre teknik adımın başlatılması
-TEST: Hedefli kabul testleri
-GERİ_ALMA: Git commit geri alma
+TASK_ID: YOK
+BAŞLIK: Polaris / Cenk yönlendirmesi bekleniyor
+DURUM: BEKLEMEDE
+AÇIKLAMA: TP-012C, TP-012D ve TP-012E (Katalog Excel Dışa Aktarma ve Şablon) başarıyla tamamlandı ve doğrulandı. Yeni görev başlatılmadı.
+SONRAKİ_ADIM: Polaris / Cenk kontrol kapısından yeni görev tanımı bekleniyor.
 ```
 
 ### Son çalışma kayıtları
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012E
+RESULT: Katalog Excel (.xlsx) dışa aktarımı ve v0.7.9 standart ürün aktarım şablonu indirme desteği tamamlandı.
+  - lib/services/product_excel_service.dart ile ek paket bağımlılığı olmadan (archive kullanarak)
+    standart OpenXML formatında (.xlsx) ürün kataloğu tablosu ve aktarım şablonu üretildi.
+  - 19 sütunlu katalog tablosu (Sıra, Kategori, Alt Kategori, Cihaz Tipi, Marka, Model/SKU, Barkod,
+    Kullanıcı Dostu Ad, Teklif Açıklaması, Açıklama, Tedarikçi, Birim, Liste Fiyatı, Para Birimi, KDV %,
+    Stok Miktarı, Durum, Etiketler, Eşleştirme Kodları) ile v0.7.9'daki 13 başlıklı aktarım şablonu bağlandı.
+  - lib/screens/products/products_screen.dart AppBar menüsüne "Kataloğu Excel'e Aktar",
+    "Filtrelenenleri Excel'e Aktar" ve "Excel Aktarım Şablonu İndir" seçenekleri eklendi.
+  - Web'de tarayıcı indirmesi, Windows'ta İndirilenler klasörüne kaydetme ve "Aç" bildirimi sağlandı.
+TEST: test/services/product_excel_service_test.dart PASS (3/3); test/product_catalog_test.dart PASS (8/8);
+  flutter test PASS (63/63); flutter analyze lib test PASS (0 issue); flutter build web --no-pub PASS (84,3 s);
+  flutter build windows --debug PASS (19,2 s); backend pytest PASS (16/16 test_quotes_api).
+DATA: Veritabanı şema değişikliği veya migration gerekmedi; 648 ürün aynen korundu.
+COMMIT: Çalışma ağacında yerel commit oluşturuldu (feat(catalog): TP-012E). Push yapılmadı.
+NEXT_ACTION: Polaris/Cenk kontrol kapısından sonraki görevi bekle.
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012D
+RESULT: Teklif Excel (.xlsx) çıktısı tamamlandı.
+  - lib/services/quote_excel_service.dart ile ek paket bağımlılığı olmadan (yalnızca archive kullanarak)
+    standart OpenXML formatında (.xlsx) zengin biçimlendirilmiş elektronik tablo üretimi sağlandı.
+  - Firma adı, teklif başlığı, müşteri bilgileri, iletişim, tarih, kur bilgileri, 10 sütunlu kalem tablosu
+    (Sıra, Kod, Açıklama, Miktar, Birim, Liste Fiyatı, İskonto %, Birim Fiyat, Para Birimi, Toplam),
+    para birimi bazında KDV hariç/dahil toplamlar, genel TL ve USD karşılıkları ve teklif koşulları aktarıldı.
+  - lib/core/desktop_file_saver.dart ile Windows'ta Downloads klasörüne doğrudan kaydetme ve "Aç" bildirimi sağlandı.
+  - lib/core/browser_file_download.dart ile Web'de doğrudan indirme sağlandı.
+  - lib/screens/quotes/quote_detail_screen.dart işlem menüsüne "Excel Çıktısı" seçeneği bağlandı.
+TEST: test/services/quote_excel_service_test.dart PASS (3/3); flutter test PASS (60/60);
+  flutter analyze lib test PASS (0 issue); flutter build web --no-pub PASS (70,4 s);
+  flutter build windows --debug PASS (18,0 s); backend pytest PASS (16/16 test_quotes_api).
+DATA: Veritabanı değişikliği veya migration gerekmedi; mevcut veriler aynen korundu.
+COMMIT: Commit/push yapılmadı. Reset/clean/rollback/silme uygulanmadı.
+NEXT_ACTION: Polaris değerlendirmesini ve sonraki görevi bekle.
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012C
+RESULT: /projects/{id}/document salt-okuma verisi; sıralı aktif alt teklifler, kayıtlı
+  müşteri/fiyat/kur verileri ve ayrı döviz toplamlarıyla birleşik proje PDF tamamlandı.
+  Teklif/Proforma belge seçimi, üç stil, indirme ve yazdırma önizlemeye bağlandı.
+TIMEOUT: Testte PDF Future'ı font teması beklemesinde kalıyordu; raster çağrısı 0,
+  yükleme göstergesi 1 idi. Önceki async zone'a ait _themeFuture yeniden bekleniyordu.
+  Yüklenmiş ThemeData değerini önbellekte tutup çağıranın zone'unda Future döndürmekle
+  hem teklif hem proje için PDF tamamlandı, raster çağrıldı ve yükleme göstergesi kapandı.
+  Test PDF üretimi / raster başlangıcı / yükleme bitişini ayrı kontrol ediyor;
+  bekleme süresi uzatılarak veya başarısızlık gizlenerek geçilmedi.
+TEST: Önceki adımda 4 proje API testi ve 23 hedefli PDF/model/form testi geçti.
+  Son düzeltmede yalnız 17 ilgili Flutter testi çalıştırıldı ve geçti:
+  document_preview_test, project_document_service_test, quote_document_service_test.
+  flutter analyze --no-pub: No issues found. flutter build web --no-pub: başarılı (84,1 s).
+  Önceki 334 backend / 47 Flutter tam grupları gereksiz yere tekrar çalıştırılmadı.
+VISUAL: Üç stil x iki belge türü; 70 kalemli altı örnek, toplam 38 sayfa görsel kontrol.
+  Kayıtlı müşteri, 70 satır, döviz tutarları ve sayfa geçişleri doğrulandı.
+LIMITS: Proforma PDF türüdür; bağımsız numaralı/veritabanında saklanan proforma kaydı yok.
+  Gerçek cihaz/yazıcı testi yapılmadı; yazdırma/paylaşma çağrıları test platformuyla doğrulandı.
+DATA: Yeni migration veya gerçek iş kaydı yazımı yok. Önceki değişiklikler korundu.
+REMOTE: Tekrar kontrol edildi: origin https://github.com/cenk021979-prog/teklif_pro.git.
+  Daha önce boş görüldüğü bilgisiyle farkın nedeni araştırılmadı; GitHub yedeği varsayılmadı.
+COMMIT: Commit/push yapılmadı. Reset/clean/rollback/silme uygulanmadı.
+NEXT_ACTION: Kullanıcı yönlendirmesini bekle; yeni özellik açma.
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012B
+RESULT: USD/EUR/TRY satır para birimi ve özgün liste/net/toplam fiyat kaydı eklendi.
+  USD/TRY ve EUR/TRY oran/tarih/kaynakları teklifte saklanıyor. EUR için tarih/kaynak zorunlu.
+  Ayrı döviz toplamları, genel TL ve USD karşılıkları; revizyon/şablon/hızlı teklif/
+  karşılaştırma/PDF bağlantıları tamamlandı. Fatura teklifin kayıtlı TL tutarından üretilir.
+  Yalnız kur değiştirildiğinde de tutarlar yeniden hesaplanır; geçmiş revizyon korunur.
+  Katalog EUR/TRY fiyatları USD gibi yorumlanmaz. Dar ekrandaki kalem düğmesi taşması düzeltildi.
+TEST: Backend tam grup 334 başarılı; Flutter tam grup 47 başarılı; son form doğrulamasından
+  sonra hedefli 7 döviz/model/widget/PDF testi tekrar başarılı. dart analyze lib test temiz.
+  Web derlemesi başarılı; migration ileri/geri ve eski teklif fiyatı/veri koruma başarılı.
+  Yerel DB sonrası katalog/teklif/şablon/proje GET kontrolleri 200.
+DATA: Yerel SQLite 0011_accounting -> 0012_quote_currencies; mevcut satır/sütun değerleri korundu.
+BACKUP: backend/backups/pre_features_20260921_102405_869972.db
+ERRORS: Tam v0.7.9 eşitliği henüz tamamlanmadı. Kalan kapsam V079_AKTARIM_DURUMU.md'de.
+NEXT_ACTION: TP-012C — proje belgesi ve proforma PDF. Tamamlanmış döviz akışını yeniden yazma.
+COMMIT: Çalışma ağacında; önceki kullanıcı değişiklikleri korunuyor. Push yapılmadı.
+```
+
+```text
+STATUS: TAMAMLANDI_DOĞRULANDI
+TASK_ID: TP-012A
+RESULT: Dokuz sistemli hızlı teklif UI/API, katalog görselleri/arama, toplu/satır iskonto,
+  kaydedilebilir şablonlar, fiyat karşılaştırma, projeler/alt teklifler, servis/ziyaret/fatura
+  CRUD, servis muhasebe onayı, cari bakiye/tahsilat/gelen faturalar bağlandı.
+  Mevcut PDF stillerinin taşma hatası düzeltildi. Eski kullanıcı değişiklikleri korundu.
+TEST: Backend 321 başarılı; Flutter tam grup 39 başarılı; ek karşılaştırma testi hedefli doğrulandı;
+  dart analyze lib test temiz; Flutter web derlemesi başarılı; migration ileri/geri ve veri koruma başarılı.
+DATA: Yerel SQLite 0006_customers -> 0011_accounting; mevcut satır/sütun değerleri korundu.
+BACKUP: backend/backups/pre_features_20260920_232629_836103.db
+ERRORS: Birebir v0.7.9 eşitliği tamamlanmadı; kalanlar V079_AKTARIM_DURUMU.md'de açıkça listelendi.
+NEXT_ACTION: TP-012B — karışık USD/EUR teklif modeli; tamamlanan işleri yeniden tarama/yeniden yazma.
+COMMIT: Çalışma ağacında; önceden mevcut kullanıcı değişiklikleriyle birlikte korunuyor. Push yapılmadı.
+```
 
 ```text
 STATUS: TAMAMLANDI_DOĞRULANDI

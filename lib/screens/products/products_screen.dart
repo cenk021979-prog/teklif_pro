@@ -1,11 +1,20 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/browser_file_download.dart';
+import '../../core/desktop_file_saver.dart';
+import '../../core/product_search.dart';
 import '../../models/product.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../services/product_excel_service.dart';
+import '../../widgets/products/product_image.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
@@ -24,7 +33,9 @@ class ProductsScreen extends StatefulWidget {
 class _ProductsScreenState extends State<ProductsScreen> {
   final _money = NumberFormat('#,##0.00', 'tr_TR');
   final _qty = NumberFormat('#,##0.##', 'tr_TR');
+  final _date = DateFormat('dd.MM.yyyy HH:mm');
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   String _query = '';
   String _selectedType = 'all';
@@ -38,13 +49,18 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_handleSearchChanged);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => context.read<ProductProvider>().load(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final provider = context.read<ProductProvider>();
+        provider.search('');
+        provider.load();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -57,6 +73,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
       return;
     }
     setState(() => _query = next);
+    _searchDebounce?.cancel();
+    if (next.isEmpty) {
+      context.read<ProductProvider>().search('');
+    } else {
+      _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+        if (mounted) context.read<ProductProvider>().search(next);
+      });
+    }
   }
 
   Future<void> _confirmDelete(Product product) async {
@@ -70,6 +94,142 @@ class _ProductsScreenState extends State<ProductsScreen> {
       return;
     }
     await context.read<ProductProvider>().delete(product.id);
+  }
+
+  Future<void> _exportCatalogExcel({
+    required bool onlyFiltered,
+    required List<Product> allProducts,
+    required List<Product> filteredProducts,
+  }) async {
+    final targetProducts = onlyFiltered ? filteredProducts : allProducts;
+    if (targetProducts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dışa aktarılacak ürün bulunamadı.')),
+      );
+      return;
+    }
+
+    final auth = context.read<AuthProvider>();
+    final companyName = auth.user?.companyName;
+    try {
+      final subtitle = onlyFiltered
+          ? 'Filtrelenmiş Liste • ${_date.format(DateTime.now())} • Toplam: ${targetProducts.length} Ürün'
+          : null;
+      final bytes = ProductExcelService.buildCatalogXlsx(
+        products: targetProducts,
+        companyName: companyName,
+        subtitle: subtitle,
+      );
+      final filename = ProductExcelService.safeCatalogFileName(
+        isFiltered: onlyFiltered,
+        count: targetProducts.length,
+      );
+
+      if (kIsWeb) {
+        final downloaded = await downloadFile(
+          bytes,
+          filename,
+          mimeType:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                downloaded
+                    ? 'Katalog Excel dosyası indirildi: $filename'
+                    : 'Katalog Excel dosyası indirilemedi',
+              ),
+            ),
+          );
+        }
+      } else {
+        final savedPath = await DesktopFileSaver.saveFileToDownloads(
+          bytes,
+          filename,
+        );
+        if (mounted) {
+          if (savedPath != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Katalog Excel dosyası kaydedildi: $savedPath'),
+                action: SnackBarAction(
+                  label: 'Aç',
+                  onPressed: () => DesktopFileSaver.openFile(savedPath),
+                ),
+                duration: const Duration(seconds: 6),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Katalog Excel dosyası kaydedilemedi')),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Excel oluşturulurken hata oluştu: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _downloadImportTemplate() async {
+    try {
+      final bytes = ProductExcelService.buildTemplateXlsx();
+      const filename = ProductExcelService.templateFileName;
+
+      if (kIsWeb) {
+        final downloaded = await downloadFile(
+          bytes,
+          filename,
+          mimeType:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                downloaded
+                    ? 'Aktarım şablonu indirildi: $filename'
+                    : 'Aktarım şablonu indirilemedi',
+              ),
+            ),
+          );
+        }
+      } else {
+        final savedPath = await DesktopFileSaver.saveFileToDownloads(
+          bytes,
+          filename,
+        );
+        if (mounted) {
+          if (savedPath != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Aktarım şablonu kaydedildi: $savedPath'),
+                action: SnackBarAction(
+                  label: 'Aç',
+                  onPressed: () => DesktopFileSaver.openFile(savedPath),
+                ),
+                duration: const Duration(seconds: 6),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Aktarım şablonu kaydedilemedi')),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Şablon oluşturulurken hata oluştu: $e')),
+        );
+      }
+    }
   }
 
   void _clearFilters() {
@@ -121,12 +281,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final source = _selectedCategory == 'all'
         ? items
         : items.where((p) => (p.category?.trim() ?? '') == _selectedCategory);
-    final values = source
-        .map((p) => p.subCategory?.trim() ?? '')
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final values =
+        source
+            .map((p) => p.subCategory?.trim() ?? '')
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return values;
   }
 
@@ -142,12 +303,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
       }
       return true;
     });
-    final values = source
-        .map((p) => p.deviceType?.trim() ?? '')
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final values =
+        source
+            .map((p) => p.deviceType?.trim() ?? '')
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return values;
   }
 
@@ -156,26 +318,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       return true;
     }
 
-    final haystack = [
-      product.name,
-      product.sku,
-      product.barcode ?? '',
-      product.category ?? '',
-      product.subCategory ?? '',
-      product.deviceType ?? '',
-      product.technology ?? '',
-      product.brand ?? '',
-      product.description ?? '',
-      product.typeLabel,
-      product.taxonomyPath,
-    ].join(' ').toLowerCase();
-
-    final tokens = _query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((token) => token.isNotEmpty);
-
-    return tokens.every(haystack.contains);
+    return matchesProductSearch(product, _query);
   }
 
   List<Product> _filteredProducts(List<Product> items) {
@@ -226,7 +369,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
       filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } else if (_sort == _ProductSort.name) {
       filtered.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        (a, b) => normalizeProductSearch(
+          a.catalogName,
+        ).compareTo(normalizeProductSearch(b.catalogName)),
       );
     } else if (_sort == _ProductSort.servicePrice) {
       filtered.sort((a, b) => b.servicePriceUsd.compareTo(a.servicePriceUsd));
@@ -245,13 +390,81 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final categories = _categories(provider.items);
     final subCategories = _subCategoriesFor(provider.items);
     final deviceTypes = _deviceTypesFor(provider.items);
-    final filteredItems = _filteredProducts(provider.items);
+    final searchResults = provider.searchQuery == _query
+        ? provider.searchItems
+        : null;
+    final filteredItems = _filteredProducts(searchResults ?? provider.items);
 
     return Scaffold(
       appBar: AppOperationAppBar(
         title: 'Ürün Kataloğu (${filteredItems.length})',
         parentTitle: 'Panel',
         parentRoute: '/panel',
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'Katalog İşlemleri',
+            onSelected: (action) {
+              if (action == 'export_all') {
+                _exportCatalogExcel(
+                  onlyFiltered: false,
+                  allProducts: provider.items,
+                  filteredProducts: filteredItems,
+                );
+              } else if (action == 'export_filtered') {
+                _exportCatalogExcel(
+                  onlyFiltered: true,
+                  allProducts: provider.items,
+                  filteredProducts: filteredItems,
+                );
+              } else if (action == 'download_template') {
+                _downloadImportTemplate();
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'export_all',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.table_chart_outlined,
+                    color: AppTheme.primary,
+                  ),
+                  title: Text('Kataloğu Excel\'e Aktar (.xlsx)'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              if (filteredItems.length != provider.items.length)
+                PopupMenuItem(
+                  value: 'export_filtered',
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.filter_alt_outlined,
+                      color: AppTheme.primary,
+                    ),
+                    title: Text(
+                      'Filtrelenenleri Excel\'e Aktar (${filteredItems.length} ürün)',
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                value: 'download_template',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.file_download_outlined,
+                    color: Colors.teal,
+                  ),
+                  title: Text('Excel Aktarım Şablonu İndir'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       endDrawer: const AppDrawer(currentRoute: '/products'),
       floatingActionButton: FloatingActionButton.extended(
@@ -259,9 +472,27 @@ class _ProductsScreenState extends State<ProductsScreen> {
         icon: const Icon(Icons.inventory_2_outlined),
         label: const Text('Yeni Ürün'),
       ),
-      body: provider.loading
+      body: provider.loading && provider.items.isEmpty
           ? const Center(child: CircularProgressIndicator())
-          : provider.items.isEmpty
+          : provider.error != null && provider.items.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(provider.error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: provider.load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Tekrar Dene'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : provider.items.isEmpty && _query.isEmpty
           ? _EmptyState(
               icon: Icons.inventory_2_outlined,
               message: 'Henüz ürün eklenmedi',
@@ -269,7 +500,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
               onAction: () => context.go('/products/new'),
             )
           : RefreshIndicator(
-              onRefresh: provider.load,
+              onRefresh: () async {
+                await provider.load();
+                if (_query.isNotEmpty) await provider.search(_query);
+              },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
@@ -308,6 +542,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     onClear: _clearFilters,
                   ),
                   const SizedBox(height: 14),
+                  if (provider.searching || provider.loading)
+                    const LinearProgressIndicator(),
+                  if (provider.searchError != null && _query.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Sunucuda arama yapılamadı. Yüklenen katalog gösteriliyor. '
+                        '${provider.searchError}',
+                        style: const TextStyle(color: AppTheme.danger),
+                      ),
+                    ),
                   if (filteredItems.isEmpty)
                     _FilteredEmptyState(
                       hasActiveFilters: _hasActiveFilters,
@@ -316,7 +561,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   else
                     ...List.generate(filteredItems.length, (index) {
                       final product = filteredItems[index];
-                      final color = _typeColor(product.productType);
                       return Padding(
                         padding: EdgeInsets.only(
                           bottom: index == filteredItems.length - 1 ? 88 : 10,
@@ -331,18 +575,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: 54,
-                                    height: 54,
-                                    decoration: BoxDecoration(
-                                      color: color.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Icon(
-                                      _typeIcon(product.productType),
-                                      color: color,
-                                    ),
-                                  ),
+                                  ProductImage(product: product),
                                   const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
@@ -356,7 +589,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                               WrapCrossAlignment.center,
                                           children: [
                                             Text(
-                                              product.name,
+                                              product.catalogName,
                                               style: const TextStyle(
                                                 fontSize: 15,
                                                 fontWeight: FontWeight.w700,
@@ -392,18 +625,43 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 8),
+                                        if ((product.offerDescription ?? '')
+                                            .trim()
+                                            .isNotEmpty) ...[
+                                          Text(
+                                            product.offerDescription!,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppTheme.textMedium,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
                                         Wrap(
                                           spacing: 10,
                                           runSpacing: 6,
                                           children: [
                                             _meta(
                                               Icons.payments_outlined,
-                                              'Servis: ${_money.format(product.servicePriceUsd)} USD',
+                                              'Servis: ${_money.format(product.servicePriceUsd)} ${product.priceCurrency}',
                                             ),
                                             _meta(
                                               Icons.storefront_outlined,
-                                              'Site: ${_money.format(product.sitePriceUsd)} USD',
+                                              'Site: ${_money.format(product.sitePriceUsd)} ${product.priceCurrency}',
                                             ),
+                                            if (product.listPrice != null)
+                                              _meta(
+                                                Icons.sell_outlined,
+                                                'Liste: ${_money.format(product.listPrice)} ${product.priceCurrency}',
+                                              ),
+                                            if ((product.supplier ?? '')
+                                                .isNotEmpty)
+                                              _meta(
+                                                Icons.local_shipping_outlined,
+                                                product.supplier!,
+                                              ),
                                             _meta(
                                               Icons.percent_outlined,
                                               'KDV %${_qty.format(product.vatRate)}',
@@ -511,26 +769,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
     children: [
       Icon(icon, size: 14, color: color ?? AppTheme.textLight),
       const SizedBox(width: 4),
-      Text(
-        text,
-        style: TextStyle(fontSize: 12, color: color ?? AppTheme.textMedium),
+      Flexible(
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 12, color: color ?? AppTheme.textMedium),
+        ),
       ),
     ],
   );
-
-  IconData _typeIcon(String type) => switch (type) {
-    'service' => Icons.design_services_outlined,
-    'consumable' => Icons.medical_services_outlined,
-    'spare_part' => Icons.settings_input_component_outlined,
-    _ => Icons.inventory_2_outlined,
-  };
-
-  Color _typeColor(String type) => switch (type) {
-    'service' => const Color(0xFF1F7A8C),
-    'consumable' => const Color(0xFF0F766E),
-    'spare_part' => const Color(0xFFF59E0B),
-    _ => AppTheme.primary,
-  };
 }
 
 class _FilterCard extends StatelessWidget {
@@ -622,7 +868,7 @@ class _FilterCard extends StatelessWidget {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 labelText: 'Ürün ara',
-                hintText: 'Ad, SKU, kategori, marka veya açıklama',
+                hintText: 'Örn: hikvision dış kamera — sözcük sırası önemsiz',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: searchController.text.isEmpty
                     ? null
