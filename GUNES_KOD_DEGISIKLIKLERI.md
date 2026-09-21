@@ -351,7 +351,7 @@ TEST:
 flutter test test/widgets/quick_quote_dialog_test.dart (7/7 PASS), flutter test test/widgets/quick_quote_open_smoke_test.dart (1/1 PASS), backend pytest test_quick_quotes_api.py (48/48 PASS), flutter analyze (0 issue), flutter test tam grup (76/76 PASS), flutter build windows --debug (PASS).
 
 SONUÇ:
-PASS (Gerçek kök neden bulundu, testlerle ve Windows debug build ile doğrulandı).
+PASS (Gerçek kök neden bulundu, testlerle ve Windows debug build ile doğrulandı. REAL_WINDOWS_ACCEPTANCE: PASS — Kullanıcı gerçek Windows masaüstü uygulamasında Yeni Teklif → Hızlı Teklif → Dialog → Hesapla → Teklife Ekle akışını başarıyla doğruladı).
 
 COMMIT:
 07e67ab fix(quotes): TP-013A quick quote dialog RenderFlex sonsuz genislik hatasini gider
