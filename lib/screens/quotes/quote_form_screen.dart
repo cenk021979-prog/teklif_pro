@@ -4,24 +4,30 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quote_calculation.dart';
 import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
 import '../../models/product.dart';
 import '../../models/quote.dart';
+import '../../models/quick_quote.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../../services/quick_quote_service.dart';
 import '../../widgets/products/quick_product_create_dialog.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
+import 'widgets/quick_quote_dialog.dart';
+import 'widgets/saved_quote_templates_dialog.dart';
 
 class QuoteFormScreen extends StatefulWidget {
   final int? quoteId;
+  final QuickQuoteService? quickQuoteService;
 
-  const QuoteFormScreen({super.key, this.quoteId});
+  const QuoteFormScreen({super.key, this.quoteId, this.quickQuoteService});
 
   @override
   State<QuoteFormScreen> createState() => _QuoteFormScreenState();
@@ -48,22 +54,47 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   String? _rateError;
   Quote? _loadedQuote;
   ExchangeRateSnapshot? _exchangeRate;
+  ExchangeRateSnapshot? _eurExchangeRate;
 
   bool get _isEdit => widget.quoteId != null;
   final _fmt = NumberFormat('#,##0.00', 'tr_TR');
   double get _activeRate => _exchangeRate?.rate ?? 0;
 
-  double get _subtotalUsd =>
-      _items.fold(0, (sum, item) => sum + (item.quantity * item.unitPriceUsd));
-  double get _vatTotalUsd => _items.fold(
-    0,
-    (sum, item) =>
-        sum + ((item.quantity * item.unitPriceUsd) * item.vatRate / 100),
+  bool get _needsEur => _items.any((row) => row.currency == 'EUR');
+  double _rowRate(_ItemRow row) => switch (row.currency) {
+    'EUR' => _eurExchangeRate?.rate ?? 0,
+    'TRY' => 1,
+    _ => _activeRate,
+  };
+  QuoteCalculation get _calculation => QuoteCalculation.calculate(
+    _items
+        .map(
+          (row) => QuoteItem(
+            productCode: row.productCode.isEmpty ? null : row.productCode,
+            description: row.description,
+            quantity: row.quantity,
+            unit: row.unit.isEmpty ? 'Adet' : row.unit,
+            priceCurrency: row.currency,
+            sourceListPrice: row.listPrice,
+            sourceUnitPrice: row.netPrice,
+            discountRate: row.discountRate,
+            vatRate: row.vatRate,
+            unitPriceUsd: 0,
+            unitPrice: 0,
+            totalPriceUsd: 0,
+            totalPrice: 0,
+          ),
+        )
+        .toList(),
+    usdTry: _activeRate,
+    eurTry: _eurExchangeRate?.rate ?? 0,
   );
-  double get _grandTotalUsd => _subtotalUsd + _vatTotalUsd;
-  double get _subtotalTry => _subtotalUsd * _activeRate;
-  double get _vatTotalTry => _vatTotalUsd * _activeRate;
-  double get _grandTotalTry => _grandTotalUsd * _activeRate;
+  double get _subtotalUsd => _calculation.subtotalUsd;
+  double get _vatTotalUsd => _calculation.vatUsd;
+  double get _grandTotalUsd => _calculation.totalUsd;
+  double get _subtotalTry => _calculation.subtotalTry;
+  double get _vatTotalTry => _calculation.vatTry;
+  double get _grandTotalTry => _calculation.totalTry;
 
   @override
   void initState() {
@@ -127,17 +158,30 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
           source: quote.exchangeRateSource ?? 'TCMB',
         );
       }
+      if (quote.eurExchangeRate != null && quote.eurExchangeRateDate != null) {
+        _eurExchangeRate = ExchangeRateSnapshot(
+          baseCurrency: 'EUR',
+          quoteCurrency: 'TRY',
+          rate: quote.eurExchangeRate!,
+          rateDate: quote.eurExchangeRateDate!,
+          source: quote.eurExchangeRateSource ?? 'Kayıtlı kur',
+        );
+      }
       _items
         ..clear()
         ..addAll(
           quote.items.map(
             (item) => _ItemRow(
+              currency: item.priceCurrency,
               codeCtrl: TextEditingController(text: item.productCode ?? ''),
               descCtrl: TextEditingController(text: item.description),
               qtyCtrl: TextEditingController(text: item.quantity.toString()),
               unitCtrl: TextEditingController(text: item.unit),
               priceCtrl: TextEditingController(
-                text: item.unitPriceUsd.toString(),
+                text: item.nativeListPrice.toString(),
+              ),
+              discountCtrl: TextEditingController(
+                text: item.discountRate.toString(),
               ),
               vatCtrl: TextEditingController(text: item.vatRate.toString()),
               selectedProductId: products
@@ -161,9 +205,20 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
     try {
       final rate = await _exchangeRateService.getUsdTry();
+      ExchangeRateSnapshot? eurRate;
+      try {
+        eurRate = await _exchangeRateService.getEurTry();
+      } catch (_) {
+        // USD quotes can continue while the EUR endpoint is unavailable.
+      }
       if (!mounted) return;
       setState(() {
         _exchangeRate = rate;
+        if (eurRate != null) _eurExchangeRate = eurRate;
+        if (eurRate == null) {
+          _rateError =
+              'EUR kuru yenilenemedi. Varsa kayıtlı EUR kuru korunuyor.';
+        }
       });
     } catch (_) {
       if (!mounted) return;
@@ -220,6 +275,134 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     setState(() => _items.add(_ItemRow.empty()));
   }
 
+  bool _openingQuickQuote = false;
+  Future<void> _openQuickQuote() async {
+    if (_openingQuickQuote) return;
+    _openingQuickQuote = true;
+    try {
+      final draft = await showQuickQuoteDialog(
+        context,
+        service: widget.quickQuoteService,
+      );
+      _appendDraft(draft);
+    } finally {
+      _openingQuickQuote = false;
+    }
+  }
+
+  Future<void> _openTemplates() async {
+    final draft = await showSavedQuoteTemplatesDialog(context);
+    _appendDraft(draft);
+  }
+
+  Future<void> _saveTemplate() async {
+    if (_items.isEmpty ||
+        _items.any(
+          (row) =>
+              row.description.isEmpty ||
+              _validateAmount(
+                    row.qtyCtrl.text,
+                    positive: true,
+                    decimalPlaces: 4,
+                  ) !=
+                  null ||
+              _validateAmount(row.priceCtrl.text, decimalPlaces: 4) != null ||
+              _validateAmount(
+                    row.vatCtrl.text,
+                    decimalPlaces: 2,
+                    maximum: 100,
+                  ) !=
+                  null ||
+              _validateDiscount(row.discountCtrl.text) != null,
+        )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Şablon için kalem açıklaması, miktar, fiyat ve iskontoyu kontrol edin.',
+          ),
+        ),
+      );
+      return;
+    }
+    final saved = await showSaveQuoteTemplateDialog(
+      context,
+      items: _buildDraftQuote(null).items,
+      title: _titleCtrl.text.trim(),
+    );
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Teklif şablonu kaydedildi.')),
+      );
+    }
+  }
+
+  void _appendDraft(QuickQuoteDraft? draft) {
+    if (draft == null || !mounted) return;
+    final products = context.read<ProductProvider>().items;
+    setState(() {
+      if (_titleCtrl.text.trim().isEmpty) _titleCtrl.text = draft.title;
+      if (_items.length == 1 &&
+          _items.first.description.isEmpty &&
+          _items.first.productCode.isEmpty &&
+          _items.first.priceCtrl.text.isEmpty) {
+        _items.removeLast().dispose();
+      }
+      for (final item in draft.items) {
+        _items.add(
+          _ItemRow(
+            currency: item.priceCurrency,
+            codeCtrl: TextEditingController(
+              text: item.product?.sku ?? item.productCode ?? '',
+            ),
+            descCtrl: TextEditingController(text: item.description),
+            qtyCtrl: TextEditingController(
+              text: _formatProductNumber(item.quantity),
+            ),
+            unitCtrl: TextEditingController(text: item.unit),
+            priceCtrl: TextEditingController(
+              text: _formatProductNumber(
+                item.sourceListPrice ??
+                    item.listPriceUsd ??
+                    item.sourceUnitPrice ??
+                    item.unitPriceUsd,
+              ),
+            ),
+            discountCtrl: TextEditingController(
+              text: _formatProductNumber(item.discountRate),
+            ),
+            vatCtrl: TextEditingController(
+              text: _formatProductNumber(item.vatRate),
+            ),
+            selectedProductId: products.any((p) => p.id == item.product?.id)
+                ? item.product?.id
+                : null,
+          ),
+        );
+      }
+    });
+  }
+
+  void _moveItem(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _items.length) return;
+    setState(() => _items.insert(target, _items.removeAt(index)));
+  }
+
+  Future<void> _bulkDiscount() async {
+    final rate = await showDialog<double>(
+      context: context,
+      builder: (_) => const _BulkDiscountDialog(),
+    );
+    if (rate == null || !mounted) return;
+    setState(() {
+      for (final item in _items) {
+        if (item.listPrice > 0) {
+          item.discountCtrl.text = _formatProductNumber(rate);
+        }
+      }
+    });
+  }
+
   Future<void> _removeItem(int index) async {
     final confirmed = await showDestructiveConfirmDialog(
       context,
@@ -247,13 +430,12 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     return '/customers/new?returnTo=${Uri.encodeComponent(destination)}';
   }
 
-
   String _formatProductNumber(double value) {
     if (value == value.roundToDouble()) {
       return value.toStringAsFixed(0);
     }
     return value
-        .toStringAsFixed(2)
+        .toStringAsFixed(4)
         .replaceFirst(RegExp(r'0+$'), '')
         .replaceFirst(RegExp(r'\.$'), '');
   }
@@ -263,9 +445,20 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       row.selectedProductId = product?.id;
       if (product == null) return;
       row.codeCtrl.text = product.sku;
-      row.descCtrl.text = product.name;
+      row.descCtrl.text = [
+        product.displayName ?? product.name,
+        if ((product.offerDescription ?? '').isNotEmpty)
+          product.offerDescription!,
+      ].join('\n');
       row.unitCtrl.text = product.unit;
-      row.priceCtrl.text = _formatProductNumber(product.servicePriceUsd);
+      row.currency =
+          ['USD', 'EUR', 'TRY'].contains(product.priceCurrency.toUpperCase())
+          ? product.priceCurrency.toUpperCase()
+          : 'USD';
+      row.priceCtrl.text =
+          ['USD', 'EUR', 'TRY'].contains(product.priceCurrency.toUpperCase())
+          ? _formatProductNumber(product.listPrice ?? product.servicePriceUsd)
+          : '';
       row.vatCtrl.text = _formatProductNumber(product.vatRate);
     });
   }
@@ -281,7 +474,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     final createdOrSelected = await showQuickProductCreateDialog(
       context,
       initialName: targetRow?.descCtrl.text,
-      initialPrice: initialPrice,
+      initialPrice: targetRow?.currency == 'USD' ? initialPrice : null,
       initialUnit: targetRow?.unitCtrl.text,
       initialVatRate: initialVatRate,
     );
@@ -309,21 +502,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   }
 
   Quote _buildDraftQuote(Customer? customer) {
-    final items = _items
+    final calculation = _calculation;
+    final items = calculation.items
         .where((item) => item.description.isNotEmpty)
-        .map(
-          (item) => QuoteItem(
-            productCode: item.productCode.isEmpty ? null : item.productCode,
-            description: item.description,
-            quantity: item.quantity,
-            unit: item.unit.isEmpty ? 'Adet' : item.unit,
-            unitPriceUsd: item.unitPriceUsd,
-            unitPrice: item.unitPriceTry(_activeRate),
-            vatRate: item.vatRate,
-            totalPriceUsd: item.totalPriceUsd,
-            totalPrice: item.totalPriceTry(_activeRate),
-          ),
-        )
         .toList();
 
     return Quote(
@@ -343,6 +524,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       vatTotal: _vatTotalTry,
       totalAmountUsd: _grandTotalUsd,
       totalAmount: _grandTotalTry,
+      eurExchangeRate: _eurExchangeRate?.rate,
+      eurExchangeRateDate: _eurExchangeRate?.rateDate,
+      eurExchangeRateSource: _eurExchangeRate?.source,
       exchangeRate: _exchangeRate?.rate,
       exchangeRateDate: _exchangeRate?.rateDate,
       exchangeRateSource: _exchangeRate?.source,
@@ -368,7 +552,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   }
 
   Future<void> _printDraftQuote(List<Customer> customers) async {
-    if (_exchangeRate == null) {
+    if (!_formKey.currentState!.validate()) return;
+    if (_exchangeRate == null || (_needsEur && _eurExchangeRate == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         buildErrorSnackBar('Yazdırmadan önce TCMB kurunu yükleyin'),
       );
@@ -404,9 +589,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_exchangeRate == null) {
+    if (_exchangeRate == null || (_needsEur && _eurExchangeRate == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        buildErrorSnackBar('Teklif için TCMB USD/TRY kuru gerekli'),
+        buildErrorSnackBar(
+          'USD/TRY ve EUR satırları varsa EUR/TRY kurunu yükleyin',
+        ),
       );
       return;
     }
@@ -448,6 +635,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       'prices_include_vat': _pricesIncludeVat,
       'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       'status': _status,
+      if (_eurExchangeRate != null) ...{
+        'eur_exchange_rate': _eurExchangeRate!.rate,
+        'eur_exchange_rate_date': _eurExchangeRate!.rateDate.toIso8601String(),
+        'eur_exchange_rate_source': _eurExchangeRate!.source,
+      },
       'exchange_rate': _exchangeRate!.rate,
       'exchange_rate_date': _exchangeRate!.rateDate.toIso8601String(),
       'exchange_rate_source': _exchangeRate!.source,
@@ -458,7 +650,10 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               'description': row.description,
               'quantity': row.quantity,
               'unit': row.unit.isEmpty ? 'Adet' : row.unit,
-              'unit_price_usd': row.unitPriceUsd,
+              'price_currency': row.currency,
+              'source_list_price': row.listPrice,
+              'source_unit_price': row.netPrice,
+              'discount_rate': row.discountRate,
               'vat_rate': row.vatRate,
             },
           )
@@ -564,7 +759,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   ? 'Teklif belgesini güncelleyin'
                   : 'Yeni fiyat teklifi hazırlayın',
               subtitle:
-                  'Ürün fiyatları USD net tutulur; teklifte kullanılan TCMB USD/TRY kuru ve TL karşılıkları belgeye snapshot olarak yazılır.',
+                  'USD, EUR ve TL kalemlerini aynı teklifte kullanabilirsiniz. Özgün fiyatlar ve kullanılan kurlar teklif kaydında korunur.',
               trailing: Wrap(
                 spacing: 10,
                 runSpacing: 10,
@@ -592,7 +787,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               icon: Icons.currency_exchange_outlined,
               title: 'TCMB Kur Bilgisi',
               description:
-                  'Formdaki TL karşılıklar gösterilen TCMB USD döviz satış kuru ile hesaplanır.',
+                  'TL karşılıklar satırın para birimine ait kayıtlı kurla hesaplanır. USD toplamı tüm satırların USD karşılığıdır.',
               trailing: FilledButton.tonalIcon(
                 onPressed: _rateLoading ? null : _loadExchangeRate,
                 icon: _rateLoading
@@ -620,8 +815,35 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  )
-                else if (_exchangeRate != null)
+                  ),
+                if (_exchangeRate != null && (_exchangeRate!.stale || (_eurExchangeRate?.stale ?? false)))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF8E1),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFFB300)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cloud_off_rounded, color: Color(0xFFF57F17), size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'TCMB çevrimiçi bağlantısı kurulamadı. Son doğrulanmış önbellek kuru kullanılıyor '
+                            '(${DateFormat('dd.MM.yyyy').format(_exchangeRate!.rateDate)}).',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFE65100),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_exchangeRate != null)
                   AdaptiveFieldRow(
                     maxColumns: 3,
                     minItemWidth: 220,
@@ -630,6 +852,12 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                         label: 'USD/TRY Kuru',
                         value: _fmt.format(_exchangeRate!.rate),
                       ),
+                      if (_eurExchangeRate != null)
+                        _RateInfoPanel(
+                          label: 'EUR/TRY Kuru',
+                          value:
+                              '${_fmt.format(_eurExchangeRate!.rate)} • ${DateFormat('dd.MM.yyyy').format(_eurExchangeRate!.rateDate)} • ${_eurExchangeRate!.source}',
+                        ),
                       _RateInfoPanel(
                         label: 'Bülten Tarihi',
                         value: DateFormat(
@@ -872,11 +1100,31 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               icon: Icons.view_list_outlined,
               title: 'Teklif Kalemleri',
               description:
-                  'Kalemler USD ve KDV hariç girilir; TL karşılıklar aktif TCMB kuru ile anlık hesaplanır.',
+                  'Kalem fiyatını kendi para biriminde ve KDV hariç girin. Para birimini değiştirmek tutarı dönüştürmez.',
               trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _openQuickQuote,
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                    label: const Text('Hızlı Teklif'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _openTemplates,
+                    icon: const Icon(Icons.folder_open),
+                    label: const Text('Şablondan Ekle'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _saveTemplate,
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: const Text('Şablon Kaydet'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _bulkDiscount,
+                    icon: const Icon(Icons.percent, size: 18),
+                    label: const Text('Toplu İskonto'),
+                  ),
                   TextButton.icon(
                     onPressed: () => _openQuickProductDialog(),
                     icon: const Icon(Icons.inventory_2_outlined, size: 18),
@@ -892,16 +1140,22 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               children: [
                 for (final entry in _items.asMap().entries)
                   _QuoteItemCard(
+                    key: ObjectKey(entry.value),
                     row: entry.value,
                     products: products,
                     canDelete: _items.length > 1,
                     fmt: _fmt,
-                    exchangeRate: _activeRate,
+                    exchangeRate: _rowRate(entry.value),
                     onDelete: () => _removeItem(entry.key),
+                    onMoveUp: entry.key > 0
+                        ? () => _moveItem(entry.key, -1)
+                        : null,
+                    onMoveDown: entry.key < _items.length - 1
+                        ? () => _moveItem(entry.key, 1)
+                        : null,
                     onChanged: () => setState(() {}),
-                    onQuickCreate: () => _openQuickProductDialog(
-                      targetRow: entry.value,
-                    ),
+                    onQuickCreate: () =>
+                        _openQuickProductDialog(targetRow: entry.value),
                     onProductSelected: (productId) => _applyProductToRow(
                       entry.value,
                       products
@@ -911,6 +1165,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   ),
                 _SummaryPanel(
                   fmt: _fmt,
+                  nativeTotals: _buildDraftQuote(null).nativeTotals,
                   subtotalUsd: _subtotalUsd,
                   subtotalTry: _subtotalTry,
                   vatTotalUsd: _vatTotalUsd,
@@ -980,17 +1235,22 @@ class _QuoteItemCard extends StatelessWidget {
   final NumberFormat fmt;
   final double exchangeRate;
   final VoidCallback onDelete;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
   final VoidCallback onChanged;
   final VoidCallback onQuickCreate;
   final ValueChanged<int?> onProductSelected;
 
   const _QuoteItemCard({
+    super.key,
     required this.row,
     required this.products,
     required this.canDelete,
     required this.fmt,
     required this.exchangeRate,
     required this.onDelete,
+    this.onMoveUp,
+    this.onMoveDown,
     required this.onChanged,
     required this.onQuickCreate,
     required this.onProductSelected,
@@ -1012,10 +1272,18 @@ class _QuoteItemCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(child: _buildProductSelector()),
-                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Kalemi yukarı taşı',
+                    onPressed: onMoveUp,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                  ),
+                  IconButton(
+                    tooltip: 'Kalemi aşağı taşı',
+                    onPressed: onMoveDown,
+                    icon: const Icon(Icons.arrow_downward, size: 18),
+                  ),
                   IconButton.filledTonal(
                     tooltip: 'Bu kalemden hızlı ürün oluştur',
                     onPressed: onQuickCreate,
@@ -1030,6 +1298,8 @@ class _QuoteItemCard extends StatelessWidget {
                   ],
                 ],
               ),
+              const SizedBox(height: 8),
+              _buildProductSelector(),
               const SizedBox(height: 12),
               TextFormField(
                 controller: row.codeCtrl,
@@ -1053,10 +1323,40 @@ class _QuoteItemCard extends StatelessWidget {
                 onChanged: (_) => onChanged(),
               ),
               const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('currency-${row.currency}'),
+                initialValue: row.currency,
+                decoration: const InputDecoration(labelText: 'Para Birimi'),
+                items: ['USD', 'EUR', 'TRY']
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    row.currency = value;
+                    onChanged();
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
               if (compact)
                 Column(children: _compactValueFields(row, onChanged))
               else
                 Row(children: _wideValueFields(row, onChanged)),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: row.discountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Satır iskontosu (%)',
+                  helperText:
+                      'Net birim: ${fmt.format(row.netPrice)} ${row.currency}',
+                  prefixIcon: const Icon(Icons.percent),
+                ),
+                validator: _validateDiscount,
+                onChanged: (_) => onChanged(),
+              ),
               const SizedBox(height: 14),
               Align(
                 alignment: Alignment.centerRight,
@@ -1071,8 +1371,8 @@ class _QuoteItemCard extends StatelessWidget {
                   ),
                   child: Text(
                     exchangeRate > 0
-                        ? 'Toplam: ${fmt.format(row.totalPriceUsd)} USD  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
-                        : 'Toplam: ${fmt.format(row.totalPriceUsd)} USD',
+                        ? 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
+                        : 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}',
                     style: const TextStyle(
                       color: Color(0xFF1F5EA8),
                       fontSize: 13,
@@ -1120,9 +1420,13 @@ class _QuoteItemCard extends StatelessWidget {
       );
     }
 
+    final selectedExists = row.selectedProductId == null ||
+        products.any((product) => product.id == row.selectedProductId);
+    final selectedValue = selectedExists ? row.selectedProductId : null;
+
     return DropdownButtonFormField<int?>(
-      key: ValueKey(row.selectedProductId),
-      initialValue: row.selectedProductId,
+      key: ValueKey(selectedValue),
+      initialValue: selectedValue,
       isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Kayıtlı Ürün',
@@ -1150,6 +1454,8 @@ class _QuoteItemCard extends StatelessWidget {
   List<Widget> _compactValueFields(_ItemRow row, VoidCallback onChanged) => [
     TextFormField(
       controller: row.qtyCtrl,
+      validator: (value) =>
+          _validateAmount(value, positive: true, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: const InputDecoration(
         labelText: 'Miktar',
@@ -1169,9 +1475,10 @@ class _QuoteItemCard extends StatelessWidget {
     const SizedBox(height: 12),
     TextFormField(
       controller: row.priceCtrl,
+      validator: (value) => _validateAmount(value, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: const InputDecoration(
-        labelText: 'Birim Fiyat (USD)',
+      decoration: InputDecoration(
+        labelText: 'Liste Fiyatı (${row.currency})',
         prefixIcon: Icon(Icons.payments_outlined),
       ),
       onChanged: (_) => onChanged(),
@@ -1179,6 +1486,8 @@ class _QuoteItemCard extends StatelessWidget {
     const SizedBox(height: 12),
     TextFormField(
       controller: row.vatCtrl,
+      validator: (value) =>
+          _validateAmount(value, maximum: 100, decimalPlaces: 2),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: const InputDecoration(
         labelText: 'KDV %',
@@ -1193,6 +1502,8 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.qtyCtrl,
+          validator: (value) =>
+              _validateAmount(value, positive: true, decimalPlaces: 4),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
             labelText: 'Miktar',
@@ -1216,9 +1527,10 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.priceCtrl,
+          validator: (value) => _validateAmount(value, decimalPlaces: 4),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Birim Fiyat (USD)',
+          decoration: InputDecoration(
+            labelText: 'Liste Fiyatı (${row.currency})',
             prefixIcon: Icon(Icons.payments_outlined),
           ),
           onChanged: (_) => onChanged(),
@@ -1228,6 +1540,8 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.vatCtrl,
+          validator: (value) =>
+              _validateAmount(value, maximum: 100, decimalPlaces: 2),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
             labelText: 'KDV %',
@@ -1244,6 +1558,7 @@ class _QuoteItemCard extends StatelessWidget {
 
 class _SummaryPanel extends StatelessWidget {
   final NumberFormat fmt;
+  final Map<String, double> nativeTotals;
   final double subtotalUsd;
   final double subtotalTry;
   final double vatTotalUsd;
@@ -1253,6 +1568,7 @@ class _SummaryPanel extends StatelessWidget {
 
   const _SummaryPanel({
     required this.fmt,
+    required this.nativeTotals,
     required this.subtotalUsd,
     required this.subtotalTry,
     required this.vatTotalUsd,
@@ -1271,15 +1587,31 @@ class _SummaryPanel extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _summaryRow('Ara Toplam (USD)', subtotalUsd, currency: 'USD'),
+          for (final entry in nativeTotals.entries) ...[
+            _summaryRow(
+              '${entry.key} kalemleri (KDV dahil)',
+              entry.value,
+              currency: entry.key,
+            ),
+            const SizedBox(height: 8),
+          ],
+          _summaryRow(
+            'Ara Toplam (USD karşılığı)',
+            subtotalUsd,
+            currency: 'USD',
+          ),
           const SizedBox(height: 8),
           _summaryRow('Ara Toplam (TL)', subtotalTry),
           const SizedBox(height: 8),
-          _summaryRow('Toplam KDV (USD)', vatTotalUsd, currency: 'USD'),
+          _summaryRow('KDV (USD karşılığı)', vatTotalUsd, currency: 'USD'),
           const SizedBox(height: 8),
           _summaryRow('Toplam KDV (TL)', vatTotalTry),
           const Divider(height: 24),
-          _summaryRow('Genel Toplam (USD)', grandTotalUsd, currency: 'USD'),
+          _summaryRow(
+            'Genel Toplam (USD karşılığı)',
+            grandTotalUsd,
+            currency: 'USD',
+          ),
           const Divider(height: 24),
           _summaryRow('Genel Toplam (TL)', grandTotalTry, highlighted: true),
         ],
@@ -1307,7 +1639,7 @@ class _SummaryPanel extends StatelessWidget {
           ),
         ),
         Text(
-          '${fmt.format(value)} ${currency == 'USD' ? 'USD' : '₺'}',
+          '${fmt.format(value)} ${currency == 'TRY' ? '₺' : currency}',
           style: TextStyle(
             fontSize: highlighted ? 18 : 14,
             fontWeight: highlighted ? FontWeight.w800 : FontWeight.w700,
@@ -1327,8 +1659,10 @@ class _ItemRow {
   final TextEditingController qtyCtrl;
   final TextEditingController unitCtrl;
   final TextEditingController priceCtrl;
+  final TextEditingController discountCtrl;
   final TextEditingController vatCtrl;
   int? selectedProductId;
+  String currency;
 
   _ItemRow({
     required this.codeCtrl,
@@ -1336,9 +1670,11 @@ class _ItemRow {
     required this.qtyCtrl,
     required this.unitCtrl,
     required this.priceCtrl,
+    TextEditingController? discountCtrl,
     required this.vatCtrl,
     this.selectedProductId,
-  });
+    this.currency = 'USD',
+  }) : discountCtrl = discountCtrl ?? TextEditingController(text: '0');
 
   factory _ItemRow.empty() => _ItemRow(
     codeCtrl: TextEditingController(),
@@ -1351,16 +1687,20 @@ class _ItemRow {
 
   String get productCode => codeCtrl.text.trim();
   String get description => descCtrl.text.trim();
-  double get quantity =>
-      double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 1;
+  double get quantity => _finiteNumber(qtyCtrl.text, fallback: 1);
   String get unit => unitCtrl.text.trim();
-  double get unitPriceUsd =>
-      double.tryParse(priceCtrl.text.replaceAll(',', '.')) ?? 0;
-  double get vatRate =>
-      double.tryParse(vatCtrl.text.replaceAll(',', '.')) ?? 20;
-  double get totalPriceUsd => quantity * unitPriceUsd * (1 + (vatRate / 100));
-  double unitPriceTry(double exchangeRate) => unitPriceUsd * exchangeRate;
-  double totalPriceTry(double exchangeRate) => totalPriceUsd * exchangeRate;
+  double get listPrice => _finiteNumber(priceCtrl.text);
+  double get discountRate => _finiteNumber(discountCtrl.text);
+  double get netPrice =>
+      QuoteCalculation.money(listPrice * (1 - discountRate / 100));
+  double get vatRate => _finiteNumber(vatCtrl.text, fallback: 20);
+  double get totalPrice {
+    final sub = QuoteCalculation.money(quantity * netPrice);
+    return sub + QuoteCalculation.money(sub * vatRate / 100);
+  }
+
+  double totalPriceTry(double exchangeRate) =>
+      QuoteCalculation.money(totalPrice * exchangeRate);
 
   void dispose() {
     codeCtrl.dispose();
@@ -1368,8 +1708,104 @@ class _ItemRow {
     qtyCtrl.dispose();
     unitCtrl.dispose();
     priceCtrl.dispose();
+    discountCtrl.dispose();
     vatCtrl.dispose();
   }
+}
+
+double _finiteNumber(String text, {double fallback = 0}) {
+  final value = double.tryParse(text.replaceAll(',', '.'));
+  return value != null && value.isFinite ? value : fallback;
+}
+
+String? _validateAmount(
+  String? text, {
+  bool positive = false,
+  double? maximum,
+  required int decimalPlaces,
+}) {
+  final input = (text ?? '').replaceAll(',', '.');
+  final value = double.tryParse(input);
+  if (value == null ||
+      !value.isFinite ||
+      value < 0 ||
+      (positive && value == 0) ||
+      (maximum != null && value > maximum)) {
+    return 'Geçerli ${positive ? 'pozitif ' : ''}tutar girin.';
+  }
+  final fraction = input.split('.');
+  if (fraction.length == 2 && fraction[1].length > decimalPlaces) {
+    return 'En fazla $decimalPlaces ondalık basamak kullanın.';
+  }
+  return null;
+}
+
+String? _validateDiscount(String? text) {
+  final value = double.tryParse((text ?? '').replaceAll(',', '.'));
+  if (value == null || !value.isFinite || value < 0 || value > 100) {
+    return '0 ile 100 arasında bir oran girin.';
+  }
+  if ((value * 100 - (value * 100).round()).abs() > 0.000001) {
+    return 'En fazla iki ondalık basamak kullanın.';
+  }
+  return null;
+}
+
+class _BulkDiscountDialog extends StatefulWidget {
+  const _BulkDiscountDialog();
+  @override
+  State<_BulkDiscountDialog> createState() => _BulkDiscountDialogState();
+}
+
+class _BulkDiscountDialogState extends State<_BulkDiscountDialog> {
+  final _form = GlobalKey<FormState>();
+  final _controller = TextEditingController(text: '0');
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Toplu İskonto'),
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Liste fiyatı bulunan bütün kalemlere uygulanır. Ardından her satırın iskontosunu ayrı değiştirebilirsiniz.',
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'İskonto (%)'),
+            validator: _validateDiscount,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Vazgeç'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_form.currentState!.validate()) {
+            Navigator.pop(
+              context,
+              double.parse(_controller.text.replaceAll(',', '.')),
+            );
+          }
+        },
+        child: const Text('Uygula'),
+      ),
+    ],
+  );
 }
 
 class _RateInfoPanel extends StatelessWidget {

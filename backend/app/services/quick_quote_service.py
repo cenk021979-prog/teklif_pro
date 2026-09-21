@@ -1,0 +1,295 @@
+"""Read-only v0.7.9 quick quote planning against the live product catalog.
+
+Unknown catalog specifications are never invented. Disk and switch quantities
+use the requested capacity; candidates must satisfy that same capacity plan.
+"""
+from __future__ import annotations
+
+import math
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.product import Product
+from app.schemas.product import ProductResponse
+from app.schemas.quick_quote import (
+    QuickQuoteLine, QuickQuotePreview, QuickQuoteRequest, QuickQuoteSummary,
+    QuickQuoteTemplateResponse,
+)
+from tools.quick_quote_calculator import (
+    QUICK_QUOTE_TEMPLATES, RecorderCandidate, TemplateId, calculate_consumables,
+    calculate_effective_recording_days, calculate_intercom_endpoints,
+    calculate_network_traffic_mbps, calculate_poe_switch_count,
+    calculate_required_storage_tb, evaluate_recorder_eligibility,
+    get_all_template_definitions, get_camera_bitrate_mbps, recommend_switch_speed,
+)
+
+
+def list_templates() -> list[QuickQuoteTemplateResponse]:
+    return [QuickQuoteTemplateResponse(
+        template_id=t.template_id, display_name=t.display_name, category=t.category,
+        supports_poe=t.supports_poe, supports_storage=t.supports_storage,
+    ) for t in get_all_template_definitions()]
+
+
+def _normalize(value: str | None) -> str:
+    text = str(value or "").casefold().translate(str.maketrans("ışğüöç", "isguoc"))
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+
+
+def _text(product: Product) -> str:
+    fields = ("name", "display_name", "category", "sub_category", "device_type",
+              "technology", "description", "offer_description", "sku")
+    values = [str(getattr(product, field) or "") for field in fields]
+    values.extend(str(item) for item in (product.tags or []))
+    return _normalize(" ".join(values))
+
+
+def _has(text: str, pattern: str) -> bool:
+    return re.search(pattern, text) is not None
+
+
+def _number(text: str, patterns: tuple[str, ...]) -> float | None:
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if match:
+            return float(match.group(1).replace(",", "."))
+    return None
+
+
+def _channels(text: str) -> int:
+    value = _number(text, (r"\b(\d{1,3})\s*(?:kanal|channel|ch)\b", r"\b(?:nvr|dvr|xvr)[-_ ]?(128|64|32|16|8|4)\b"))
+    if value is not None:
+        return int(value)
+    # Hikvision's recorder family embeds the channel capacity in the model.
+    match = re.search(r"\b(?:i?ds)-(\d{4,5})", text)
+    if match:
+        for suffix in ("128", "64", "32", "16", "08", "04"):
+            if match.group(1).endswith(suffix):
+                return int(suffix)
+    return 0
+
+
+def _disk_bays(text: str) -> int | None:
+    value = _number(text, (
+        r"\b(\d{1,2})\s*(?:x\s*)?sata\b",
+        r"\b(\d{1,2})\s*(?:hdd|disk)\s*(?:destegi|yuva|port)",
+        r"\b(\d{1,2})\s*(?:x|adet)\s*\d+\s*tb\s*(?:hdd|disk)",
+    ))
+    return int(value) if value is not None else None
+
+
+def _max_disk_tb(text: str) -> float | None:
+    return _number(text, (
+        r"(?:her\s+(?:port|disk)|disk\s+basina)\s*(?:maks(?:imum)?|max)?\s*(\d+(?:[.,]\d+)?)\s*tb",
+        r"\b\d{1,2}\s*x\s*(\d+(?:[.,]\d+)?)\s*tb\s*(?:hdd|disk)",
+        r"\bsata\b[^.;]{0,42}?\b(\d+(?:[.,]\d+)?)\s*tb\b",
+        r"\b(?:hdd|disk)\s*(?:destegi|kapasitesi)?\s*(?:max|maks)?\s*(\d+(?:[.,]\d+)?)\s*tb\b",
+        r"\b(\d+(?:[.,]\d+)?)\s*tb\s*(?:hdd|disk)\b",
+    ))
+
+
+def _poe_ports(text: str) -> int:
+    value = _number(text, (
+        r"\b(\d{1,2})\s*p2\b", r"\b(\d{1,2})\s*\+\s*2\s*(?:port\s*)?poe\b",
+        r"\b(\d{1,2})\s*(?:port\s*)?(?:x\s*)?(?:gigabit\s*)?poe\b",
+        r"\bpoe\s*(\d{1,2})\s*port\b", r"\b(\d{1,2})ge\s+web\s+smart\s+poe\s+switch\b",
+    ))
+    return int(value) if value is not None else 0
+
+
+def _switch_speed(text: str) -> int:
+    if _has(text, r"gigabit|10\s*[/ -]\s*100\s*[/ -]\s*1000|\b1000\s*mbps|\b1\s*gbps|\b\d+ge\b"):
+        return 1000
+    if _has(text, r"10\s*[/ -]\s*100|\b100\s*mbps"):
+        return 100
+    return 0
+
+
+def _recorder_kind(text: str) -> str | None:
+    nvr = _has(text, r"\bnvr\b|network video recorder|ip kayit")
+    dvr = _has(text, r"\b(?:dvr|xvr)\b") or ("kayit cihazi" in text and _has(text, r"\b(?:analog|tvi|cvi|ahd)\b"))
+    if nvr and not dvr:
+        return "nvr"
+    if dvr and not nvr:
+        return "dvr"
+    return "unknown" if nvr or dvr or "kayit cihazi" in text else None
+
+
+@dataclass(frozen=True)
+class _Role:
+    key: str
+    label: str
+    quantity: float
+    kind: str
+    unit: str = "Adet"
+    auto_pick: bool = False
+
+
+def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary) -> list[_Role]:
+    t = QUICK_QUOTE_TEMPLATES[request.template_id]
+    roles: list[_Role] = []
+
+    def add(key: str, label: str, quantity: float, kind: str, unit: str = "Adet", auto: bool = False) -> None:
+        if quantity > 0:
+            roles.append(_Role(key, label, quantity, kind, unit, auto))
+
+    def consumables(prefix: str, endpoints: int, camera: bool, analog: bool = False) -> None:
+        c = calculate_consumables(endpoints, camera, request.include_spiral, request.include_channel)
+        add(f"{prefix}_cable", "2+1 CCTV Kamera Kablosu" if analog else "CAT6 Kablosu", c.cable_meters, "cctv_cable" if analog else "cat6", "m", True)
+        add("bnc" if analog else ("rj45" if camera else "intercom_rj45"), "Kablolu BNC" if analog else "RJ45 Konnektör", c.connector_count, "bnc" if analog else "rj45", auto=True)
+        if camera:
+            add("camera_box", "Kamera Buatı", c.junction_box_count, "junction_box", auto=True)
+        add(f"{prefix}_sundries", "Vida, Dübel ve Klips Sarf Seti", c.consumable_set_count, "sundries", auto=True)
+        add("spiral" if camera else "intercom_spiral", "16 mm Spiral Boru", c.spiral_meters, "spiral", "m", True)
+        add("channel" if camera else "intercom_channel", "16×16 mm Kablo Kanalı", c.channel_meters, "channel", "m", True)
+
+    if t.supports_storage:
+        analog = request.template_id == TemplateId.ANALOG_CAMERA
+        add("camera", "Analog Kamera" if analog else "IP Kamera", request.camera_qty, "analog_camera" if analog else "ip_camera")
+        if request.include_recorder:
+            add("recorder", "DVR Kayıt Cihazı" if analog else "NVR Kayıt Cihazı", 1, "dvr" if analog else "nvr", auto=True)
+        if request.include_hdd:
+            add("disk", f"{request.disk_capacity_tb:g} TB Güvenlik Diski", summary.disk_count, "hdd", auto=True)
+        consumables("camera", request.camera_qty, True, analog)
+        if analog:
+            add("power_jack", "Power Jack", request.camera_qty, "power_jack", auto=True)
+            add("power_supply", "12 V Kamera Güç Kaynağı", 1, "power_supply", auto=True)
+        elif request.include_poe_switch:
+            add("camera_poe_switch", f"{request.poe_ports} Port PoE Switch — {summary.switch_speed_mbps} Mbps", summary.switch_count, "poe_switch", auto=True)
+    elif request.template_id in (TemplateId.TWO_WIRE_INTERCOM, TemplateId.IP_INTERCOM, TemplateId.SIP_INTERCOM):
+        add("intercom_monitor", "Daire Monitörü", request.monitor_qty, "intercom_monitor")
+        add("intercom_panel", "Giriş / Dış Kapı Paneli", request.entrance_qty, "intercom_panel")
+        if t.supports_poe:
+            add("intercom_console", "Güvenlik Konsolu", request.console_qty, "intercom_console")
+            endpoints = calculate_intercom_endpoints(request.monitor_qty, request.entrance_qty, request.console_qty)
+            consumables("intercom", endpoints, False)
+            if request.include_poe_switch:
+                add("intercom_poe_switch", f"{request.poe_ports}+2 PoE Switch", summary.switch_count, "poe_switch", auto=True)
+    elif request.template_id in (TemplateId.WIRED_ALARM, TemplateId.WIRELESS_ALARM):
+        add("alarm_panel", "Alarm Paneli", 1, "alarm_panel")
+        add("alarm_detector", "Alarm Dedektörü", request.detector_qty, "alarm_detector")
+        add("alarm_keypad", "Tuş Takımı", request.keypad_qty, "alarm_keypad")
+        add("alarm_siren", "Alarm Sireni", request.siren_qty, "alarm_siren")
+    else:
+        add("fire_panel", "Yangın Paneli", 1, "fire_panel")
+        add("fire_detector", "Yangın Dedektörü", request.detector_qty, "fire_detector")
+        add("fire_base", "Dedektör Tabanı", request.detector_qty, "fire_base")
+        add("fire_button", "Yangın İhbar Butonu", request.button_qty, "fire_button")
+        add("fire_siren", "Yangın Sireni", request.siren_qty, "fire_siren")
+    return roles
+
+
+def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summary: QuickQuoteSummary) -> bool:
+    text = _text(product)
+    identity = _normalize(" ".join(str(value or "") for value in (product.name, product.display_name, product.device_type)))
+    kind = role.kind
+    recorder = _recorder_kind(text)
+    if _normalize(product.brand) == "model secilecek" or "model secilecek" in _normalize(product.name):
+        return False
+    if kind in ("nvr", "dvr"):
+        if recorder != kind:
+            return False
+        candidate = RecorderCandidate(product.name, _channels(text), _disk_bays(text), _max_disk_tb(text))
+        if not evaluate_recorder_eligibility(candidate, request.camera_qty, max(1, summary.disk_count), request.disk_capacity_tb if request.include_hdd else 0).eligible:
+            return False
+        bandwidth = _number(text, (r"(?:kayit(?: izleme)? bant genisligi|incoming bandwidth|giris bant genisligi)\s*[:=-]?\s*(\d+)\s*mbps", r"\b(\d+)\s*mbps\s*(?:kayit|incoming)"))
+        return kind != "nvr" or bandwidth is None or bandwidth >= (summary.network_mbps or 0)
+    if recorder is not None:
+        return False
+    if kind in ("analog_camera", "ip_camera"):
+        if not _has(identity, r"\b(?:kamera|camera|kamerasi)\b") or _has(identity, r"\bkablo(?:su)?\b|cable|buat|konnektor|switch|splitter|jack|guc kaynagi|montaj|braket|adapter"):
+            return False
+        analog = _has(text, r"\b(?:analog|tvi|cvi|ahd)\b")
+        ip = _has(text, r"\b(?:ip|poe)\b")
+        return analog and not ip if kind == "analog_camera" else ip and not analog
+    if kind == "hdd":
+        capacity = _number(text, (r"\b(\d+(?:[.,]\d+)?)\s*tb\b",))
+        return _has(text, r"\bhdd\b|hard\s*disk|harddisk|guvenlik diski|surveillance disk") and capacity == request.disk_capacity_tb and not _has(text, r"kutu|box|yuva|enclosure")
+    if kind == "poe_switch":
+        return "poe" in text and "switch" in text and _poe_ports(text) >= request.poe_ports and (not summary.switch_speed_mbps or _switch_speed(text) >= summary.switch_speed_mbps)
+    # Consumables sold as a roll/box cannot safely price a per-metre line.
+    if role.unit == "m" and _normalize(product.unit) not in ("m", "mt", "metre", "meter"):
+        return False
+    accessory_patterns = {
+        "cat6": r"\bcat\s*6\b|cat6[- ]",
+        "cctv_cable": r"(?:cctv.*kablo|2\s*\+\s*1.*kablo|cctv-2plus1)",
+        "bnc": r"\bbnc\b", "rj45": r"\brj\s*45\b",
+        "junction_box": r"\bbuat\b", "power_jack": r"power\s*jack",
+        "power_supply": r"12\s*v.*(?:guc kaynagi|power supply)",
+        "sundries": r"(?:montaj.*sarf|sarf.*set)",
+        "spiral": r"spiral.*16|16.*spiral", "channel": r"(?:kablo.*kanal|kablo-kanali).*16\s*[x×*]\s*16",
+    }
+    if kind in accessory_patterns:
+        if kind == "cat6" and _has(text, r"rj\s*45|konnektor|connector|patch panel|switch"):
+            return False
+        if kind in ("bnc", "rj45") and _has(text, r"switch|kamera|camera|adapt[oö]r|donusturucu|patch panel"):
+            return False
+        return _has(text, accessory_patterns[kind])
+    if kind.startswith("intercom_"):
+        if not _has(text, r"interkom|intercom|daire monitor|kapi panel"):
+            return False
+        if request.template_id == TemplateId.TWO_WIRE_INTERCOM:
+            family = _has(text, r"2\s*kablo|iki\s*kablo|two\s*wire|2\s*wire") and not _has(text, r"\b(?:sip|ip)\b")
+        elif request.template_id == TemplateId.SIP_INTERCOM:
+            family = _has(text, r"\bsip\b")
+        else:
+            family = _has(text, r"\bip\b") and not _has(text, r"\bsip\b|2\s*kablo|iki\s*kablo")
+        patterns = {"intercom_monitor": r"monitor", "intercom_panel": r"panel", "intercom_console": r"konsol|console"}
+        return family and _has(identity, patterns[kind])
+    if kind.startswith("alarm_"):
+        wireless = _has(text, r"kablosuz|wireless")
+        wired = _has(text, r"\bkablolu\b|\bwired\b")
+        family = wireless and not wired if request.template_id == TemplateId.WIRELESS_ALARM else wired and not wireless
+        patterns = {"alarm_panel": r"panel", "alarm_detector": r"dedektor|detector", "alarm_keypad": r"tus takimi|keypad", "alarm_siren": r"siren"}
+        return family and "alarm" in text and "yangin" not in text and _has(identity, patterns[kind])
+    if kind.startswith("fire_"):
+        addressed = _has(text, r"adresli|addressable")
+        conventional = _has(text, r"konvansiyonel|conventional")
+        family = addressed and not conventional if request.template_id == TemplateId.ADDRESSABLE_FIRE else conventional and not addressed
+        patterns = {"fire_panel": r"panel", "fire_detector": r"dedektor|detector", "fire_base": r"taban|base", "fire_button": r"buton|button|call point", "fire_siren": r"siren|sounder"}
+        if kind == "fire_detector" and _has(identity, r"taban|base"):
+            return False
+        return family and _has(text, r"yangin|fire") and _has(identity, patterns[kind])
+    return False
+
+
+async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest) -> QuickQuotePreview:
+    template = QUICK_QUOTE_TEMPLATES[request.template_id]
+    summary = QuickQuoteSummary()
+    warnings: list[str] = []
+    if template.supports_storage:
+        summary.requested_days = request.recording_days
+        summary.effective_days = calculate_effective_recording_days(request.recording_days)
+        summary.bitrate_mbps = get_camera_bitrate_mbps(request.resolution, request.codec, request.manual_bitrate_mbps)
+        summary.storage_tb = calculate_required_storage_tb(request.camera_qty, summary.bitrate_mbps, summary.effective_days, request.recording_ratio)
+        summary.disk_count = math.ceil(summary.storage_tb / request.disk_capacity_tb) if request.include_hdd else 0
+        summary.network_mbps = calculate_network_traffic_mbps(request.camera_qty, summary.bitrate_mbps)
+        if template.supports_poe:
+            summary.switch_speed_mbps = recommend_switch_speed(summary.network_mbps)
+        warnings.append("Depolama tahmininde kayıt günü %25 azaltılmış, kapasiteye %15 ve ağ trafiğine %25 pay eklenmiştir; gerçek kayıt süresi görüntüye göre değişir.")
+    if template.supports_poe and request.include_poe_switch:
+        endpoints = request.camera_qty if template.supports_storage else calculate_intercom_endpoints(request.monitor_qty, request.entrance_qty, request.console_qty)
+        summary.switch_count = calculate_poe_switch_count(endpoints, request.poe_ports)
+    products = list((await session.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.brand, Product.name, Product.id))).all())
+    lines: list[QuickQuoteLine] = []
+    currencies: set[str] = set()
+    for role in _roles(request, summary):
+        candidates = [p for p in products if _compatible(p, role, request, summary)]
+        if role.kind in ("nvr", "dvr"):
+            candidates.sort(key=lambda p: (_channels(_text(p)), _disk_bays(_text(p)) or 999, _normalize(p.brand), _normalize(p.name), p.id))
+        elif role.kind == "poe_switch":
+            candidates.sort(key=lambda p: (_poe_ports(_text(p)), _switch_speed(_text(p)) or 9999, p.id))
+        # Do not compare unconverted amounts across currencies to rank products.
+        currencies.update(p.price_currency.upper() for p in candidates if p.price_currency.upper() != "USD")
+        if not candidates:
+            warnings.append(f"{role.label}: uygun aktif katalog ürünü bulunamadı; model ve fiyat elle girilmelidir.")
+        lines.append(QuickQuoteLine(key=role.key, label=role.label, quantity=role.quantity, unit=role.unit,
+            candidates=[ProductResponse.model_validate(p) for p in candidates],
+            recommended_product_id=candidates[0].id if candidates and role.auto_pick else None))
+    if currencies:
+        warnings.append(f"{', '.join(sorted(currencies))} fiyatlı adaylar vardır; özgün para birimiyle eklenir; teklif kaydında doğrulanmış döviz kuru gerekir.")
+    return QuickQuotePreview(template_id=request.template_id, title=template.display_name, summary=summary, warnings=warnings, lines=lines)
