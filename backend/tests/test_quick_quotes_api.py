@@ -122,7 +122,7 @@ def test_camera_recorder_hdd_candidates_are_not_mixed(client):
     product(client, "8 TB Güvenlik HDD")
     product(client, "4 TB HDD Kutusu")
     product(client, "Kamera CAT6 kablosu", unit="m")
-    result = preview(client, camera_qty=13)
+    result = preview(client, camera_qty=13, disk_capacity_tb=4)
     lines = by_key(result)
     assert ids(lines["camera"]) == {camera}
     assert ids(lines["recorder"]) == {recorder}
@@ -220,3 +220,120 @@ def test_invalid_inputs_are_422(client, values):
 def test_nonfinite_inputs_are_422_not_500(client, field, value):
     response = client.post("/api/v1/quick-quotes/preview", content=json.dumps({"template_id": "IP_CAMERA", field: value}), headers={"Content-Type": "application/json"})
     assert response.status_code == 422, response.text
+
+
+# ---------------------------------------------------------------------------
+# TP-013B Regresyon Testleri (A / B / C)
+# ---------------------------------------------------------------------------
+def test_tp013b_regression_a_power_supply_rejects_cameras_and_unrelated(client):
+    # Kameraların teknik açıklamasındaki 'DC12V & PoE; *power supply no included' ifadesi
+    # veya '12V DC besleme' güç kaynağı satırına ASLA aday getirmemelidir!
+    cam1 = product(client, "DS-2CD1643G0-IZS/UK", category="Kamera ve Kayıt",
+                   description="4MP Motorize Varifokal Bullet Kamera. DC12V & PoE. *power supply no included")
+    cam2 = product(client, "DS-2CE16D0T-EXIPF", category="Kamera ve Kayıt",
+                   description="Harici 1080p IR Bullet Kamera. 12 V DC besleme.")
+    uhf = product(client, "STANDALONE UHF OGS (12 MT)", category="UHF",
+                  description="12V güç kaynağı ile çalışan OGS okuyucu.")
+    ps_2a = product(client, "12 V 2 Amp Güç Kaynağı", category="Buton & Adaptör")
+    ps_5a = product(client, "12 V 5 Amp Güç Kaynağı", category="Buton & Adaptör")
+    ps_10a = product(client, "12 V 10 Amp Güç Kaynağı", category="Buton & Adaptör")
+    adaptor = product(client, "ADAPTÖR 12V 2A – MICRO", category="Uydu & TV Dağıtım")
+
+    result = preview(client, "ANALOG_CAMERA", camera_qty=4)
+    lines = by_key(result)
+    ps_line = lines["power_supply"]
+    candidate_ids = ids(ps_line)
+
+    # Kamera ve UHF cihazları güç kaynağı adayı OLAMAZ!
+    assert cam1 not in candidate_ids, "FAIL: DS-2CD kamera güç kaynağı satırına aday geldi!"
+    assert cam2 not in candidate_ids, "FAIL: Analog kamera güç kaynağı satırına aday geldi!"
+    assert uhf not in candidate_ids, "FAIL: UHF okuyucu güç kaynağı satırına aday geldi!"
+
+    # Yalnız gerçek güç kaynağı/adaptör ürünleri gelebilmeli
+    assert ps_5a in candidate_ids
+    assert ps_10a in candidate_ids
+    assert ps_2a in candidate_ids
+    assert adaptor in candidate_ids
+
+    # 4 kamera için (asgari 4A) en yakın yeterli 5A güç kaynağı önerilmeli
+    assert ps_line["recommended_product_id"] == ps_5a
+
+
+def test_tp013b_regression_b_consumables_no_duplicate_bnc_and_power_jack(client):
+    # Analog kamerada BNC ve Power Jack kalemleri bağımsız ve mükerrersiz olmalıdır.
+    # BNC'li Power Jack (kombine) saf BNC veya saf Power Jack satırlarına bulaşmamalıdır.
+    pure_bnc1 = product(client, "BNC KABLOLU BEYAZ", category="Yardımcı Ekipman")
+    pure_bnc2 = product(client, "BNC KONNEKTÖR K2", category="Yardımcı Ekipman")
+    combined = product(client, "BNC'Lİ POWER JACK", category="Yardımcı Ekipman")
+    pure_jack = product(client, "POWER JACK", category="Yardımcı Ekipman")
+
+    result = preview(client, "ANALOG_CAMERA", camera_qty=4)
+    lines = by_key(result)
+
+    bnc_line = lines["bnc"]
+    jack_line = lines["power_jack"]
+
+    # Adet kuralı: 4 kamera için BNC = 2 * 4 = 8 adet, Power Jack = 1 * 4 = 4 adet
+    assert bnc_line["quantity"] == 8
+    assert jack_line["quantity"] == 4
+
+    # BNC satırı yalnız saf BNC konnektörleri içermeli; kombine power jack içermemeli
+    assert ids(bnc_line) == {pure_bnc1, pure_bnc2}
+    assert combined not in ids(bnc_line), "FAIL: BNC satırına BNC'li Power Jack aday geldi!"
+
+    # Power Jack satırı yalnız saf Power Jack içermeli; BNC veya kombine ürün içermemeli
+    assert ids(jack_line) == {pure_jack}
+    assert combined not in ids(jack_line), "FAIL: Power Jack satırına BNC'li Power Jack aday geldi!"
+
+
+def test_tp013b_regression_c_hdd_dynamic_selection_scales_across_scenarios(client):
+    # Katalogdaki diskler
+    d1 = product(client, "HDD-GUVENLIK-1TB", display_name="1 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+    d2 = product(client, "HDD-GUVENLIK-2TB", display_name="2 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+    d4 = product(client, "HDD-GUVENLIK-4TB", display_name="4 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+    d6 = product(client, "HDD-GUVENLIK-6TB", display_name="6 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+    d8 = product(client, "HDD-GUVENLIK-8TB", display_name="8 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+
+    # Senaryo 1: Az kamera / kısa kayıt (2 kamera, 2 MP, 10 gün) -> ~0.22 TB -> 1 TB disk
+    res1 = preview(client, "IP_CAMERA", camera_qty=2, resolution="2 MP", recording_days=10)
+    line1 = by_key(res1)["disk"]
+    assert res1["summary"]["storage_tb"] < 0.5
+    assert res1["summary"]["disk_capacity_tb"] == 1.0
+    assert res1["summary"]["disk_count"] == 1
+    assert ids(line1) == {d1}
+
+    # Senaryo 2: Orta sistem (4 kamera, 4 MP, 30 gün) -> ~2.68 TB -> 4 TB disk
+    res2 = preview(client, "IP_CAMERA", camera_qty=4, resolution="4 MP", recording_days=30)
+    line2 = by_key(res2)["disk"]
+    assert 2.5 < res2["summary"]["storage_tb"] < 3.0
+    assert res2["summary"]["disk_capacity_tb"] == 4.0
+    assert res2["summary"]["disk_count"] == 1
+    assert ids(line2) == {d4}
+
+    # Senaryo 3: 4 TB sınırını aşan sistem (6 kamera, 4 MP, 30 gün) -> ~4.02 TB -> 6 TB disk (4 TB değil!)
+    res3 = preview(client, "IP_CAMERA", camera_qty=6, resolution="4 MP", recording_days=30)
+    line3 = by_key(res3)["disk"]
+    assert res3["summary"]["storage_tb"] > 4.0
+    assert res3["summary"]["disk_capacity_tb"] == 6.0, "FAIL: 4.02 TB ihtiyaçta 6 TB yerine sabit 4 TB kaldı!"
+    assert res3["summary"]["disk_count"] == 1
+    assert ids(line3) == {d6}
+
+    # Senaryo 4: Çok kamera / uzun kayıt (16 kamera, 4 MP, 60 gün) -> ~21.46 TB -> 8 TB disk x 3 adet
+    res4 = preview(client, "IP_CAMERA", camera_qty=16, resolution="4 MP", recording_days=60)
+    line4 = by_key(res4)["disk"]
+    assert 21.0 < res4["summary"]["storage_tb"] < 22.0
+    assert res4["summary"]["disk_capacity_tb"] == 8.0
+    assert res4["summary"]["disk_count"] == 3
+    assert ids(line4) == {d8}
+
+
+def test_tp013b_regression_c_hdd_empty_catalog_never_silently_defaults_to_4tb(client):
+    # Katalogda hiç disk olmadığında sistem sessizce '4 TB Güvenlik Diski' üretmemeli;
+    # hesaplanan gerçek ihtiyacı açıkça göstermeli ve uyarı vermelidir.
+    res = preview(client, "IP_CAMERA", camera_qty=16, recording_days=60)
+    line = by_key(res)["disk"]
+    assert res["summary"]["storage_tb"] == pytest.approx(21.46176)
+    assert not line["candidates"]
+    assert "21.5 TB" in line["label"] or "21.46" in line["label"]
+    assert "4 TB" not in line["label"], "FAIL: Boş katalogda sessizce 4 TB'a düştü!"
+    assert any("uygun aktif katalog diski bulunamadı" in w for w in res["warnings"])

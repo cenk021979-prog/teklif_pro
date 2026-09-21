@@ -134,6 +134,108 @@ def calculate_required_storage_tb(
     return storage_tb
 
 
+@dataclass(frozen=True)
+class DiskSelectionResult:
+    disk_capacity_tb: float
+    disk_count: int
+    total_capacity_tb: float
+    is_catalog_matched: bool
+
+
+def calculate_recommended_disk(
+    required_storage_tb: float,
+    available_capacities: Sequence[float],
+    target_capacity: Optional[float] = None,
+) -> DiskSelectionResult:
+    """
+    Gerekli depolama (TB) ve katalogdaki mevcut disk kapasitelerine göre
+    en uygun disk kapasitesi ve adet planını belirler.
+
+    1. Kullanıcı hedef kapasite belirtmişse (target_capacity > 0):
+       Bu kapasiteyi ve gereken adedi döner.
+    2. Hedef kapasite belirtilmemişse (None veya <= 0):
+       Katalogdaki mevcut disk kapasitelerinden:
+       - Tek disk ihtiyacı karşılıyorsa: ihtiyacı karşılayan EN KÜÇÜK disk seçilir.
+       - İhtiyaç en büyük tek diskten fazlaysa: disk yuvası sayısını ve toplam
+         kapasite fazlasını asgariye indirecek adet ve kapasite belirlenir.
+       - Katalogda hiç disk yoksa veya uygun disk bulunamazsa:
+         Sessizce 4 TB'a DÜŞMEZ; is_catalog_matched=False ile hesaplanan
+         ihtiyacı döner.
+    """
+    if required_storage_tb <= 0:
+        raise ValueError(f"Gerekli depolama 0'dan büyük olmalıdır. Girilen: {required_storage_tb}")
+
+    valid_caps = sorted({float(c) for c in available_capacities if c > 0})
+
+    if target_capacity is not None and target_capacity > 0:
+        target = float(target_capacity)
+        count = math.ceil(required_storage_tb / target)
+        matched = target in valid_caps
+        return DiskSelectionResult(
+            disk_capacity_tb=target,
+            disk_count=count,
+            total_capacity_tb=count * target,
+            is_catalog_matched=matched,
+        )
+
+    if not valid_caps:
+        # Katalogda disk bulunamadığında sessizce 4 TB seçilmez!
+        calc_tb = round(required_storage_tb, 2)
+        return DiskSelectionResult(
+            disk_capacity_tb=calc_tb,
+            disk_count=1,
+            total_capacity_tb=calc_tb,
+            is_catalog_matched=False,
+        )
+
+    # 1. Tek diskle karşılanabilen senaryolar
+    single_fits = [c for c in valid_caps if c >= required_storage_tb]
+    if single_fits:
+        chosen = min(single_fits)
+        return DiskSelectionResult(
+            disk_capacity_tb=chosen,
+            disk_count=1,
+            total_capacity_tb=chosen,
+            is_catalog_matched=True,
+        )
+
+    # 2. Çoklu disk gereken senaryolar (required_storage_tb > max(valid_caps))
+    max_cap = max(valid_caps)
+    min_disks = math.ceil(required_storage_tb / max_cap)
+
+    # En az yuva sayısıyla karşılayabilen alternatifler içinde en az kapasite fazlası veren seçilir
+    candidates: List[Tuple[float, float, int]] = []
+    for c in valid_caps:
+        cnt = math.ceil(required_storage_tb / c)
+        if cnt == min_disks:
+            candidates.append((cnt * c, c, cnt))
+
+    if candidates:
+        candidates.sort(key=lambda x: (x[0], x[1]))
+        total_cap, chosen_cap, count = candidates[0]
+    else:
+        chosen_cap = max_cap
+        count = min_disks
+        total_cap = count * chosen_cap
+
+    return DiskSelectionResult(
+        disk_capacity_tb=chosen_cap,
+        disk_count=count,
+        total_capacity_tb=total_cap,
+        is_catalog_matched=True,
+    )
+
+
+def calculate_analog_camera_power_supply_amperage(camera_count: int) -> float:
+    """
+    Analog CCTV kameralar için gerekli 12V güç kaynağı asgari akımını (Amper) hesaplar.
+    Her kamera gece IR LED ve hat kayıpları dahil 1.0A baz alınır; sistem için asgari 2.0A taban uygulanır.
+    """
+    if camera_count <= 0:
+        raise ValueError("Kamera adedi 0'dan büyük olmalıdır.")
+    return max(2.0, float(camera_count * 1.0))
+
+
 # ---------------------------------------------------------------------------
 # 4. Kayıt Cihazı Uygunluk ve Seçim Kuralları
 # ---------------------------------------------------------------------------

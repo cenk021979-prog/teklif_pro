@@ -43,7 +43,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
       'recording_days': '30',
       'recording_percent': '100',
       'manual_bitrate_mbps': '',
-      'disk_capacity_tb': '4',
+      'disk_capacity_tb': '',
     }.entries)
       entry.key: TextEditingController(text: entry.value),
   };
@@ -113,7 +113,8 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
         'recording_ratio': _value('recording_percent') / 100,
         if (_numbers['manual_bitrate_mbps']!.text.trim().isNotEmpty)
           'manual_bitrate_mbps': _value('manual_bitrate_mbps'),
-        'disk_capacity_tb': _value('disk_capacity_tb'),
+        if (_numbers['disk_capacity_tb']!.text.trim().isNotEmpty)
+          'disk_capacity_tb': _value('disk_capacity_tb'),
         'include_recorder': _includeRecorder,
         'include_hdd': _includeHdd,
       },
@@ -393,8 +394,9 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
               ),
               _number(
                 'disk_capacity_tb',
-                'Disk başına kapasite (TB)',
+                'Disk kapasitesi (TB) — Boş: Otomatik',
                 decimal: true,
+                optional: true,
                 max: 100,
               ),
             ],
@@ -532,7 +534,9 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 '${n('requested_days')} gün → ${n('effective_days')} hesap günü · '
-                '${n('storage_tb')} TB · ${n('disk_count')} disk\n'
+                '${n('storage_tb')} TB · '
+                '${summary['disk_capacity_tb'] != null ? '${n('disk_capacity_tb')} TB × ' : ''}'
+                '${n('disk_count')} disk\n'
                 '${n('network_mbps')} Mbps trafik · ${n('switch_speed_mbps')} Mbps uplink önerisi',
               ),
             ),

@@ -358,3 +358,55 @@ COMMIT:
 
 ---
 
+TARİH/SAAT:
+22.09.2026 00:20
+
+GÖREV:
+TP-013B — Hızlı Teklif Teknik Doğruluk / Hesap ve Ürün Eşleştirme (Güç Kaynağı, BNC/Jack Sarf, Dinamik HDD Hesabı)
+
+DOSYA:
+backend/tools/quick_quote_calculator.py, backend/app/schemas/quick_quote.py, backend/app/services/quick_quote_service.py, backend/tests/test_quick_quote_calculator.py, backend/tests/test_quick_quotes_api.py, lib/screens/quotes/widgets/quick_quote_dialog.dart
+
+FONKSİYON/BÖLÜM:
+1. `backend/tools/quick_quote_calculator.py`: `DiskSelectionResult`, `calculate_recommended_disk`, `calculate_analog_camera_power_supply_amperage`
+2. `backend/app/schemas/quick_quote.py`: `QuickQuoteRequest.disk_capacity_tb` (opsiyonel / default None), `QuickQuoteSummary.disk_capacity_tb`
+3. `backend/app/services/quick_quote_service.py`: `_build_camera_items`, `_compatible` (power_supply kesin donanım filtresi ve amperaj sıralaması; bnc ve power_jack karşılıklı dışlama; dinamik HDD seçim entegrasyonu)
+4. `lib/screens/quotes/widgets/quick_quote_dialog.dart`: `disk_capacity_tb` başlangıç boş (otomatik hesaplama), etiket: "Disk kapasitesi (TB) — Boş: Otomatik", özet gösterimi: `${disk_capacity_tb} TB × ${disk_count} disk`
+5. `backend/tests/test_quick_quote_calculator.py`: 7 yeni birim testi (farklı kamera ve gün kombinasyonları, katalog disk kapasiteleri sınırı, boş katalog durumu, manuel override, amperaj hesabı)
+6. `backend/tests/test_quick_quotes_api.py`: 4 yeni uçtan uca regresyon testi (Kök neden A: Güç kaynağına kamera/okuyucu gelmemesi; Kök neden B: BNC ve Power Jack ayrımı ve net adet kuralı; Kök neden C: 1 TB / 4 TB / 6 TB / 8 TB dinamik katalog HDD seçimi ve 4 TB kör fallback olmaması)
+
+NE DEĞİŞTİ:
+1. KÖK NEDEN A (12 V Güç Kaynağı Yanlış Eşleşmesi):
+   - Kamera ürünlerinin teknik açıklamasında geçen `"DC12V & PoE ... *power supply no included"` gibi besleme notları, `quick_quote_service.py` içindeki `12\s*v.*(?:guc kaynagi|power supply)` regex kuralını tetikliyordu ve negatif cihaz kontrolü bulunmadığı için kameralar (örn. Hikvision) ile UHF okuyucular güç kaynağı kalemi adayı olarak atanıyordu.
+   - Düzeltme: `power_supply` rolü için sıkı teknik sınıf kontrolü getirildi (`guvenlik_sistemleri_sarf`, `cctv_kamera_sistemleri` altındaki güç kaynakları / adaptörler). Kesin negatif filtreleme eklendi (ürün adı veya açıklamasında kamera, uhf okuyucu, geçiş kontrol, kilit, switch vb. cihaz kimliği geçenler güç kaynağı olamaz). Yalnızca adaptör, güç kaynağı, smps, trafo ürünleri eşleştirildi. Ayrıca analog kamera sayısına göre gerekli minimum amperaj formülü ($I_{\text{min}} = \max(2.0, N \times 1.0\text{ A})$) getirilerek katalog ürünleri uygun akım kapasitesine göre önceliklendirildi.
+2. KÖK NEDEN B (BNC ve Power Jack Mükerrerliği ve Sarf Adetleri):
+   - Katalogda "BNC'Lİ POWER JACK" hibrit kablo tipi ürünler bulunmaktaydı ve hem `bnc` hem de `power_jack` rollerine aynı anda aday oluyordu. Bu durum mükerrer konnektör ve uyuşmayan adetlere yol açıyordu.
+   - Düzeltme: BNC ve Power Jack rolleri birbirini kesin olarak dışlayacak şekilde ayrıştırıldı. `bnc` rolü saf BNC konnektörlerini (Katalog ID 408, 409) seçerken jack içeren ürünleri eledi; `power_jack` rolü ise saf Power Jack ürünlerini (Katalog ID 440) seçerken BNC içeren ürünleri eledi. Net mühendislik adet kuralı uygulandı: BNC adedi = Kamera sayısı × 2; Power Jack adedi = Kamera sayısı × 1.
+3. KÖK NEDEN C (Sabit 4 TB HDD Donması ve Dinamik Kapasite Hesabı):
+   - `QuickQuoteRequest` şemasında `disk_capacity_tb` zorunlu ve varsayılan olarak 4 TB tanımlıydı. Arayüzde de `disk_capacity_tb` varsayılan olarak "4" gönderiliyordu. `quick_quote_service.py` içinde `_compatible` fonksiyonu `capacity == request.disk_capacity_tb` katı filtresi uyguladığı için, formül arka planda farklı TB ihtiyacı hesaplasa dahi katalog araması körlemesine yalnızca 4 TB diskleri getiriyordu; 1 TB, 2 TB, 6 TB, 8 TB diskler görünmüyordu.
+   - Düzeltme:
+     - `calculate_recommended_disk(storage_tb, catalog_disk_capacities)` saf hesaplama algoritması yazıldı.
+     - Depolama hesabı zinciri: `kamera sayısı × bitrate × (kayıt günü × 0.75 etkin gün) × kayıt oranı / 8 / 1024 × 1.15 (%15 güvenlik payı)`.
+     - Katalogdaki mevcut disk kapasiteleri (1 TB, 2 TB, 4 TB, 6 TB, 8 TB) dinamik olarak taranır. Gerekli TB'yi karşılayan en uygun tek disk seçilir ($D \ge \text{required\_storage\_tb}$). Eğer gereksinim en büyük diskten fazlaysa minimum disk adedi hesaplanır ($N = \lceil \text{TB} / \max \rceil$).
+     - Katalogda eşleşen disk yoksa ASLA sessizce 4 TB'ye fallback yapılmaz; hesaplanan net TB ihtiyacı teklif satırında gösterilir, aday listesi boş döner ve şeffaf teknik uyarı mesajı üretilir.
+     - Kullanıcı arayüzünde varsayılan değer boş (Otomatik) yapıldı; kullanıcı isterse manuel TB girebilir, boş bıraktığında sistem matematiksel ve katalog bazlı dinamik kapasiteyi otomatik atar.
+
+NEDEN DEĞİŞTİ:
+Polaris TP-013B görevi kapsamında Hızlı Teklif çıktısının teknik, elektriksel ve mühendislik doğruluğunu güvenceye almak; analog CCTV tekliflerinde kamera ürünlerinin adaptör olarak önerilmesini, BNC/jack mükerrerliğini ve 4 TB disk kilitlenmesini kökten çözmek için.
+
+KULLANICIYA ETKİSİ:
+1. Analog kamera hızlı teklifinde 12V güç kaynağı kalemi olarak kesinlikle kameralar veya okuyucular değil, sistemin akım ihtiyacına tam yeten gerçek 12V adaptörler/güç kaynakları gelir.
+2. Kamera başına tam 2 adet BNC ve 1 adet Power Jack sarf kalemi temiz ve bağımsız olarak listelenir.
+3. Kamera adedi ve gün sayısı değiştirildiğinde disk kapasitesi dinamik ve gerçekçi olarak değişir (örn. 1 kamera 7 gün -> 1 TB; 4 kamera 30 gün -> 4 TB; 8 kamera 30 gün -> 6 TB; 16 kamera 30 gün -> 8 TB × 2 disk).
+
+TEST:
+- `backend/tests/test_quick_quote_calculator.py`: 31/31 PASS (7 yeni birim testi)
+- `backend/tests/test_quick_quotes_api.py`: 52/52 PASS (4 yeni regresyon testi)
+- Backend tam test grubu: 354/354 PASS (0 hata, 0 fail)
+- Flutter tam test grubu: 76/76 PASS (0 hata)
+- `flutter analyze`: 0 issue (temiz)
+- `flutter build windows --debug`: başarılı (`build/windows/x64/runner/Debug/teklif_pro.exe`)
+
+SONUÇ:
+PASS (Tüm teknik doğruluk kuralları uygulandı, regresyon testleri yazıldı, tüm testler yeşil ve Windows debug binary güncellendi).
+

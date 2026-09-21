@@ -44,6 +44,9 @@ from tools.quick_quote_calculator import (
     calculate_poe_switch_count,
     calculate_intercom_endpoints,
     calculate_consumables,
+    calculate_recommended_disk,
+    calculate_analog_camera_power_supply_amperage,
+    DiskSelectionResult,
     get_all_template_definitions,
     QUICK_QUOTE_TEMPLATES,
 )
@@ -395,3 +398,80 @@ def test_senaryo_x_pure_engine_no_db_or_ui_dependencies():
     for term in forbidden_terms:
         assert f"import {term}" not in content, f"Yasaklı import bulundu: {term}"
         assert f"from {term}" not in content, f"Yasaklı from import bulundu: {term}"
+
+
+# ---------------------------------------------------------------------------
+# TP-013B: Disk Seçimi ve Güç Kaynağı Amperajı Testleri
+# ---------------------------------------------------------------------------
+def test_tp013b_disk_selection_small_system_az_kamera():
+    # 2 kamera, 2 MP (1.2 Mbps), 10 gün -> effective 7.5 gün -> storage ~ 0.224 TB
+    eff_days = calculate_effective_recording_days(10.0)
+    storage_tb = calculate_required_storage_tb(2, 1.2, eff_days)
+    assert 0.2 < storage_tb < 0.3
+    plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
+    assert plan.disk_capacity_tb == 1.0
+    assert plan.disk_count == 1
+    assert plan.is_catalog_matched is True
+
+
+def test_tp013b_disk_selection_medium_system_orta_sistem():
+    # 4 kamera, 4 MP (2.4 Mbps), 30 gün -> effective 22.5 gün -> storage ~ 2.683 TB
+    eff_days = calculate_effective_recording_days(30.0)
+    storage_tb = calculate_required_storage_tb(4, 2.4, eff_days)
+    assert 2.6 < storage_tb < 2.7
+    plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
+    assert plan.disk_capacity_tb == 4.0
+    assert plan.disk_count == 1
+    assert plan.is_catalog_matched is True
+
+
+def test_tp013b_disk_selection_threshold_6tb_not_4tb():
+    # 6 kamera, 4 MP (2.4 Mbps), 30 gün -> storage ~ 4.024 TB (4 TB'ı aşıyor!)
+    eff_days = calculate_effective_recording_days(30.0)
+    storage_tb = calculate_required_storage_tb(6, 2.4, eff_days)
+    assert storage_tb > 4.0
+    plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
+    assert plan.disk_capacity_tb == 6.0
+    assert plan.disk_count == 1
+    assert plan.is_catalog_matched is True
+
+
+def test_tp013b_disk_selection_large_system_cok_kamera():
+    # 16 kamera, 4 MP (2.4 Mbps), 60 gün -> storage ~ 21.462 TB
+    eff_days = calculate_effective_recording_days(60.0)
+    storage_tb = calculate_required_storage_tb(16, 2.4, eff_days)
+    assert 21.0 < storage_tb < 22.0
+    plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
+    assert plan.disk_capacity_tb == 8.0
+    assert plan.disk_count == 3
+    assert plan.total_capacity_tb == 24.0
+    assert plan.is_catalog_matched is True
+
+
+def test_tp013b_disk_selection_no_catalog_disks_never_silently_defaults_to_4tb():
+    # Katalogda disk bulunamadığında sessizce 4 TB seçilmez, hesaplanan ihtiyaç belirtilir
+    storage_tb = 7.35
+    plan = calculate_recommended_disk(storage_tb, [])
+    assert plan.is_catalog_matched is False
+    assert plan.disk_capacity_tb == 7.35
+    assert plan.disk_count == 1
+
+
+def test_tp013b_disk_selection_manual_override_respected():
+    # Kullanıcı hedef disk boyutu belirttiyse saygı gösterilir
+    storage_tb = 2.68
+    plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 8.0], target_capacity=8.0)
+    assert plan.disk_capacity_tb == 8.0
+    assert plan.disk_count == 1
+    assert plan.is_catalog_matched is True
+
+
+def test_tp013b_analog_camera_power_supply_amperage():
+    assert calculate_analog_camera_power_supply_amperage(1) == 2.0  # Asgari 2A taban
+    assert calculate_analog_camera_power_supply_amperage(2) == 2.0
+    assert calculate_analog_camera_power_supply_amperage(4) == 4.0
+    assert calculate_analog_camera_power_supply_amperage(8) == 8.0
+    assert calculate_analog_camera_power_supply_amperage(16) == 16.0
+    assert calculate_analog_camera_power_supply_amperage(32) == 32.0
+    with pytest.raises(ValueError):
+        calculate_analog_camera_power_supply_amperage(0)

@@ -28,7 +28,7 @@ class QuickQuoteRequest(BaseModel):
     codec: Literal["H.265+", "H.265", "H.264"] = "H.265+"
     recording_ratio: float = Field(default=1, strict=True, gt=0, le=1)
     manual_bitrate_mbps: float | None = Field(default=None, strict=True, gt=0, le=1000)
-    disk_capacity_tb: float = Field(default=4, strict=True, gt=0, le=100)
+    disk_capacity_tb: float | None = Field(default=None, strict=True, gt=0, le=100)
     poe_ports: Annotated[int, Field(strict=True)] = 8
     include_recorder: StrictBool = True
     include_hdd: StrictBool = True
@@ -64,6 +64,7 @@ class QuickQuoteSummary(BaseModel):
     effective_days: float | None = None
     bitrate_mbps: float | None = None
     storage_tb: float | None = None
+    disk_capacity_tb: float | None = None
     disk_count: int = 0
     network_mbps: float | None = None
     switch_speed_mbps: int | None = None

@@ -20,11 +20,13 @@ from app.schemas.quick_quote import (
     QuickQuoteTemplateResponse,
 )
 from tools.quick_quote_calculator import (
-    QUICK_QUOTE_TEMPLATES, RecorderCandidate, TemplateId, calculate_consumables,
+    QUICK_QUOTE_TEMPLATES, DiskSelectionResult, RecorderCandidate, TemplateId,
+    calculate_analog_camera_power_supply_amperage, calculate_consumables,
     calculate_effective_recording_days, calculate_intercom_endpoints,
     calculate_network_traffic_mbps, calculate_poe_switch_count,
-    calculate_required_storage_tb, evaluate_recorder_eligibility,
-    get_all_template_definitions, get_camera_bitrate_mbps, recommend_switch_speed,
+    calculate_recommended_disk, calculate_required_storage_tb,
+    evaluate_recorder_eligibility, get_all_template_definitions,
+    get_camera_bitrate_mbps, recommend_switch_speed,
 )
 
 
@@ -127,15 +129,16 @@ class _Role:
     kind: str
     unit: str = "Adet"
     auto_pick: bool = False
+    target_capacity_tb: float | None = None
 
 
-def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary) -> list[_Role]:
+def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary, disk_plan: DiskSelectionResult | None = None) -> list[_Role]:
     t = QUICK_QUOTE_TEMPLATES[request.template_id]
     roles: list[_Role] = []
 
-    def add(key: str, label: str, quantity: float, kind: str, unit: str = "Adet", auto: bool = False) -> None:
+    def add(key: str, label: str, quantity: float, kind: str, unit: str = "Adet", auto: bool = False, target_cap: float | None = None) -> None:
         if quantity > 0:
-            roles.append(_Role(key, label, quantity, kind, unit, auto))
+            roles.append(_Role(key, label, quantity, kind, unit, auto, target_cap))
 
     def consumables(prefix: str, endpoints: int, camera: bool, analog: bool = False) -> None:
         c = calculate_consumables(endpoints, camera, request.include_spiral, request.include_channel)
@@ -153,7 +156,12 @@ def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary) -> list[_Role
         if request.include_recorder:
             add("recorder", "DVR Kayıt Cihazı" if analog else "NVR Kayıt Cihazı", 1, "dvr" if analog else "nvr", auto=True)
         if request.include_hdd:
-            add("disk", f"{request.disk_capacity_tb:g} TB Güvenlik Diski", summary.disk_count, "hdd", auto=True)
+            if disk_plan and disk_plan.is_catalog_matched:
+                disk_label = f"{disk_plan.disk_capacity_tb:g} TB Güvenlik Diski"
+                add("disk", disk_label, summary.disk_count, "hdd", auto=True, target_cap=disk_plan.disk_capacity_tb)
+            elif summary.storage_tb is not None:
+                disk_label = f"{summary.storage_tb:.1f} TB Güvenlik Diski"
+                add("disk", disk_label, summary.disk_count or 1, "hdd", auto=False, target_cap=-1.0)
         consumables("camera", request.camera_qty, True, analog)
         if analog:
             add("power_jack", "Power Jack", request.camera_qty, "power_jack", auto=True)
@@ -194,7 +202,8 @@ def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summa
         if recorder != kind:
             return False
         candidate = RecorderCandidate(product.name, _channels(text), _disk_bays(text), _max_disk_tb(text))
-        if not evaluate_recorder_eligibility(candidate, request.camera_qty, max(1, summary.disk_count), request.disk_capacity_tb if request.include_hdd else 0).eligible:
+        single_disk_tb = summary.disk_capacity_tb or (role.target_capacity_tb if role.target_capacity_tb and role.target_capacity_tb > 0 else (request.disk_capacity_tb or 0.0))
+        if not evaluate_recorder_eligibility(candidate, request.camera_qty, max(1, summary.disk_count), single_disk_tb).eligible:
             return False
         bandwidth = _number(text, (r"(?:kayit(?: izleme)? bant genisligi|incoming bandwidth|giris bant genisligi)\s*[:=-]?\s*(\d+)\s*mbps", r"\b(\d+)\s*mbps\s*(?:kayit|incoming)"))
         return kind != "nvr" or bandwidth is None or bandwidth >= (summary.network_mbps or 0)
@@ -208,7 +217,45 @@ def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summa
         return analog and not ip if kind == "analog_camera" else ip and not analog
     if kind == "hdd":
         capacity = _number(text, (r"\b(\d+(?:[.,]\d+)?)\s*tb\b",))
-        return _has(text, r"\bhdd\b|hard\s*disk|harddisk|guvenlik diski|surveillance disk") and capacity == request.disk_capacity_tb and not _has(text, r"kutu|box|yuva|enclosure")
+        is_hdd = _has(text, r"\bhdd\b|hard\s*disk|harddisk|guvenlik diski|surveillance disk") and not _has(text, r"kutu|box|yuva|enclosure")
+        if not is_hdd:
+            return False
+        if role.target_capacity_tb is not None:
+            if role.target_capacity_tb <= 0:
+                return False
+            return capacity == role.target_capacity_tb
+        return capacity is not None
+    if kind == "power_supply":
+        cat = _normalize(product.category)
+        if _has(cat, r"kamera|kayit|alarm|yangin|ses sistemi|uhf|kart okuyucu|kilit|bariyer|motor|switch"):
+            return False
+        if not _has(identity, r"\b(?:guc kaynagi|power supply|adapt[oö]r|adapter|smps|trafo)\b"):
+            return False
+        if _has(identity, r"\b(?:kamera|camera|bullet|dome|turret|ptz|nvr|dvr|xvr|okuyucu|reader|uhf|kilit|bariyer|motor|switch)\b"):
+            return False
+        if not _has(text, r"\b12\s*v\b"):
+            return False
+        if _has(identity, r"\b(?:24\s*v|48\s*v)\b") and not _has(identity, r"\b12\s*v\b"):
+            return False
+        return True
+    if kind == "bnc":
+        cat = _normalize(product.category)
+        if _has(cat, r"kamera|kayit|alarm|yangin|ses sistemi|uhf|kilit|switch"):
+            return False
+        if not _has(text, r"\bbnc\b"):
+            return False
+        if _has(text, r"\b(?:power\s*jack|power|jack|dc\s*jack|switch|kamera|camera|adapt[oö]r|donusturucu|patch panel)\b"):
+            return False
+        return True
+    if kind == "power_jack":
+        cat = _normalize(product.category)
+        if _has(cat, r"kamera|kayit|alarm|yangin|ses sistemi|uhf|kilit|switch"):
+            return False
+        if not _has(text, r"\b(?:power\s*jack|dc\s*jack)\b"):
+            return False
+        if _has(text, r"\b(?:bnc|switch|kamera|camera|adapt[oö]r|patch panel)\b"):
+            return False
+        return True
     if kind == "poe_switch":
         return "poe" in text and "switch" in text and _poe_ports(text) >= request.poe_ports and (not summary.switch_speed_mbps or _switch_speed(text) >= summary.switch_speed_mbps)
     # Consumables sold as a roll/box cannot safely price a per-metre line.
@@ -217,16 +264,15 @@ def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summa
     accessory_patterns = {
         "cat6": r"\bcat\s*6\b|cat6[- ]",
         "cctv_cable": r"(?:cctv.*kablo|2\s*\+\s*1.*kablo|cctv-2plus1)",
-        "bnc": r"\bbnc\b", "rj45": r"\brj\s*45\b",
-        "junction_box": r"\bbuat\b", "power_jack": r"power\s*jack",
-        "power_supply": r"12\s*v.*(?:guc kaynagi|power supply)",
+        "rj45": r"\brj\s*45\b",
+        "junction_box": r"\bbuat\b",
         "sundries": r"(?:montaj.*sarf|sarf.*set)",
         "spiral": r"spiral.*16|16.*spiral", "channel": r"(?:kablo.*kanal|kablo-kanali).*16\s*[x×*]\s*16",
     }
     if kind in accessory_patterns:
         if kind == "cat6" and _has(text, r"rj\s*45|konnektor|connector|patch panel|switch"):
             return False
-        if kind in ("bnc", "rj45") and _has(text, r"switch|kamera|camera|adapt[oö]r|donusturucu|patch panel"):
+        if kind == "rj45" and _has(text, r"switch|kamera|camera|adapt[oö]r|donusturucu|patch panel"):
             return False
         return _has(text, accessory_patterns[kind])
     if kind.startswith("intercom_"):
@@ -261,28 +307,60 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
     template = QUICK_QUOTE_TEMPLATES[request.template_id]
     summary = QuickQuoteSummary()
     warnings: list[str] = []
+    products = list((await session.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.brand, Product.name, Product.id))).all())
+    disk_plan: DiskSelectionResult | None = None
+
     if template.supports_storage:
         summary.requested_days = request.recording_days
         summary.effective_days = calculate_effective_recording_days(request.recording_days)
         summary.bitrate_mbps = get_camera_bitrate_mbps(request.resolution, request.codec, request.manual_bitrate_mbps)
         summary.storage_tb = calculate_required_storage_tb(request.camera_qty, summary.bitrate_mbps, summary.effective_days, request.recording_ratio)
-        summary.disk_count = math.ceil(summary.storage_tb / request.disk_capacity_tb) if request.include_hdd else 0
+
+        if request.include_hdd:
+            available_hdd_caps: list[float] = []
+            for p in products:
+                p_text = _text(p)
+                if _has(p_text, r"\bhdd\b|hard\s*disk|harddisk|guvenlik diski|surveillance disk") and not _has(p_text, r"kutu|box|yuva|enclosure"):
+                    cap = _number(p_text, (r"\b(\d+(?:[.,]\d+)?)\s*tb\b",))
+                    if cap is not None and cap > 0:
+                        available_hdd_caps.append(cap)
+            available_hdd_caps = sorted(set(available_hdd_caps))
+            disk_plan = calculate_recommended_disk(summary.storage_tb, available_hdd_caps, request.disk_capacity_tb)
+            summary.disk_capacity_tb = disk_plan.disk_capacity_tb
+            summary.disk_count = disk_plan.disk_count
+            if not disk_plan.is_catalog_matched:
+                warnings.append(
+                    f"Güvenlik diski: hesaplanan {summary.storage_tb:.1f} TB depolama için "
+                    f"uygun aktif katalog diski bulunamadı; model ve fiyat elle girilmelidir."
+                )
+        else:
+            summary.disk_count = 0
+
         summary.network_mbps = calculate_network_traffic_mbps(request.camera_qty, summary.bitrate_mbps)
         if template.supports_poe:
             summary.switch_speed_mbps = recommend_switch_speed(summary.network_mbps)
         warnings.append("Depolama tahmininde kayıt günü %25 azaltılmış, kapasiteye %15 ve ağ trafiğine %25 pay eklenmiştir; gerçek kayıt süresi görüntüye göre değişir.")
+
     if template.supports_poe and request.include_poe_switch:
         endpoints = request.camera_qty if template.supports_storage else calculate_intercom_endpoints(request.monitor_qty, request.entrance_qty, request.console_qty)
         summary.switch_count = calculate_poe_switch_count(endpoints, request.poe_ports)
-    products = list((await session.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.brand, Product.name, Product.id))).all())
+
     lines: list[QuickQuoteLine] = []
     currencies: set[str] = set()
-    for role in _roles(request, summary):
+    for role in _roles(request, summary, disk_plan):
         candidates = [p for p in products if _compatible(p, role, request, summary)]
         if role.kind in ("nvr", "dvr"):
             candidates.sort(key=lambda p: (_channels(_text(p)), _disk_bays(_text(p)) or 999, _normalize(p.brand), _normalize(p.name), p.id))
         elif role.kind == "poe_switch":
             candidates.sort(key=lambda p: (_poe_ports(_text(p)), _switch_speed(_text(p)) or 9999, p.id))
+        elif role.kind == "power_supply":
+            min_amp = calculate_analog_camera_power_supply_amperage(request.camera_qty)
+            def ps_key(p: Product):
+                amp = _number(_text(p), (r"(\d+(?:[.,]\d+)?)\s*(?:amp|amper|\ba\b)",)) or 0.0
+                sufficient = amp >= min_amp
+                dist = (amp - min_amp) if sufficient else (min_amp - amp + 1000)
+                return (0 if sufficient else 1, dist, amp, _normalize(p.brand), _normalize(p.name), p.id)
+            candidates.sort(key=ps_key)
         # Do not compare unconverted amounts across currencies to rank products.
         currencies.update(p.price_currency.upper() for p in candidates if p.price_currency.upper() != "USD")
         if not candidates:
