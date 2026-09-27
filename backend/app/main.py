@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .routers import auth_router, customers_router, products_router, quotes_router
 from .routers.quick_quotes import router as quick_quotes_router
+from .routers.exchange_rates import router as exchange_rates_router
 
 
 def create_app() -> FastAPI:
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
     router.include_router(products_router)
     router.include_router(quotes_router)
     router.include_router(quick_quotes_router)
+    router.include_router(exchange_rates_router)
     application.include_router(router)
     return application
 
