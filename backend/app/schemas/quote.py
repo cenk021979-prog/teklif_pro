@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 
 class QuoteItemBase(BaseModel):
@@ -39,10 +39,31 @@ class QuoteItemResponse(QuoteItemBase):
         "total_price",
         mode="plain",
     )
-    def serialize_decimal_as_float(self, value: Decimal | None) -> float:
+    def serialize_decimal_as_float(self, value: Decimal | None) -> float | None:
         if value is None:
-            return 0.0
+            return None
         return float(value)
+
+    display_product_code: str | None = None
+
+    @model_validator(mode="after")
+    def populate_display_code(self) -> QuoteItemResponse:
+        if not self.product_code:
+            self.display_product_code = None
+        elif "|" in self.product_code:
+            from app.services.hikvision_normalizer import normalize_hikvision
+            norm = normalize_hikvision(self.product_code, description=self.description)
+            if norm.model:
+                self.display_product_code = norm.model
+            else:
+                parts = self.product_code.split("|")
+                if len(parts) >= 3 and parts[2].strip():
+                    self.display_product_code = parts[2].strip().upper()
+                else:
+                    self.display_product_code = None
+        else:
+            self.display_product_code = self.product_code
+        return self
 
 
 class QuoteCreate(BaseModel):

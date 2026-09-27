@@ -5,7 +5,6 @@ use the requested capacity; candidates must satisfy that same capacity plan.
 """
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -18,6 +17,9 @@ from app.schemas.product import ProductResponse
 from app.schemas.quick_quote import (
     QuickQuoteLine, QuickQuotePreview, QuickQuoteRequest, QuickQuoteSummary,
     QuickQuoteTemplateResponse,
+)
+from app.services.hikvision_normalizer import (
+    FAMILY_UNKNOWN, normalize_hikvision,
 )
 from tools.quick_quote_calculator import (
     QUICK_QUOTE_TEMPLATES, DiskSelectionResult, RecorderCandidate, TemplateId,
@@ -62,7 +64,14 @@ def _number(text: str, patterns: tuple[str, ...]) -> float | None:
     return None
 
 
-def _channels(text: str) -> int:
+def _channels(text: str, product: Product | None = None) -> int:
+    norm = normalize_hikvision(
+        product.name if product else text,
+        description=product.description if product else text,
+        brand=product.brand if product else None,
+    )
+    if norm.channels is not None:
+        return norm.channels
     value = _number(text, (r"\b(\d{1,3})\s*(?:kanal|channel|ch)\b", r"\b(?:nvr|dvr|xvr)[-_ ]?(128|64|32|16|8|4)\b"))
     if value is not None:
         return int(value)
@@ -75,7 +84,14 @@ def _channels(text: str) -> int:
     return 0
 
 
-def _disk_bays(text: str) -> int | None:
+def _disk_bays(text: str, product: Product | None = None) -> int | None:
+    norm = normalize_hikvision(
+        product.name if product else text,
+        description=product.description if product else text,
+        brand=product.brand if product else None,
+    )
+    if norm.sata_bays is not None:
+        return norm.sata_bays
     value = _number(text, (
         r"\b(\d{1,2})\s*(?:x\s*)?sata\b",
         r"\b(\d{1,2})\s*(?:hdd|disk)\s*(?:destegi|yuva|port)",
@@ -111,7 +127,17 @@ def _switch_speed(text: str) -> int:
     return 0
 
 
-def _recorder_kind(text: str) -> str | None:
+def _recorder_kind(text: str, product: Product | None = None) -> str | None:
+    norm = normalize_hikvision(
+        product.name if product else text,
+        description=product.description if product else text,
+        brand=product.brand if product else None,
+    )
+    if norm.family != FAMILY_UNKNOWN:
+        if norm.is_nvr:
+            return "nvr"
+        if norm.is_dvr:
+            return "dvr"
     nvr = _has(text, r"\bnvr\b|network video recorder|ip kayit")
     dvr = _has(text, r"\b(?:dvr|xvr)\b") or ("kayit cihazi" in text and _has(text, r"\b(?:analog|tvi|cvi|ahd)\b"))
     if nvr and not dvr:
@@ -159,9 +185,9 @@ def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary, disk_plan: Di
             if disk_plan and disk_plan.is_catalog_matched:
                 disk_label = f"{disk_plan.disk_capacity_tb:g} TB Güvenlik Diski"
                 add("disk", disk_label, summary.disk_count, "hdd", auto=True, target_cap=disk_plan.disk_capacity_tb)
-            elif summary.storage_tb is not None:
-                disk_label = f"{summary.storage_tb:.1f} TB Güvenlik Diski"
-                add("disk", disk_label, summary.disk_count or 1, "hdd", auto=False, target_cap=-1.0)
+            elif disk_plan is not None:
+                disk_label = f"{disk_plan.disk_capacity_tb:g} TB Güvenlik Diski"
+                add("disk", disk_label, disk_plan.disk_count, "hdd", auto=False, target_cap=-1.0)
         consumables("camera", request.camera_qty, True, analog)
         if analog:
             add("power_jack", "Power Jack", request.camera_qty, "power_jack", auto=True)
@@ -195,13 +221,13 @@ def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summa
     text = _text(product)
     identity = _normalize(" ".join(str(value or "") for value in (product.name, product.display_name, product.device_type)))
     kind = role.kind
-    recorder = _recorder_kind(text)
+    recorder = _recorder_kind(text, product)
     if _normalize(product.brand) == "model secilecek" or "model secilecek" in _normalize(product.name):
         return False
     if kind in ("nvr", "dvr"):
         if recorder != kind:
             return False
-        candidate = RecorderCandidate(product.name, _channels(text), _disk_bays(text), _max_disk_tb(text))
+        candidate = RecorderCandidate(product.name, _channels(text, product), _disk_bays(text, product), _max_disk_tb(text))
         single_disk_tb = summary.disk_capacity_tb or (role.target_capacity_tb if role.target_capacity_tb and role.target_capacity_tb > 0 else (request.disk_capacity_tb or 0.0))
         if not evaluate_recorder_eligibility(candidate, request.camera_qty, max(1, summary.disk_count), single_disk_tb).eligible:
             return False
@@ -315,7 +341,6 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
         summary.effective_days = calculate_effective_recording_days(request.recording_days)
         summary.bitrate_mbps = get_camera_bitrate_mbps(request.resolution, request.codec, request.manual_bitrate_mbps)
         summary.storage_tb = calculate_required_storage_tb(request.camera_qty, summary.bitrate_mbps, summary.effective_days, request.recording_ratio)
-
         if request.include_hdd:
             available_hdd_caps: list[float] = []
             for p in products:
@@ -344,27 +369,38 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
     if template.supports_poe and request.include_poe_switch:
         endpoints = request.camera_qty if template.supports_storage else calculate_intercom_endpoints(request.monitor_qty, request.entrance_qty, request.console_qty)
         summary.switch_count = calculate_poe_switch_count(endpoints, request.poe_ports)
-
     lines: list[QuickQuoteLine] = []
     currencies: set[str] = set()
     for role in _roles(request, summary, disk_plan):
         candidates = [p for p in products if _compatible(p, role, request, summary)]
         if role.kind in ("nvr", "dvr"):
-            candidates.sort(key=lambda p: (_channels(_text(p)), _disk_bays(_text(p)) or 999, _normalize(p.brand), _normalize(p.name), p.id))
+            candidates.sort(key=lambda p: (_channels(_text(p), p), _disk_bays(_text(p), p) or 999, _normalize(p.brand), _normalize(p.name), p.id))
+            for p in candidates:
+                norm = normalize_hikvision(p.name, description=p.description, brand=p.brand)
+                for w in norm.warnings:
+                    if w not in warnings:
+                        warnings.append(w)
         elif role.kind == "poe_switch":
             candidates.sort(key=lambda p: (_poe_ports(_text(p)), _switch_speed(_text(p)) or 9999, p.id))
         elif role.kind == "power_supply":
             min_amp = calculate_analog_camera_power_supply_amperage(request.camera_qty)
+            def _ps_amp(p: Product) -> float:
+                return _number(_text(p), (r"(\d+(?:[.,]\d+)?)\s*(?:amp|amper|\ba\b)",)) or 0.0
+            candidates = [p for p in candidates if _ps_amp(p) >= min_amp]
             def ps_key(p: Product):
-                amp = _number(_text(p), (r"(\d+(?:[.,]\d+)?)\s*(?:amp|amper|\ba\b)",)) or 0.0
-                sufficient = amp >= min_amp
-                dist = (amp - min_amp) if sufficient else (min_amp - amp + 1000)
-                return (0 if sufficient else 1, dist, amp, _normalize(p.brand), _normalize(p.name), p.id)
+                amp = _ps_amp(p)
+                return (amp - min_amp, amp, _normalize(p.brand), _normalize(p.name), p.id)
             candidates.sort(key=ps_key)
         # Do not compare unconverted amounts across currencies to rank products.
         currencies.update(p.price_currency.upper() for p in candidates if p.price_currency.upper() != "USD")
         if not candidates:
             warnings.append(f"{role.label}: uygun aktif katalog ürünü bulunamadı; model ve fiyat elle girilmelidir.")
+        else:
+            rec_p = candidates[0] if role.auto_pick else None
+            if rec_p and (rec_p.list_price is None or rec_p.list_price <= 0):
+                warnings.append(
+                    f"{role.label} ({rec_p.name}): katalog liste fiyatı tanımlı değil; fiyat elle girilmelidir."
+                )
         lines.append(QuickQuoteLine(key=role.key, label=role.label, quantity=role.quantity, unit=role.unit,
             candidates=[ProductResponse.model_validate(p) for p in candidates],
             recommended_product_id=candidates[0].id if candidates and role.auto_pick else None))

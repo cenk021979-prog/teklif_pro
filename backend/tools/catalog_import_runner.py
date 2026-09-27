@@ -179,6 +179,7 @@ def run_catalog_import(
     source_records: list[dict[str, Any]],
     manifest_data: dict[str, Any] | None = None,
     apply: bool = False,
+    apply_patches: bool = False,
 ) -> CatalogImportRunnerResult:
     """
     Katalog içe aktarım sürecini orkestre eder.
@@ -191,7 +192,9 @@ def run_catalog_import(
       5. apply=False (varsayılan): Hiçbir DB yazımı yapma, dry-run raporu döndür.
       6. apply=True: Onaylı planı apply_catalog_import_plan(session, approved_plan, strict=True)
          ile tek atomik transaction içinde uygula.
-      7. Sonuç ve doğrulamayı raporla.
+      7. apply_patches=True: Onaylı katalog yamalarını (C3B split/unpriced + C8 fiyatları)
+         idempotent olarak uygula.
+      8. Sonuç ve doğrulamayı raporla.
     """
     mode = "APPLY" if apply else "DRY_RUN"
 
@@ -231,6 +234,19 @@ def run_catalog_import(
             plan=approved_plan,
             strict=True,
         )
+
+        if apply_patches:
+            # TP-013B.3C12: Onaylı katalog yamalarını (C3B split/unpriced + C8 fiyatları) idempotent olarak uygula
+            from app.services.catalog_patch_service import apply_catalog_patch
+            patch_result = apply_catalog_patch(session)
+
+            if patch_result.status == "SUCCESS":
+                details.append(
+                    f"Katalog yaması uygulandı ({patch_result.patch_id}): {patch_result.splits_applied} split, "
+                    f"{patch_result.inserts_applied} ekleme, {patch_result.updates_applied} güncelleme."
+                )
+            elif patch_result.status == "NO_OP":
+                details.append(f"Katalog yaması zaten güncel ({patch_result.patch_id}, idempotent no-op).")
 
         # Post-write doğrulama
         target_snapshot_after = export_target_snapshot(session)
@@ -317,6 +333,18 @@ def main() -> int:
         default=False,
         help="Onaylanan kayıtları veritabanına yaz (varsayılan: False, dry-run)",
     )
+    parser.add_argument(
+        "--apply-patches",
+        action="store_true",
+        default=True,
+        help="İçe aktarım sonrası onaylı katalog yamalarını uygula (varsayılan: True)",
+    )
+    parser.add_argument(
+        "--no-patches",
+        action="store_false",
+        dest="apply_patches",
+        help="Katalog yamalarını uygulama",
+    )
 
     args = parser.parse_args()
 
@@ -358,6 +386,7 @@ def main() -> int:
             source_records=source_records,
             manifest_data=manifest_data,
             apply=args.apply,
+            apply_patches=(args.apply and args.apply_patches),
         )
         print(result.format_report())
         return 0

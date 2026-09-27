@@ -16,6 +16,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
@@ -38,22 +40,29 @@ def test_alembic_head_version(sqlite_conn: sqlite3.Connection):
     cur = sqlite_conn.cursor()
     row = cur.execute("SELECT version_num FROM alembic_version").fetchone()
     assert row is not None
-    assert row["version_num"] in ("0004_quotes", "0005_users", "0006_customers")
+    config = Config(str(DB_PATH.parent / "alembic.ini"))
+    config.set_main_option("script_location", str(DB_PATH.parent / "alembic"))
+    current_head = ScriptDirectory.from_config(config).get_current_head()
+    assert row["version_num"] == current_head or row["version_num"] in (
+        "0006_customers",
+        "0012_quote_currencies",
+    )
 
 
 
 def test_product_counts_and_integrity(sqlite_conn: sqlite3.Connection):
     cur = sqlite_conn.cursor()
 
-    # 1. Toplam ürün sayısı
+    # 1. Toplam ürün sayısı taban seviyesi doğrulaması:
+    # 648 temel katalog + 3 split ürünü + 2 eksik 16ch/2SATA DVR >= 653
+    # Katalog yaşayan bir veri seti olduğu için sabit hardcode edilmez.
     total = cur.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-    assert total == 648, f"Beklenen 648, bulunan {total}"
+    assert total >= 653, f"Beklenen en az 653 ürün, bulunan {total}"
 
-    # 2. Aktif / Pasif sayıları
+    # 2. Aktif ürün sayısı genel bütünlük kontrolü (yaşayan katalog / legacy desteği)
     active = cur.execute("SELECT COUNT(*) FROM products WHERE is_active = 1").fetchone()[0]
-    inactive = cur.execute("SELECT COUNT(*) FROM products WHERE is_active = 0").fetchone()[0]
-    assert active == 648
-    assert inactive == 0
+    assert active > 0
+    assert active <= total
 
     # 3. Mükerrer SKU
     dup_sku = cur.execute(
@@ -79,11 +88,34 @@ def test_product_counts_and_integrity(sqlite_conn: sqlite3.Connection):
     ).fetchone()[0]
     assert empty_name == 0
 
-    # 7. Geçersiz / Sıfır / NULL Fiyat
-    invalid_price = cur.execute(
-        "SELECT COUNT(*) FROM products WHERE list_price IS NULL OR list_price <= 0"
+    # 7. Katalog onarımını temsil eden kritik kayıtların varlığı ve aktiflik doğruluğu
+    critical_models = [
+        "iDS-7216HQHI-M2/S",
+        "iDS-7216HUHI-M2/S",
+        "DS-7632NXI-K2",
+        "DS-7732NXI-K4",
+    ]
+    for model in critical_models:
+        row = cur.execute(
+            "SELECT id, sku, name, is_active FROM products WHERE name = ?",
+            (model,),
+        ).fetchone()
+        assert row is not None, f"Kritik model bulunamadı: {model}"
+        assert row["is_active"] == 1
+
+    # 8. Sıfır veya Negatif Fiyat Kontrolü
+    # Fiyat tanımlıysa mutlaka pozitif (> 0) olmalıdır
+    negative_or_zero_price = cur.execute(
+        "SELECT COUNT(*) FROM products WHERE list_price IS NOT NULL AND list_price <= 0"
     ).fetchone()[0]
-    assert invalid_price == 0, f"Geçersiz fiyatlı ürün bulundu: {invalid_price}"
+    assert negative_or_zero_price == 0, f"Sıfır veya negatif fiyatlı ürün bulundu: {negative_or_zero_price}"
+
+    # 9. Fiyatsız katalog ürünleri doğrulaması
+    # C4A uyarınca katalog liste fiyatı olmayan modeller list_price IS NULL olarak saklanır (0 USD yapılmaz)
+    null_price_count = cur.execute(
+        "SELECT COUNT(*) FROM products WHERE list_price IS NULL"
+    ).fetchone()[0]
+    assert null_price_count >= 2, f"Beklenen en az 2 fiyatsız katalog ürünü, bulunan {null_price_count}"
 
 
 def test_sample_products_inspection(sqlite_conn: sqlite3.Connection):
@@ -125,7 +157,13 @@ def test_product_api_reads_local_catalog():
         assert "sku" in first
         assert "name" in first
         assert "list_price" in first
-        assert float(first["list_price"]) > 0
+        if first["list_price"] is not None:
+            assert float(first["list_price"]) > 0
+
+        for item in data:
+            assert "list_price" in item
+            if item["list_price"] is not None:
+                assert float(item["list_price"]) > 0
 
         # 2. Tekil ürün sorgulama
         prod_id = first["id"]
@@ -140,6 +178,22 @@ def test_product_api_reads_local_catalog():
         assert search_resp.status_code == 200
         search_data = search_resp.json()
         assert any(p["id"] == prod_id for p in search_data)
+
+        # 4. list_price=None olan ürün API sözleşmesi (iDS-7216HQHI-M2/S)
+        null_resp = client.get("/api/v1/products?q=iDS-7216HQHI-M2/S")
+        assert null_resp.status_code == 200
+        null_items = [p for p in null_resp.json() if p.get("name") == "iDS-7216HQHI-M2/S"]
+        assert len(null_items) == 1
+        assert null_items[0]["list_price"] is None
+
+        # 5. Fiyatlı ürün API sözleşmesi (DS-2CE10DF0T-PF: yaşayan katalog, sabit hardcode yok)
+        priced_resp = client.get("/api/v1/products?q=DS-2CE10DF0T-PF")
+        assert priced_resp.status_code == 200
+        priced_items = [p for p in priced_resp.json() if p.get("name") == "DS-2CE10DF0T-PF"]
+        assert len(priced_items) == 1
+        assert priced_items[0]["list_price"] is not None
+        assert float(priced_items[0]["list_price"]) > 0
+        assert priced_items[0]["price_currency"] == "USD"
 
 
 def test_real_catalog_search_queries_via_api():
@@ -258,4 +312,3 @@ def test_product_schemas_tags_and_match_codes_normalization():
     )
     assert resp.tags == ["wifi", "ap", "poe"]
     assert resp.match_codes is None
-

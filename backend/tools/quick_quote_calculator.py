@@ -146,17 +146,25 @@ def calculate_recommended_disk(
     required_storage_tb: float,
     available_capacities: Sequence[float],
     target_capacity: Optional[float] = None,
+    min_disk_count: int = 2,
 ) -> DiskSelectionResult:
     """
     Gerekli depolama (TB) ve katalogdaki mevcut disk kapasitelerine göre
     en uygun disk kapasitesi ve adet planını belirler.
 
+    İş Kuralı (TP-013B):
+    - Hızlı Teklif sistemlerinde ASGARİ 2 DİSK ZORUNLUDUR (min_disk_count = 2).
+    - Tek diskli kayıt ve depolama önerilmez.
+    - RAID varsayılmaz, kapasite toplamsaldır (Adet × Kapasite >= İhtiyaç).
+    - Standart NVR/DVR mimarisinde yuvalara eşit kapasitede disk takılır.
+
     1. Kullanıcı hedef kapasite belirtmişse (target_capacity > 0):
        Bu kapasiteyi ve gereken adedi döner.
+       count = max(min_disk_count, ceil(required_storage_tb / target_capacity)) döner.
     2. Hedef kapasite belirtilmemişse (None veya <= 0):
        Katalogdaki mevcut disk kapasitelerinden:
-       - Tek disk ihtiyacı karşılıyorsa: ihtiyacı karşılayan EN KÜÇÜK disk seçilir.
-       - İhtiyaç en büyük tek diskten fazlaysa: disk yuvası sayısını ve toplam
+       - Asgari 2 diskle ihtiyacı karşılayan (2 × C >= required_storage_tb) EN KÜÇÜK disk seçilir.
+       - İhtiyaç 2 × max(C)'den fazlaysa: minimum disk yuvası sayısını (>= 2) ve
          kapasite fazlasını asgariye indirecek adet ve kapasite belirlenir.
        - Katalogda hiç disk yoksa veya uygun disk bulunamazsa:
          Sessizce 4 TB'a DÜŞMEZ; is_catalog_matched=False ile hesaplanan
@@ -164,12 +172,14 @@ def calculate_recommended_disk(
     """
     if required_storage_tb <= 0:
         raise ValueError(f"Gerekli depolama 0'dan büyük olmalıdır. Girilen: {required_storage_tb}")
+    if min_disk_count < 1:
+        raise ValueError(f"Asgari disk sayısı en az 1 olmalıdır. Girilen: {min_disk_count}")
 
     valid_caps = sorted({float(c) for c in available_capacities if c > 0})
 
     if target_capacity is not None and target_capacity > 0:
         target = float(target_capacity)
-        count = math.ceil(required_storage_tb / target)
+        count = max(min_disk_count, math.ceil(required_storage_tb / target))
         matched = target in valid_caps
         return DiskSelectionResult(
             disk_capacity_tb=target,
@@ -180,33 +190,35 @@ def calculate_recommended_disk(
 
     if not valid_caps:
         # Katalogda disk bulunamadığında sessizce 4 TB seçilmez!
-        calc_tb = round(required_storage_tb, 2)
+        calc_per_disk = math.ceil(
+            (required_storage_tb / float(min_disk_count)) * 100.0
+        ) / 100.0
         return DiskSelectionResult(
-            disk_capacity_tb=calc_tb,
-            disk_count=1,
-            total_capacity_tb=calc_tb,
+            disk_capacity_tb=calc_per_disk,
+            disk_count=min_disk_count,
+            total_capacity_tb=calc_per_disk * min_disk_count,
             is_catalog_matched=False,
         )
 
-    # 1. Tek diskle karşılanabilen senaryolar
-    single_fits = [c for c in valid_caps if c >= required_storage_tb]
-    if single_fits:
-        chosen = min(single_fits)
+    # 1. Minimum disk sayısıyla (varsayılan 2 disk) karşılanabilen senaryolar
+    two_disk_fits = [c for c in valid_caps if (min_disk_count * c) >= required_storage_tb]
+    if two_disk_fits:
+        chosen = min(two_disk_fits)
         return DiskSelectionResult(
             disk_capacity_tb=chosen,
-            disk_count=1,
-            total_capacity_tb=chosen,
+            disk_count=min_disk_count,
+            total_capacity_tb=min_disk_count * chosen,
             is_catalog_matched=True,
         )
 
-    # 2. Çoklu disk gereken senaryolar (required_storage_tb > max(valid_caps))
+    # 2. Daha fazla disk gereken senaryolar (required_storage_tb > min_disk_count * max(valid_caps))
     max_cap = max(valid_caps)
-    min_disks = math.ceil(required_storage_tb / max_cap)
+    min_disks = max(min_disk_count, math.ceil(required_storage_tb / max_cap))
 
     # En az yuva sayısıyla karşılayabilen alternatifler içinde en az kapasite fazlası veren seçilir
     candidates: List[Tuple[float, float, int]] = []
     for c in valid_caps:
-        cnt = math.ceil(required_storage_tb / c)
+        cnt = max(min_disk_count, math.ceil(required_storage_tb / c))
         if cnt == min_disks:
             candidates.append((cnt * c, c, cnt))
 
@@ -226,14 +238,22 @@ def calculate_recommended_disk(
     )
 
 
-def calculate_analog_camera_power_supply_amperage(camera_count: int) -> float:
+def calculate_analog_camera_power_supply_amperage(
+    camera_count: int,
+    per_camera_amperage: Optional[float] = None,
+    min_base_amperage: float = 2.0,
+) -> float:
     """
     Analog CCTV kameralar için gerekli 12V güç kaynağı asgari akımını (Amper) hesaplar.
     Her kamera gece IR LED ve hat kayıpları dahil 1.0A baz alınır; sistem için asgari 2.0A taban uygulanır.
+    Katalogda kamera başına gerçek tüketim belirtilmişse o değer kullanılır.
+    Belirtilmemişse kamera başına 1.0A konservatif proje varsayımı uygulanır (gece IR ve kablo kaybı).
+    Sistem için asgari min_base_amperage (varsayılan 2.0A) taban akım zorunludur.
     """
     if camera_count <= 0:
         raise ValueError("Kamera adedi 0'dan büyük olmalıdır.")
-    return max(2.0, float(camera_count * 1.0))
+    unit_amp = per_camera_amperage if (per_camera_amperage is not None and per_camera_amperage > 0) else 1.0
+    return max(min_base_amperage, float(camera_count) * float(unit_amp))
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +278,7 @@ class RecorderEligibilityResult:
 def evaluate_recorder_eligibility(
     device: RecorderCandidate,
     camera_count: int,
-    required_disk_count: int = 1,
+    required_disk_count: int = 2,
     single_disk_capacity_tb: float = 0.0,
 ) -> RecorderEligibilityResult:
     """
@@ -266,6 +286,9 @@ def evaluate_recorder_eligibility(
     1. Kanal sayısı < camera_count ise UYGUN DEĞİL.
     2. required_disk_count >= 2 iken cihazın SATA yuva sayısı bilinmiyorsa (None)
        veya SATA yuvası < required_disk_count ise UYGUN DEĞİL (otomatik öneriden elenir).
+    2. Hızlı Teklif kamera sistemlerinde asgari 2 SATA yuvası zorunludur.
+       Cihazın SATA yuva sayısı bilinmiyorsa (None) veya SATA yuvası < 2 ise UYGUN DEĞİL.
+       Ayrıca cihazın SATA yuvası < required_disk_count ise UYGUN DEĞİL.
     3. single_disk_capacity_tb > 0 iken cihazın max_disk_tb biliniyor ve
        max_disk_tb < single_disk_capacity_tb ise UYGUN DEĞİL.
     """
@@ -282,16 +305,19 @@ def evaluate_recorder_eligibility(
             f"Kanal kapasitesi yetersiz: {device.channel_capacity} < {camera_count}"
         )
 
-    # 2. SATA yuva kontrolü
-    if required_disk_count >= 2:
-        if device.sata_slots is None:
-            reasons.append(
-                f"Çoklu disk ({required_disk_count}) gereksinimi var fakat cihazın SATA yuva bilgisi bilinmiyor."
-            )
-        elif device.sata_slots < required_disk_count:
-            reasons.append(
-                f"SATA yuvası yetersiz: {device.sata_slots} < {required_disk_count}"
-            )
+    # 2. SATA yuva kontrolü: Asgari 2 SATA yuvası zorunludur.
+    if device.sata_slots is None:
+        reasons.append(
+            "Cihazın SATA yuva bilgisi bilinmiyor; en az 2 SATA yuvası zorunludur."
+        )
+    elif device.sata_slots < 2:
+        reasons.append(
+            f"Kayıt cihazı SATA yuvası yetersiz ({device.sata_slots}); en az 2 SATA yuvası zorunludur."
+        )
+    elif device.sata_slots < required_disk_count:
+        reasons.append(
+            f"Kayıt cihazı SATA yuvası yetersiz: {device.sata_slots} < {required_disk_count} (gerekli disk adedi için yetersiz)."
+        )
 
     # 3. Disk başına azami TB kontrolü
     if single_disk_capacity_tb > 0 and device.max_disk_tb is not None:

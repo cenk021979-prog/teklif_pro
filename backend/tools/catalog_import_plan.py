@@ -672,6 +672,9 @@ def find_default_data_dir() -> Path:
         cand = p / "GudeTeklif_v0_7_9_paket" / "data"
         if cand.exists():
             return cand
+    cand_local = Path(r"E:\teklif_pro\GudeTeklif_v0_7_9_paket\data")
+    if cand_local.exists():
+        return cand_local
     # Fallback
     return Path(r"G:\Drive'ım\antigv\teklif pro\GudeTeklif_v0_7_9_paket\data")
 

@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../core/branding.dart';
 import '../models/customer.dart';
+import '../models/product.dart';
 import '../models/quote.dart';
 import '../models/user.dart';
 import 'pdf/quote_pdf_style.dart';
@@ -397,8 +398,12 @@ class QuoteDocumentService {
               : null,
           children: [
             _cell('${i + 1}', config, align: pw.TextAlign.center),
-            _cell(item.productCode ?? '-', config, align: pw.TextAlign.center),
-            _cell(item.description, config),
+            _cell(
+              formatProductCode(item.productCode, item.description),
+              config,
+              align: pw.TextAlign.center,
+            ),
+            _cell(formatDescription(item.description), config),
             _cell(_currency.format(item.quantity), config, align: pw.TextAlign.center),
             _cell(item.unit, config, align: pw.TextAlign.center),
             _cell(
@@ -630,4 +635,67 @@ class QuoteDocumentService {
       );
 
   static String _formatDate(DateTime value) => _dateFormat.format(value);
+
+  static String formatProductCode(String? code, [String? description]) {
+    if (code == null || code.trim().isEmpty) return '-';
+    final dummy = Product(
+      id: 0,
+      name: (description ?? '').split('\n').firstOrNull ?? '',
+      displayName: (description ?? '').split('\n').firstOrNull,
+      productType: 'inventory',
+      sku: code,
+      unit: 'Adet',
+      servicePriceUsd: 0,
+      sitePriceUsd: 0,
+      priceCurrency: 'USD',
+      vatRate: 20,
+      trackInventory: false,
+      stockQuantity: 0,
+      reorderLevel: 0,
+      isActive: true,
+      createdAt: DateTime(2026),
+    );
+    final pres = dummy.presentationCode.trim();
+    if (pres.isEmpty || pres.contains('|') || pres.startsWith('v07')) {
+      return '-';
+    }
+    return pres;
+  }
+
+  static String _normalizeForDedup(String text) {
+    return text
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'i')
+        .toLowerCase()
+        .replaceAll('ı', 'i')
+        .replaceAll('ş', 's')
+        .replaceAll('ğ', 'g')
+        .replaceAll('ü', 'u')
+        .replaceAll('ö', 'o')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'[\s\.,:;\-_/\\()\[\]]+'), ' ')
+        .trim();
+  }
+
+  static String formatDescription(String description) {
+    final lines = description
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return '-';
+    if (lines.length == 1) return lines.first;
+
+    final deduped = <String>[];
+    for (final line in lines) {
+      final norm = _normalizeForDedup(line);
+      if (norm.isEmpty) continue;
+      final alreadyExists =
+          deduped.any((existing) => _normalizeForDedup(existing) == norm);
+      if (!alreadyExists) {
+        deduped.add(line);
+      }
+    }
+    return deduped.isEmpty ? '-' : deduped.join('\n');
+  }
 }

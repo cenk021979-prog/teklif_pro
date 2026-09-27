@@ -268,11 +268,24 @@ class ProductResponse(BaseModel):
     is_active: bool = True
     created_at: datetime
     updated_at: datetime
+    model_code: str | None = None
 
     @field_validator("tags", "match_codes", mode="before")
     @classmethod
     def clean_response_tags_match_codes(cls, v: Any) -> Any:
         return _normalize_string_list(v)
+
+    @model_validator(mode="after")
+    def populate_model_code(self) -> ProductResponse:
+        from app.services.hikvision_normalizer import normalize_hikvision
+        norm = normalize_hikvision(self.name, description=self.description, brand=self.brand)
+        if norm.model:
+            self.model_code = norm.model
+        elif self.sku and "|" not in self.sku:
+            self.model_code = self.sku
+        else:
+            self.model_code = self.name
+        return self
 
 
 class ProductImportRowPreview(BaseModel):

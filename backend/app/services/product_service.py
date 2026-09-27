@@ -5,7 +5,7 @@ import secrets
 from typing import Any, NoReturn
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Text, and_, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -301,14 +301,24 @@ async def list_products(
                 Product.technology,
                 Product.offer_description,
                 Product.description,
+                Product.supplier,
+                cast(Product.match_codes, Text),
+                cast(Product.tags, Text),
             ]
+            replacements = {'İ': 'i', 'I': 'i', 'ı': 'i', 'Ş': 's', 'ş': 's',
+                            'Ğ': 'g', 'ğ': 'g', 'Ü': 'u', 'ü': 'u',
+                            'Ö': 'o', 'ö': 'o', 'Ç': 'c', 'ç': 'c'}
+            folded_columns = []
+            for col in searchable_columns:
+                folded = col
+                for original, replacement in replacements.items():
+                    folded = func.replace(folded, original, replacement)
+                folded_columns.append(func.lower(folded))
             token_and_conditions = []
             for token in tokens:
-                variants = _get_tr_search_variants(token)
-                field_or_conditions = []
-                for col in searchable_columns:
-                    for var in variants:
-                        field_or_conditions.append(col.ilike(f"%{var}%"))
+                normalized = token.translate(str.maketrans(replacements)).lower()
+                escaped = normalized.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+                field_or_conditions = [col.like(f"%{escaped}%", escape='\\') for col in folded_columns]
                 token_and_conditions.append(or_(*field_or_conditions))
 
             query = query.where(and_(*token_and_conditions))

@@ -80,7 +80,7 @@ class _Service extends QuickQuoteService {
 
 Future<void> _open(
   WidgetTester tester,
-  _Service service,
+  QuickQuoteService service,
   ValueChanged<QuickQuoteDraft?> onResult,
 ) async {
   await tester.pumpWidget(
@@ -254,6 +254,113 @@ void main() {
     expect(preview.title, 'Test Önizleme');
     expect(preview.lines.length, 1);
   });
+
+  testWidgets(
+    'unpriced product shows warning text and prevents silent zero price until entered',
+    (tester) async {
+      final unpricedProduct = Product(
+        id: 99,
+        name: 'Fiyatsız Kamera',
+        sku: 'CAM-NO-PRICE',
+        productType: 'inventory',
+        unit: 'Adet',
+        servicePriceUsd: 0,
+        sitePriceUsd: 0,
+        listPrice: null,
+        priceCurrency: 'USD',
+        vatRate: 20,
+        trackInventory: true,
+        stockQuantity: 0,
+        reorderLevel: 0,
+        isActive: true,
+        offerDescription: 'Katalog fiyatı olmayan kamera',
+        createdAt: DateTime(2026),
+      );
+      final service = _CustomProductService(unpricedProduct);
+      QuickQuoteDraft? result;
+      await _open(tester, service, (r) => result = r);
+      await tester.tap(find.text('Hesapla ve ürün seç'));
+      await tester.pumpAndSettle();
+
+      // listPrice=null/0 ürün seçilebilir, Katalog: 0 USD görünmez
+      expect(find.textContaining('0 USD'), findsNothing);
+      // Fiyat gerekli / Katalog fiyatı tanımsız görünür
+      expect(
+        find.textContaining('Katalog: Fiyat gerekli / Katalog fiyatı tanımsız'),
+        findsOneWidget,
+      );
+
+      // Boş fiyatla teklif taslağı oluşmaz
+      await tester.tap(find.text('Teklife ekle'));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+      expect(find.textContaining('Fiyat gerekli'), findsWidgets);
+
+      // 0 fiyatla taslak oluşmaz
+      final priceField = find.widgetWithText(TextFormField, 'Birim fiyat (USD)');
+      await tester.enterText(priceField, '0');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Teklife ekle'));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+      expect(find.textContaining('Fiyat gerekli'), findsWidgets);
+
+      // Pozitif manuel fiyat girildiğinde taslak oluşur
+      await tester.enterText(priceField, '185');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Teklife ekle'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      // Draft item fiyatı girilen değerle aynıdır
+      expect(result!.items.single.unitPriceUsd, 185);
+      expect(result!.items.single.sourceListPrice, 185);
+    },
+  );
+}
+
+class _CustomProductService extends QuickQuoteService {
+  final Product product;
+  _CustomProductService(this.product);
+
+  @override
+  Future<List<QuickQuoteTemplate>> templates() async => [
+    const QuickQuoteTemplate(
+      id: 'IP_CAMERA',
+      name: 'IP Kamera Sistemi',
+      category: 'Kamera',
+      supportsPoe: true,
+      supportsStorage: true,
+    ),
+  ];
+
+  @override
+  Future<QuickQuotePreview> preview(Map<String, dynamic> input) async =>
+      QuickQuotePreview(
+        title: 'IP Kamera Sistemi',
+        summary: {
+          'requested_days': 30,
+          'effective_days': 22.5,
+          'storage_tb': 2.0,
+          'disk_count': 1,
+          'network_mbps': 8,
+          'switch_speed_mbps': 100,
+          'switch_count': 1,
+        },
+        warnings: [],
+        lines: [
+          QuickQuoteLine(
+            key: 'camera',
+            label: 'IP kamera',
+            quantity: 2,
+            unit: 'Adet',
+            candidates: [product],
+            recommendedProductId: product.id,
+          ),
+        ],
+      );
 }
 
 class _MultiTemplateService extends QuickQuoteService {

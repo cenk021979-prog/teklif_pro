@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_session
 from app.main import create_app
 from app.models.product import Product
+from app.schemas.quick_quote import QuickQuoteRequest
 
 
 @pytest.fixture
@@ -81,7 +82,7 @@ def test_camera_calculation_and_optional_consumables(client):
     assert summary["effective_days"] == 22.5
     assert summary["bitrate_mbps"] == 2.4
     assert summary["storage_tb"] == pytest.approx(2.68272)
-    assert summary["disk_count"] == 1
+    assert summary["disk_count"] == 2
     assert summary["network_mbps"] == 12
     assert summary["switch_speed_mbps"] == 100
     assert summary["switch_count"] == 1
@@ -122,6 +123,7 @@ def test_camera_recorder_hdd_candidates_are_not_mixed(client):
     product(client, "8 TB Güvenlik HDD")
     product(client, "4 TB HDD Kutusu")
     product(client, "Kamera CAT6 kablosu", unit="m")
+    result = preview(client, camera_qty=13)
     result = preview(client, camera_qty=13, disk_capacity_tb=4)
     lines = by_key(result)
     assert ids(lines["camera"]) == {camera}
@@ -250,13 +252,31 @@ def test_tp013b_regression_a_power_supply_rejects_cameras_and_unrelated(client):
     assert uhf not in candidate_ids, "FAIL: UHF okuyucu güç kaynağı satırına aday geldi!"
 
     # Yalnız gerçek güç kaynağı/adaptör ürünleri gelebilmeli
+    assert ps_2a not in candidate_ids, "FAIL: 2A guc kaynagi 4A gereksinimi olan sisteme aday geldi!"
+    assert adaptor not in candidate_ids, "FAIL: 2A adaptor 4A gereksinimi olan sisteme aday geldi!"
+
+    # 5A ve 10A guc kaynaklari yeterlidir ve aday listesinde kalir
     assert ps_5a in candidate_ids
     assert ps_10a in candidate_ids
-    assert ps_2a in candidate_ids
-    assert adaptor in candidate_ids
 
-    # 4 kamera için (asgari 4A) en yakın yeterli 5A güç kaynağı önerilmeli
+    # 4 kamera icin (asgari 4A) en yakin yeterli 5A guc kaynagi onerilmeli
     assert ps_line["recommended_product_id"] == ps_5a
+
+
+def test_tp013b_regression_a_power_supply_no_sufficient_candidate_leaves_none(client):
+    # Katalogda yalniz yetersiz (ornegin 2A) guc kaynaklari varken:
+    # 4 kamera (asgari 4A) icin hicbir yetersiz guc kaynagi otomatik secilmemeli,
+    # aday listesi bos kalmali ve warning uretilmelidir.
+    ps_2a = product(client, "12 V 2 Amp Mini Guc Kaynagi", category="Buton & Adaptor")
+
+    result = preview(client, "ANALOG_CAMERA", camera_qty=4)
+    lines = by_key(result)
+    ps_line = lines["power_supply"]
+
+    assert ps_2a not in ids(ps_line)
+    assert len(ps_line["candidates"]) == 0
+    assert ps_line["recommended_product_id"] is None
+    assert any("uygun aktif katalog" in w for w in result["warnings"])
 
 
 def test_tp013b_regression_b_consumables_no_duplicate_bnc_and_power_jack(client):
@@ -288,52 +308,139 @@ def test_tp013b_regression_b_consumables_no_duplicate_bnc_and_power_jack(client)
 
 def test_tp013b_regression_c_hdd_dynamic_selection_scales_across_scenarios(client):
     # Katalogdaki diskler
-    d1 = product(client, "HDD-GUVENLIK-1TB", display_name="1 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
-    d2 = product(client, "HDD-GUVENLIK-2TB", display_name="2 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
-    d4 = product(client, "HDD-GUVENLIK-4TB", display_name="4 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
-    d6 = product(client, "HDD-GUVENLIK-6TB", display_name="6 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
-    d8 = product(client, "HDD-GUVENLIK-8TB", display_name="8 TB 7/24 Güvenlik Diski", category="Kamera ve Kayıt")
+    d1 = product(client, "HDD-GUVENLIK-1TB", display_name="1 TB 7/24 G?venlik Diski", category="Kamera ve Kay?t")
+    d2 = product(client, "HDD-GUVENLIK-2TB", display_name="2 TB 7/24 G?venlik Diski", category="Kamera ve Kay?t")
+    d4 = product(client, "HDD-GUVENLIK-4TB", display_name="4 TB 7/24 G?venlik Diski", category="Kamera ve Kay?t")
+    d6 = product(client, "HDD-GUVENLIK-6TB", display_name="6 TB 7/24 G?venlik Diski", category="Kamera ve Kay?t")
+    d8 = product(client, "HDD-GUVENLIK-8TB", display_name="8 TB 7/24 G?venlik Diski", category="Kamera ve Kay?t")
 
-    # Senaryo 1: Az kamera / kısa kayıt (2 kamera, 2 MP, 10 gün) -> ~0.22 TB -> 1 TB disk
+    # Senaryo 1: Az kamera / k?sa kay?t (2 kamera, 2 MP, 10 g?n) -> ~0.22 TB -> 1 TB disk ? 2
     res1 = preview(client, "IP_CAMERA", camera_qty=2, resolution="2 MP", recording_days=10)
     line1 = by_key(res1)["disk"]
     assert res1["summary"]["storage_tb"] < 0.5
     assert res1["summary"]["disk_capacity_tb"] == 1.0
-    assert res1["summary"]["disk_count"] == 1
+    assert res1["summary"]["disk_count"] == 2
     assert ids(line1) == {d1}
 
-    # Senaryo 2: Orta sistem (4 kamera, 4 MP, 30 gün) -> ~2.68 TB -> 4 TB disk
+    # Senaryo 2: Orta sistem (4 kamera, 4 MP, 30 g?n) -> ~2.68 TB -> 2 TB disk ? 2 (4 TB >= 2.68 TB)
     res2 = preview(client, "IP_CAMERA", camera_qty=4, resolution="4 MP", recording_days=30)
     line2 = by_key(res2)["disk"]
     assert 2.5 < res2["summary"]["storage_tb"] < 3.0
-    assert res2["summary"]["disk_capacity_tb"] == 4.0
-    assert res2["summary"]["disk_count"] == 1
-    assert ids(line2) == {d4}
+    assert res2["summary"]["disk_capacity_tb"] == 2.0
+    assert res2["summary"]["disk_count"] == 2
+    assert ids(line2) == {d2}
 
-    # Senaryo 3: 4 TB sınırını aşan sistem (6 kamera, 4 MP, 30 gün) -> ~4.02 TB -> 6 TB disk (4 TB değil!)
-    res3 = preview(client, "IP_CAMERA", camera_qty=6, resolution="4 MP", recording_days=30)
+    # Senaryo 3: 4 TB s?n?r?n? a?an sistem (8 kamera, 4 MP, 30 g?n) -> ~5.37 TB -> 4 TB disk ? 2 (8 TB >= 5.37 TB)
+    res3 = preview(client, "IP_CAMERA", camera_qty=8, resolution="4 MP", recording_days=30)
     line3 = by_key(res3)["disk"]
-    assert res3["summary"]["storage_tb"] > 4.0
-    assert res3["summary"]["disk_capacity_tb"] == 6.0, "FAIL: 4.02 TB ihtiyaçta 6 TB yerine sabit 4 TB kaldı!"
-    assert res3["summary"]["disk_count"] == 1
-    assert ids(line3) == {d6}
+    assert 5.3 < res3["summary"]["storage_tb"] < 5.5
+    assert res3["summary"]["disk_capacity_tb"] == 4.0
+    assert res3["summary"]["disk_count"] == 2
+    assert ids(line3) == {d4}
 
-    # Senaryo 4: Çok kamera / uzun kayıt (16 kamera, 4 MP, 60 gün) -> ~21.46 TB -> 8 TB disk x 3 adet
+    # Senaryo 4: ?ok kamera / uzun kay?t (16 kamera, 4 MP, 60 g?n) -> ~21.46 TB -> 8 TB disk ? 3 adet (24 TB >= 21.46 TB)
     res4 = preview(client, "IP_CAMERA", camera_qty=16, resolution="4 MP", recording_days=60)
     line4 = by_key(res4)["disk"]
     assert 21.0 < res4["summary"]["storage_tb"] < 22.0
     assert res4["summary"]["disk_capacity_tb"] == 8.0
     assert res4["summary"]["disk_count"] == 3
     assert ids(line4) == {d8}
-
-
 def test_tp013b_regression_c_hdd_empty_catalog_never_silently_defaults_to_4tb(client):
     # Katalogda hiç disk olmadığında sistem sessizce '4 TB Güvenlik Diski' üretmemeli;
     # hesaplanan gerçek ihtiyacı açıkça göstermeli ve uyarı vermelidir.
     res = preview(client, "IP_CAMERA", camera_qty=16, recording_days=60)
     line = by_key(res)["disk"]
     assert res["summary"]["storage_tb"] == pytest.approx(21.46176)
+    assert res["summary"]["disk_capacity_tb"] == 10.74
+    assert res["summary"]["disk_count"] == 2
+    assert res["summary"]["disk_capacity_tb"] * res["summary"]["disk_count"] >= res["summary"]["storage_tb"]
     assert not line["candidates"]
-    assert "21.5 TB" in line["label"] or "21.46" in line["label"]
-    assert "4 TB" not in line["label"], "FAIL: Boş katalogda sessizce 4 TB'a düştü!"
+    assert line["quantity"] == 2
+    assert "10.74 TB" in line["label"]
+    assert not line["label"].startswith("4 TB "), "FAIL: Boş katalogda sessizce 4 TB'a düştü!"
     assert any("uygun aktif katalog diski bulunamadı" in w for w in res["warnings"])
+
+
+def test_tp013b_request_schema_has_no_silent_4tb_default():
+    request = QuickQuoteRequest(template_id="IP_CAMERA")
+    assert request.disk_capacity_tb is None
+
+
+def test_tp013b_3c2_ds7608ni_eliminated_from_analog_recorder_even_if_description_says_dvr(client):
+    """Verify DS-7608NI-Q2/8P is identified as NVR via normalizer and eliminated from Analog Camera,
+    while being an eligible candidate for IP Camera with data quality warning."""
+    # Analog camera & 2 TB HDD & 5A PS
+    product(client, "DS-2CE16D0T-EXIPF", category="Kamera ve Kayıt", brand="Hikvision", description="2 MP Analog Bullet Kamera")
+    product(client, "2 TB Güvenlik Diski", category="Kamera ve Kayıt", brand="Seagate", description="2 TB Surveillance HDD")
+    product(client, "12V 5A Güç Kaynağı", category="Güç Kaynağı", brand="Genel", description="12V 5A adaptör")
+
+    # The NVR with "DVR" typo in description:
+    nvr_with_dvr_desc = product(
+        client, "DS-7608NI-Q2/8P", category="Kamera ve Kayıt", brand="Hikvision",
+        description="8 Kanal 8 Port PoE H.265+ DVR"
+    )
+    # A genuine 32ch 2-SATA DVR:
+    dvr32 = product(
+        client, "DS-7232HGHI-K2", category="Kamera ve Kayıt", brand="Hikvision",
+        description="32 Kanal HD-TVI Kayıt Cihazı (2 SATA, H.265 Pro+)"
+    )
+
+    # 1. Analog Camera Preview (4 cameras)
+    res_analog = preview(client, "ANALOG_CAMERA", camera_qty=4)
+    rec_line_analog = by_key(res_analog)["recorder"]
+    rec_ids_analog = ids(rec_line_analog)
+
+    # DS-7608NI must NOT be in analog recorder candidates
+    assert nvr_with_dvr_desc not in rec_ids_analog
+    assert dvr32 in rec_ids_analog
+
+    # 2. IP Camera Preview (4 cameras)
+    product(client, "DS-2CD1023G0-IUF", category="Kamera ve Kayıt", brand="Hikvision", description="2 MP IP Kamera")
+    res_ip = preview(client, "IP_CAMERA", camera_qty=4)
+    rec_line_ip = by_key(res_ip)["recorder"]
+    rec_ids_ip = ids(rec_line_ip)
+
+    # DS-7608NI CAN be an NVR candidate for IP Camera
+    assert nvr_with_dvr_desc in rec_ids_ip
+    # And data quality warning should be present in warnings list
+    assert any("DS-7608NI-Q2/8P" in w and "NVR ailesine aittir" in w for w in res_ip["warnings"])
+
+
+def test_tp013b_3c2_1sata_dvrs_eliminated_by_min_2sata_rule(client):
+    """Verify 1-SATA DVRs (DS-7116HGHI-K1 and iDS-7216HQHI-M1/S) are eliminated by 2-SATA rule,
+    falling back to 32ch 2-SATA DVR when no 16ch 2-SATA DVR exists."""
+    product(client, "DS-2CE16D0T-EXIPF", category="Kamera ve Kayıt", brand="Hikvision", description="2 MP Analog Bullet Kamera")
+    product(client, "6 TB Güvenlik Diski", category="Kamera ve Kayıt", brand="Seagate", description="6 TB Surveillance HDD")
+    product(client, "12V 20A Güç Kaynağı", category="Güç Kaynağı", brand="Genel", description="12V 20A SMPS")
+
+    dvr1_1sata = product(client, "DS-7116HGHI-K1", category="Kamera ve Kayıt", brand="Hikvision", description="16 Kanal HD-TVI Kayıt Cihazı (1080p Lite)")
+    dvr2_1sata = product(client, "iDS-7216HQHI-M1/S", category="Kamera ve Kayıt", brand="Hikvision", description="16 Kanal Acusense HD-TVI Kayıt Cihazı (4MP Lite, 1xSATA)")
+    dvr32_2sata = product(client, "DS-7232HGHI-K2", category="Kamera ve Kayıt", brand="Hikvision", description="32 Kanal Turbo HD DVR (2 SATA)")
+
+    res = preview(client, "ANALOG_CAMERA", camera_qty=16)
+    rec_line = by_key(res)["recorder"]
+    rec_ids = ids(rec_line)
+
+    # Both 1-SATA 16ch DVRs must be eliminated
+    assert dvr1_1sata not in rec_ids
+    assert dvr2_1sata not in rec_ids
+    # 32ch 2-SATA DVR is the only eligible candidate
+    assert rec_ids == {dvr32_2sata}
+
+
+def test_tp013b_3c2_16ch_2sata_dvr_selected_over_32ch_when_available(client):
+    """Verify that when a 16-channel 2-SATA analog DVR is present, it is selected over 32ch."""
+    product(client, "DS-2CE16D0T-EXIPF", category="Kamera ve Kayıt", brand="Hikvision", description="2 MP Analog Bullet Kamera")
+    product(client, "6 TB Güvenlik Diski", category="Kamera ve Kayıt", brand="Seagate", description="6 TB Surveillance HDD")
+    product(client, "12V 20A Güç Kaynağı", category="Güç Kaynağı", brand="Genel", description="12V 20A SMPS")
+
+    dvr32 = product(client, "DS-7232HGHI-K2", category="Kamera ve Kayıt", brand="Hikvision", description="32 Kanal Turbo HD DVR (2 SATA)")
+    dvr16 = product(client, "DS-7216HGHI-K2", category="Kamera ve Kayıt", brand="Hikvision", description="16 Kanal Turbo HD DVR (2 SATA)")
+
+    res = preview(client, "ANALOG_CAMERA", camera_qty=16)
+    rec_line = by_key(res)["recorder"]
+
+    assert ids(rec_line) == {dvr16, dvr32}
+    # Recommended product must be the 16ch device, not 32ch
+    assert rec_line["recommended_product_id"] == dvr16
+    assert rec_line["candidates"][0]["id"] == dvr16

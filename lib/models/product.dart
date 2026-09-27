@@ -9,6 +9,21 @@ class Product {
   final String? deviceType;
   final String? technology;
   final String? brand;
+  final String? displayName;
+  final String? modelCode;
+  final String? offerDescription;
+  final String? supplier;
+  final List<String>? tags;
+  final List<String>? matchCodes;
+  final double? listPrice;
+  final String? imagePath;
+  final String? imageUrl;
+  final String? sourceImagePath;
+  final String? sourcePdf;
+  final int? sourcePage;
+  final String? importSource;
+  final String? legacyKey;
+  final bool? imageIsRepresentative;
   final String unit;
   final double servicePriceUsd;
   final double sitePriceUsd;
@@ -32,6 +47,21 @@ class Product {
     this.deviceType,
     this.technology,
     this.brand,
+    this.displayName,
+    this.modelCode,
+    this.offerDescription,
+    this.supplier,
+    this.tags,
+    this.matchCodes,
+    this.listPrice,
+    this.imagePath,
+    this.imageUrl,
+    this.sourceImagePath,
+    this.sourcePdf,
+    this.sourcePage,
+    this.importSource,
+    this.legacyKey,
+    this.imageIsRepresentative,
     required this.unit,
     required this.servicePriceUsd,
     required this.sitePriceUsd,
@@ -59,7 +89,13 @@ class Product {
     'Kamera': ['IP', 'Analog', 'HD-TVI', 'AHD', 'CVI', 'Hibrit'],
     'Kayıt Cihazı': ['NVR', 'DVR', 'Hibrit DVR', 'NAS'],
     'Alarm': ['Merkezi Alarm', 'Perimeter', 'Yangın Alarm'],
-    'Geçiş Kontrol': ['Kart Okuyucu', 'Biyometrik', 'Turnike', 'Bariyer', 'Kapı Kontrol'],
+    'Geçiş Kontrol': [
+      'Kart Okuyucu',
+      'Biyometrik',
+      'Turnike',
+      'Bariyer',
+      'Kapı Kontrol',
+    ],
     'Ağ / Network': ['PoE Switch', 'Switch', 'Router', 'Kablo', 'SFP / Fiber'],
     'Ses Sistemi': ['Hoparlör', 'Amplifikatör', 'Mikrofon', 'Ön Amplifikatör'],
     'İnterkom': ['Video Kapı', 'Sesli Kapı', 'İç Ünite', 'Merkez'],
@@ -79,9 +115,23 @@ class Product {
     'NVR': ['4 Kanal', '8 Kanal', '16 Kanal', '32 Kanal', '64 Kanal'],
     'DVR': ['4 Kanal', '8 Kanal', '16 Kanal', '32 Kanal'],
     'Hibrit DVR': ['4 Kanal', '8 Kanal', '16 Kanal'],
-    'Merkezi Alarm': ['Panel', 'Dedektör PIR', 'Dedektör MW', 'Dedektör Çift', 'Siren', 'Klavye'],
+    'Merkezi Alarm': [
+      'Panel',
+      'Dedektör PIR',
+      'Dedektör MW',
+      'Dedektör Çift',
+      'Siren',
+      'Klavye',
+    ],
     'Perimeter': ['Aktif Kızılötesi', 'Mikrodalga', 'Gerilim Sensörü'],
-    'Yangın Alarm': ['Panel', 'Duman Dedektörü', 'Isı Dedektörü', 'Alev Dedektörü', 'CO Dedektörü', 'Manuel Buton'],
+    'Yangın Alarm': [
+      'Panel',
+      'Duman Dedektörü',
+      'Isı Dedektörü',
+      'Alev Dedektörü',
+      'CO Dedektörü',
+      'Manuel Buton',
+    ],
     'Kart Okuyucu': ['RFID', 'Mifare', 'HID', 'QR', 'Pin + Kart'],
     'Biyometrik': ['Parmak İzi', 'Yüz Tanıma', 'Damar İzi'],
     'Turnike': ['Tripod', 'Full Height', 'Yarı Boy', 'Döner Kapı'],
@@ -93,11 +143,43 @@ class Product {
 
   // category → List<technology>
   static const Map<String, List<String>> technologies = {
-    'Kamera': ['PoE', 'PoE+', 'PoE++', '12V DC', '24V AC', 'WiFi', '4G', 'Koaksiyel'],
-    'Kayıt Cihazı': ['PoE NVR', 'IP NVR', 'HD-TVI', 'AHD', 'CVI', 'CVBS', 'Hibrit'],
+    'Kamera': [
+      'PoE',
+      'PoE+',
+      'PoE++',
+      '12V DC',
+      '24V AC',
+      'WiFi',
+      '4G',
+      'Koaksiyel',
+    ],
+    'Kayıt Cihazı': [
+      'PoE NVR',
+      'IP NVR',
+      'HD-TVI',
+      'AHD',
+      'CVI',
+      'CVBS',
+      'Hibrit',
+    ],
     'Alarm': ['Kablolu', 'Kablosuz', 'Hibrit', 'IP', 'PSTN', 'GSM', 'RS-485'],
-    'Geçiş Kontrol': ['Wiegand', 'OSDP', 'RS-485', 'TCP/IP', 'Offline', 'Cloud'],
-    'Ağ / Network': ['Managed', 'Unmanaged', 'Gigabit', 'Fast Ethernet', 'PoE', 'PoE+', 'SFP'],
+    'Geçiş Kontrol': [
+      'Wiegand',
+      'OSDP',
+      'RS-485',
+      'TCP/IP',
+      'Offline',
+      'Cloud',
+    ],
+    'Ağ / Network': [
+      'Managed',
+      'Unmanaged',
+      'Gigabit',
+      'Fast Ethernet',
+      'PoE',
+      'PoE+',
+      'SFP',
+    ],
     'Ses Sistemi': ['100V Hat', '8 Ohm', 'IP Ses', 'Analog', 'Dijital'],
     'İnterkom': ['IP', 'Analog', 'SIP', '2 Telli', '4 Telli'],
     'Güç Kaynağı': ['12V DC', '24V AC', '48V DC', '220V AC', 'UPS'],
@@ -106,6 +188,111 @@ class Product {
   // ── Computed getter'lar ───────────────────────────────────────────────────
 
   String get typeLabel => typeLabels[productType] ?? productType;
+
+  static final RegExp _hikvisionModelRegex = RegExp(
+    r'\b(i?DS-[A-Za-z0-9]+(?:-[A-Za-z0-9/_-]+)*)\b',
+    caseSensitive: false,
+  );
+
+  static String normalizeHikvisionModelSlug(String slug) {
+    var s = slug.trim();
+    if (s.toLowerCase().startsWith('ids-')) {
+      s = 'iDS-${s.substring(4).toUpperCase()}';
+    } else if (s.toLowerCase().startsWith('ds-')) {
+      s = 'DS-${s.substring(3).toUpperCase()}';
+    } else {
+      s = s.toUpperCase();
+    }
+    s = s.replaceAllMapped(
+      RegExp(r'-(M\d+)-S$', caseSensitive: false),
+      (m) => '-${m.group(1)}/S',
+    );
+    s = s.replaceAllMapped(
+      RegExp(r'-(\d+P)$', caseSensitive: false),
+      (m) => '/${m.group(1)}',
+    );
+    return s;
+  }
+
+  /// UI, teklif ve PDF çıktılarında kullanıcıya gösterilecek ürün/model kodu.
+  /// Dahili katalog/import kodlarını (`v075|...`, `imported`) gizler,
+  /// Hikvision veya model kodlu ürünlerde gerçek modeli,
+  /// normal ürünlerde ise kısa SKU'yu döndürür.
+  String get presentationCode {
+    if ((modelCode ?? '').trim().isNotEmpty) {
+      final mc = modelCode!.trim();
+      if (!mc.contains('|') &&
+          !mc.startsWith('v07') &&
+          mc.toLowerCase() != 'imported') {
+        return mc;
+      }
+    }
+
+    final cleanSku = sku.trim();
+    final isInternalSku = cleanSku.contains('|') ||
+        cleanSku.startsWith('v07') ||
+        cleanSku.toLowerCase().contains('imported');
+
+    // 1. Hikvision veya benzeri gerçek model kalıbı name içinde aranır
+    final nameMatch = _hikvisionModelRegex.firstMatch(name);
+    if (nameMatch != null) {
+      final code = nameMatch.group(1);
+      if (code != null && code.isNotEmpty) {
+        return code;
+      }
+    }
+
+    // 2. displayName içinde aranır
+    if (displayName != null) {
+      final displayMatch = _hikvisionModelRegex.firstMatch(displayName!);
+      if (displayMatch != null) {
+        final code = displayMatch.group(1);
+        if (code != null && code.isNotEmpty) {
+          return code;
+        }
+      }
+    }
+
+    // 3. Normal / temiz SKU ise aynen döndür
+    if (!isInternalSku && cleanSku.isNotEmpty) {
+      return cleanSku;
+    }
+
+    // 4. Dahili boru SKU'su ise temiz parça çıkar ve slug normalizasyonu uygula
+    if (cleanSku.contains('|')) {
+      final parts = cleanSku.split('|');
+      for (final part in parts) {
+        final token = part.trim();
+        if (token.isEmpty) continue;
+        final lower = token.toLowerCase();
+        if (lower.startsWith('v07') ||
+            lower == 'imported' ||
+            lower == 'hikvision' ||
+            lower.length >= 32 ||
+            RegExp(r'^[a-f0-9]{12,}$').hasMatch(lower)) {
+          continue;
+        }
+        return normalizeHikvisionModelSlug(token);
+      }
+    }
+
+    // 5. Fallback: Güvenli katalog adı veya temiz SKU
+    if (!isInternalSku && cleanSku.isNotEmpty) {
+      return cleanSku;
+    }
+    return catalogName;
+  }
+
+  String get catalogName =>
+      (displayName ?? '').trim().isNotEmpty ? displayName!.trim() : name;
+
+  bool get hasRepresentativeImage =>
+      imageIsRepresentative == true ||
+      [
+        description ?? '',
+        offerDescription ?? '',
+        ...?tags,
+      ].join(' ').toLowerCase().contains('temsili');
 
   bool get isLowStock => trackInventory && stockQuantity <= reorderLevel;
   double get servicePrice => servicePriceUsd;
@@ -142,6 +329,25 @@ class Product {
     deviceType: json['device_type'] as String?,
     technology: json['technology'] as String?,
     brand: json['brand'] as String?,
+    displayName: json['display_name'] as String?,
+    modelCode: json['model_code'] as String?,
+    offerDescription: json['offer_description'] as String?,
+    supplier: json['supplier'] as String?,
+    tags: (json['tags'] as List?)?.map((value) => value.toString()).toList(),
+    matchCodes: (json['match_codes'] as List?)
+        ?.map((value) => value.toString())
+        .toList(),
+    listPrice: (json['list_price'] as num?)?.toDouble(),
+    imagePath:
+        (json['image_path'] ?? json['source_image_path'] ?? json['image_url'])
+            as String?,
+    imageUrl: json['image_url'] as String?,
+    sourceImagePath: json['source_image_path'] as String?,
+    sourcePdf: json['source_pdf'] as String?,
+    sourcePage: json['source_page'] as int?,
+    importSource: json['import_source'] as String?,
+    legacyKey: json['legacy_key'] as String?,
+    imageIsRepresentative: json['image_is_representative'] as bool?,
     unit: (json['unit'] ?? 'Adet') as String,
     servicePriceUsd:
         ((json['service_price_usd'] as num?) ??
@@ -176,6 +382,20 @@ class Product {
     if (technology != null && technology!.trim().isNotEmpty)
       'technology': technology!.trim(),
     if (brand != null && brand!.trim().isNotEmpty) 'brand': brand!.trim(),
+    if (displayName != null) 'display_name': displayName,
+    if (modelCode != null) 'model_code': modelCode,
+    if (offerDescription != null) 'offer_description': offerDescription,
+    if (supplier != null) 'supplier': supplier,
+    if (tags != null) 'tags': tags,
+    if (matchCodes != null) 'match_codes': matchCodes,
+    if (listPrice != null) 'list_price': listPrice,
+    if (imageUrl != null) 'image_url': imageUrl,
+    if (sourceImagePath != null || imagePath != null)
+      'source_image_path': sourceImagePath ?? imagePath,
+    if (sourcePdf != null) 'source_pdf': sourcePdf,
+    if (sourcePage != null) 'source_page': sourcePage,
+    if (importSource != null) 'import_source': importSource,
+    if (legacyKey != null) 'legacy_key': legacyKey,
     'unit': unit,
     'service_price_usd': servicePriceUsd,
     'site_price_usd': sitePriceUsd,

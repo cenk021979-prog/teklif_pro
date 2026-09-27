@@ -1,0 +1,329 @@
+{
+  "patch_id": "hikvision_2026_h1_v1",
+  "version": "1.0.0",
+  "description": "C3B catalog split/unpriced repairs and C8 2026 H1-V1 Hikvision price updates",
+  "splits": [
+    {
+      "source_model_pattern": "DS-7632NI-K2/UHK / DS-7632NXI-K2",
+      "rename_existing_to": "DS-7632NI-K2",
+      "parent_match_codes": "[\"DS-7632NI-K2\"]",
+      "new_product": {
+        "name": "DS-7632NXI-K2",
+        "product_type": "inventory",
+        "sku": "v075|hikvision|ds-7632nxi-k2|split",
+        "barcode": null,
+        "category": "Kamera ve Kayıt",
+        "sub_category": "Kayıt Cihazı",
+        "device_type": "32 Kanal",
+        "technology": "IP NVR",
+        "brand": "Hikvision",
+        "unit": "Adet",
+        "service_price_usd": 0,
+        "site_price_usd": 0,
+        "price_currency": "USD",
+        "vat_rate": 20,
+        "track_inventory": 1,
+        "stock_quantity": 0,
+        "reorder_level": 0,
+        "description": "32 Kanal AcuSense NVR (2 SATA, H.265+)\nYapay Zeka (AcuSense) destekli derin öğrenme analizi, 2xSATA desteği (~8TB), 4K HDMI çıkış, 12VDC.",
+        "image_url": null,
+        "is_active": 1,
+        "created_at": "2026-09-25T19:02:36.199762+00:00",
+        "updated_at": "2026-09-25T19:02:36.199762+00:00",
+        "display_name": "32 Kanal AcuSense NVR (2 SATA, H.265+)",
+        "offer_description": "32 Kanal AcuSense NVR (2 SATA, H.265+)",
+        "supplier": "Makim",
+        "tags": null,
+        "match_codes": "[\"DS-7632NXI-K2\"]",
+        "list_price": 650,
+        "source_image_path": null,
+        "source_pdf": null,
+        "source_page": null,
+        "import_source": "v075",
+        "legacy_key": null
+      }
+    },
+    {
+      "source_model_pattern": "DS-7732NI-K4 / DS-7732NXI-K4",
+      "rename_existing_to": "DS-7732NI-K4",
+      "parent_match_codes": "[\"DS-7732NI-K4\"]",
+      "new_product": {
+        "name": "DS-7732NXI-K4",
+        "product_type": "inventory",
+        "sku": "v075|hikvision|ds-7732nxi-k4|split",
+        "barcode": null,
+        "category": "Kamera ve Kayıt",
+        "sub_category": "Kayıt Cihazı",
+        "device_type": "32 Kanal",
+        "technology": "IP NVR",
+        "brand": "Hikvision",
+        "unit": "Adet",
+        "service_price_usd": 0,
+        "site_price_usd": 0,
+        "price_currency": "USD",
+        "vat_rate": 20,
+        "track_inventory": 1,
+        "stock_quantity": 0,
+        "reorder_level": 0,
+        "description": "32 Kanal AcuSense NVR (4 SATA, H.265+)\nYapay Zeka (AcuSense) derin öğrenme analizi, 4xSATA (~10TB), 2x HDMI (4K), 2x Gigabit LAN.",
+        "image_url": null,
+        "is_active": 1,
+        "created_at": "2026-09-25T19:02:36.199762+00:00",
+        "updated_at": "2026-09-25T19:02:36.199762+00:00",
+        "display_name": "32 Kanal AcuSense NVR (4 SATA, H.265+)",
+        "offer_description": "32 Kanal AcuSense NVR (4 SATA, H.265+)",
+        "supplier": "Makim",
+        "tags": null,
+        "match_codes": "[\"DS-7732NXI-K4\"]",
+        "list_price": 954,
+        "source_image_path": null,
+        "source_pdf": null,
+        "source_page": null,
+        "import_source": "v075",
+        "legacy_key": null
+      }
+    },
+    {
+      "source_model_pattern": "DS-7232HGHI-K2 / iDS-7232HQHI-M2/S",
+      "rename_existing_to": "DS-7232HGHI-K2",
+      "parent_match_codes": "[\"DS-7232HGHI-K2\"]",
+      "new_product": {
+        "name": "iDS-7232HQHI-M2/S",
+        "product_type": "inventory",
+        "sku": "v075|hikvision|ids-7232hqhi-m2-s|split",
+        "barcode": null,
+        "category": "Kamera ve Kayıt",
+        "sub_category": "Kayıt Cihazı",
+        "device_type": "32 Kanal",
+        "technology": "HD-TVI",
+        "brand": "Hikvision",
+        "unit": "Adet",
+        "service_price_usd": 0,
+        "site_price_usd": 0,
+        "price_currency": "USD",
+        "vat_rate": 20,
+        "track_inventory": 1,
+        "stock_quantity": 0,
+        "reorder_level": 0,
+        "description": "32 Kanal AcuSense HD-TVI Kayıt Cihazı (2 SATA, Analizler)\nDual stream, H.265 Pro+ desteği, Çift yönlü ses desteği, 1xRJ45 Gigabit, AcuSense insan ve araç analizi, 2xSATA desteği (~10TB).",
+        "image_url": null,
+        "is_active": 1,
+        "created_at": "2026-09-25T19:02:36.199762+00:00",
+        "updated_at": "2026-09-25T19:02:36.199762+00:00",
+        "display_name": "32 Kanal AcuSense HD-TVI Kayıt Cihazı (2 SATA, Analizler)",
+        "offer_description": "32 Kanal AcuSense HD-TVI Kayıt Cihazı (2 SATA, Analizler)",
+        "supplier": "Makim",
+        "tags": null,
+        "match_codes": "[\"IDS-7232HQHI-M2/S\"]",
+        "list_price": 1350,
+        "source_image_path": null,
+        "source_pdf": null,
+        "source_page": null,
+        "import_source": "v075",
+        "legacy_key": null
+      }
+    }
+  ],
+  "inserts": [
+    {
+      "name": "iDS-7216HQHI-M2/S",
+      "product_type": "inventory",
+      "sku": "v075|hikvision|ids-7216hqhi-m2-s|imported",
+      "barcode": null,
+      "category": "Kamera ve Kayıt",
+      "sub_category": "Kayıt Cihazı",
+      "device_type": "16 Kanal",
+      "technology": "HD-TVI",
+      "brand": "Hikvision",
+      "unit": "Adet",
+      "service_price_usd": 0,
+      "site_price_usd": 0,
+      "price_currency": "USD",
+      "vat_rate": 20,
+      "track_inventory": 1,
+      "stock_quantity": 0,
+      "reorder_level": 0,
+      "description": "16 Kanal Acusense HD-TVI Kayıt Cihazı (4MP Lite, 2xSATA, Analizler)\nİnsan ve araç analizi (hatalı alarmı minimuma indiren derin öğrenme analizleri: hareket algılama, hat ihlali, izinsiz giriş) desteği (4 kanal), yüz algılama (1 kanal), Çoklu video analiz desteği (TVI ve IP kameralarda), H.265 Pro+/H.265 Pro/H.265/H.264+/H.264 desteği, 4MP Lite desteği, ikili akış, 2 x IP Kamera Desteği (2x 6MP, IP mod açık iken 8 x IP kamera), TVI/AHD/CVI/CVBS giriş, HDMI çıkış, VGA çıkış, 1 x RCA Ses girişi (16 x Coax üzerinden), Ses çıkışı, çift yönlü ses desteği, 1xRJ45 (10/100/1000), USB dongle ile WiFi bağlanabilme, 2xSATA (~10TB), RS-485, 1xUSB 2.0, 1xUSB 3.0, 12V DC.",
+      "image_url": null,
+      "is_active": 1,
+      "created_at": "2026-09-25T19:02:36.199762+00:00",
+      "updated_at": "2026-09-25T19:02:36.199762+00:00",
+      "display_name": "16 Kanal Acusense HD-TVI Kayıt Cihazı (4MP Lite, 2xSATA, Analizler)",
+      "offer_description": "16 Kanal Acusense HD-TVI Kayıt Cihazı (4MP Lite, 2xSATA, Analizler)",
+      "supplier": "Makim",
+      "tags": "[\"Hikvision\", \"Makim\", \"26.06.2024\", \"HD-TVI\", \"analog kayıt cihazı\"]",
+      "match_codes": "[\"IDS-7216HQHI-M2/S\"]",
+      "list_price": null,
+      "source_image_path": "assets/product_images_v075/Hikvision_IDS-7216HQHI-M2_S_p5_r15.png",
+      "source_pdf": "Hikvision Fiyat Listesi - Makim 2024 - 20240626.pdf",
+      "source_page": 5,
+      "import_source": "v075",
+      "legacy_key": null,
+      "allow_null_price": true
+    },
+    {
+      "name": "iDS-7216HUHI-M2/S",
+      "product_type": "inventory",
+      "sku": "v075|hikvision|ids-7216huhi-m2-s|imported",
+      "barcode": null,
+      "category": "Kamera ve Kayıt",
+      "sub_category": "Kayıt Cihazı",
+      "device_type": "16 Kanal",
+      "technology": "HD-TVI",
+      "brand": "Hikvision",
+      "unit": "Adet",
+      "service_price_usd": 0,
+      "site_price_usd": 0,
+      "price_currency": "USD",
+      "vat_rate": 20,
+      "track_inventory": 1,
+      "stock_quantity": 0,
+      "reorder_level": 0,
+      "description": "16 Kanal H.265+ HD-TVI AcuSense Kayıt Cihazı\n8MP Lite Analog Kamera Çözünürlük Desteği, H.265 Pro+/H.265 Pro/H.265 video sıkıştırma, HDTVI/AHD/CVI/CVBS/IP video girişi, Koaksiyel kablo üzerinden ses, 8/16/32 kanala kadar IP kamera girişi (8 MP' e kadar), 2x 10TB HDD Desteği.",
+      "image_url": null,
+      "is_active": 1,
+      "created_at": "2026-09-25T19:02:36.199762+00:00",
+      "updated_at": "2026-09-25T19:02:36.199762+00:00",
+      "display_name": "16 Kanal H.265+ HD-TVI AcuSense Kayıt Cihazı",
+      "offer_description": "16 Kanal H.265+ HD-TVI AcuSense Kayıt Cihazı",
+      "supplier": "Makim",
+      "tags": "[\"Hikvision\", \"Makim\", \"26.06.2024\", \"HD-TVI\", \"analog kayıt cihazı\"]",
+      "match_codes": "[\"IDS-7216HUHI-M2/S\"]",
+      "list_price": null,
+      "source_image_path": "assets/product_images_v075/Hikvision_IDS-7216HUHI-M2_S_p5_r13.png",
+      "source_pdf": "Hikvision Fiyat Listesi - Makim 2024 - 20240626.pdf",
+      "source_page": 5,
+      "import_source": "v075",
+      "legacy_key": null,
+      "allow_null_price": true
+    }
+  ],
+  "metadata_updates": [
+    {
+      "match_name": "DS-7608NI-Q2/8P",
+      "fields": {
+        "display_name": "8 Kanal 8 Port PoE H.265+ NVR",
+        "offer_description": "8 Kanal 8 Port PoE H.265+ NVR",
+        "description": "8 Kanal 8 Port PoE H.265+ NVR\nBant Genişliği: 80Mbps kayıt/80Mbps, 8MP'e kadar canlı izleme ve kayıt izleme, H.265+ kayıt formatı, HDMI 4K & VGA monitör çıkışı, 2x USB 2.0, 2x\nSATA portu (Her port max. 6TB destekler),1xRJ-45 10/100/1000Mbps, ONVIF, Çift Yönlü Ses Desteği, Dahili 8 adet PoE portu",
+        "tags": "\"Hikvision,Makim,26.06.2024,network video kay\\u0131t cihaz\\u0131\""
+      }
+    }
+  ],
+  "price_updates": [
+    {
+      "match_name": "DS-2CD1023G2-LIUF",
+      "list_price": 102.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1323G2-LIUF",
+      "list_price": 102.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1027G2H-LIUF",
+      "list_price": 131.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1327G2H-LIUF",
+      "list_price": 131.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1043G2-LIUF",
+      "list_price": 153.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1343G2-LIUF",
+      "list_price": 153.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1047G2H-LIUF",
+      "list_price": 197.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CD1347G2H-LIUF",
+      "list_price": 197.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7104NI-Q1 / DS-7104NI-Q1UHK",
+      "list_price": 135.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7108NI-Q1 / DS-7108NI-Q1UHK",
+      "list_price": 172.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7108NI-Q1/M",
+      "list_price": 179.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7108NI-Q1/8P/M / DS-7108NI-Q1/8P/MUHK",
+      "list_price": 321.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7608NI-Q2",
+      "list_price": 281.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7608NI-Q2/8P",
+      "list_price": 445.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7616NI-Q2/16P / DS-7P16NI-Q2/16PUHK",
+      "list_price": 602.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7632NXI-K2",
+      "list_price": 650.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7732NXI-K4",
+      "list_price": 954.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7764NI-M4",
+      "list_price": 2158.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CE16D0T-EXLPF",
+      "list_price": 40.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CE76D0T-EXLPF",
+      "list_price": 40.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CE10DF0T-PF",
+      "list_price": 58.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-2CE70DF0T-PF",
+      "list_price": 58.0,
+      "currency": "USD"
+    },
+    {
+      "match_name": "DS-7232HGHI-M2",
+      "list_price": 694.0,
+      "currency": "USD"
+    }
+  ]
+}

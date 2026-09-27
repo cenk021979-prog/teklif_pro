@@ -165,34 +165,41 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
       setState(() => _error = 'Teklife eklenecek en az bir kalem seçin.');
       return;
     }
+    for (final s in included) {
+      final pVal = double.tryParse(s.price.text.replaceAll(',', '.'));
+      if (pVal == null || pVal <= 0) {
+        setState(() =>
+            _error = '${s.line.label}: Fiyat gerekli / Katalog fiyatı tanımsız.');
+        return;
+      }
+    }
     Navigator.of(context).pop(
       QuickQuoteDraft(
         title: _preview!.title,
         items: included
             .map(
-              (s) => QuickQuoteDraftItem(
-                product: s.product,
-                priceCurrency: s.currency,
-                sourceListPrice:
-                    double.tryParse(s.price.text.replaceAll(',', '.')) ?? 0,
-                sourceUnitPrice:
-                    double.tryParse(s.price.text.replaceAll(',', '.')) ?? 0,
-                description: s.product == null
-                    ? '${s.line.label} — Model seçilecek'
-                    : [
-                        s.product!.displayName ?? s.product!.name,
-                        if ((s.product!.offerDescription ?? '')
-                            .trim()
-                            .isNotEmpty)
-                          s.product!.offerDescription!,
-                      ].join('\n'),
-                quantity: double.parse(s.quantity.text.replaceAll(',', '.')),
-                unit: s.product?.unit ?? s.line.unit,
-                unitPriceUsd: s.currency == 'USD'
-                    ? (double.tryParse(s.price.text.replaceAll(',', '.')) ?? 0)
-                    : 0,
-                vatRate: s.product?.vatRate ?? 20,
-              ),
+              (s) {
+                final price = double.parse(s.price.text.replaceAll(',', '.'));
+                return QuickQuoteDraftItem(
+                  product: s.product,
+                  priceCurrency: s.currency,
+                  sourceListPrice: price,
+                  sourceUnitPrice: price,
+                  description: s.product == null
+                      ? '${s.line.label} — Model seçilecek'
+                      : [
+                          s.product!.displayName ?? s.product!.name,
+                          if ((s.product!.offerDescription ?? '')
+                              .trim()
+                              .isNotEmpty)
+                            s.product!.offerDescription!,
+                        ].join('\n'),
+                  quantity: double.parse(s.quantity.text.replaceAll(',', '.')),
+                  unit: s.product?.unit ?? s.line.unit,
+                  unitPriceUsd: s.currency == 'USD' ? price : 0,
+                  vatRate: s.product?.vatRate ?? 20,
+                );
+              },
             )
             .toList(),
       ),
@@ -534,6 +541,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 '${n('requested_days')} gün → ${n('effective_days')} hesap günü · '
+                '${n('storage_tb')} TB · ${n('disk_count')} disk\n'
                 '${n('storage_tb')} TB · '
                 '${summary['disk_capacity_tb'] != null ? '${n('disk_capacity_tb')} TB × ' : ''}'
                 '${n('disk_count')} disk\n'
@@ -550,7 +558,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(
-              'Modeli olmayan veya fiyatı boş kalemler 0 USD taslak olarak eklenir; teklif göndermeden önce fiyatlandırın. '
+              'Katalog fiyatı tanımsız olan veya serbest kalemler için birim fiyat elle girilmelidir. '
               'EUR ve TL ürünler kendi para biriminde eklenir; gerekli kurlar teklif formunda saklanır.',
             ),
           ),
@@ -593,7 +601,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                   DropdownMenuItem(
                     value: product.id,
                     child: Text(
-                      '${product.sku} · ${product.displayName ?? product.name}',
+                      '${product.presentationCode} · ${product.displayName ?? product.name}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -615,9 +623,27 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
             if (s.product != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  '${s.product!.offerDescription ?? s.product!.description ?? ''}\n'
-                  'Katalog: ${_fmt.format(s.product!.listPrice ?? s.product!.servicePriceUsd)} ${s.product!.priceCurrency}',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if ((s.product!.offerDescription ??
+                            s.product!.description ??
+                            '')
+                        .isNotEmpty)
+                      Text(s.product!.offerDescription ??
+                          s.product!.description!),
+                    Text(
+                      s.hasCatalogPrice
+                          ? 'Katalog: ${_fmt.format(s.product!.listPrice ?? s.product!.servicePriceUsd)} ${s.product!.priceCurrency}'
+                          : 'Katalog: Fiyat gerekli / Katalog fiyatı tanımsız',
+                      style: s.hasCatalogPrice
+                          ? null
+                          : TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 12),
@@ -652,9 +678,22 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                       border: const OutlineInputBorder(),
                       helperText: s.hasCatalogPrice
                           ? 'Güncel katalog liste fiyatı'
-                          : 'Teklife özel fiyat',
+                          : 'Fiyat gerekli / Katalog fiyatı tanımsız',
+                      helperStyle: s.hasCatalogPrice
+                          ? null
+                          : TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
                     ),
-                    validator: (v) => _validateNumber(v, allowEmpty: true),
+                    validator: (v) {
+                      if (!s.included) return null;
+                      final numErr =
+                          _validateNumber(v, positive: true, allowEmpty: false);
+                      if (numErr != null) {
+                        return 'Fiyat gerekli (sıfır kabul edilmez)';
+                      }
+                      return null;
+                    },
                   ),
                 ),
               ],
