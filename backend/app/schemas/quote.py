@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
 
@@ -13,7 +13,20 @@ class QuoteItemBase(BaseModel):
     quantity: Decimal = Field(default=Decimal("1.0"), ge=0)
     unit: str = Field(default="Adet")
     unit_price_usd: Decimal = Field(default=Decimal("0.0"), ge=0)
+    list_price_usd: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=4)
+    price_currency: Literal["USD", "EUR", "TRY"] = "USD"
+    source_list_price: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=4)
+    source_unit_price: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=4)
+    discount_rate: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=2)
     vat_rate: Decimal = Field(default=Decimal("20.0"), ge=0)
+
+    @model_validator(mode="after")
+    def discount_requires_list_price(self):
+        if self.price_currency != "USD" and self.source_list_price is None and self.source_unit_price is None:
+            raise ValueError("Döviz satırında özgün para birimi fiyatı gereklidir.")
+        if self.discount_rate and self.source_list_price is None and (self.price_currency != "USD" or self.list_price_usd is None):
+            raise ValueError("İskonto için liste fiyatı gereklidir.")
+        return self
 
 
 class QuoteItemCreate(QuoteItemBase):
@@ -21,6 +34,7 @@ class QuoteItemCreate(QuoteItemBase):
 
 
 class QuoteItemResponse(QuoteItemBase):
+    source_total_price: Decimal | None = None
     id: int
     quote_id: int
     unit_price: Decimal
@@ -32,7 +46,10 @@ class QuoteItemResponse(QuoteItemBase):
 
     @field_serializer(
         "quantity",
+        "source_list_price", "source_unit_price", "source_total_price",
         "unit_price_usd",
+        "list_price_usd",
+        "discount_rate",
         "unit_price",
         "vat_rate",
         "total_price_usd",
@@ -92,11 +109,14 @@ class QuoteCreate(BaseModel):
     notes: str | None = None
 
     # Currency & Rate
-    exchange_rate: Decimal | None = None
+    exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=6)
+    eur_exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=6)
+    eur_exchange_rate_date: datetime | None = None
+    eur_exchange_rate_source: str | None = Field(default=None, max_length=100)
     exchange_rate_date: datetime | None = None
     exchange_rate_source: str | None = "TCMB"
-    base_currency: str = "USD"
-    display_currency: str = "TRY"
+    base_currency: Literal["USD"] = "USD"
+    display_currency: Literal["TRY"] = "TRY"
 
     # Line items
     items: list[QuoteItemCreate] = []
@@ -127,11 +147,14 @@ class QuoteUpdate(BaseModel):
     notes: str | None = None
 
     # Currency & Rate
-    exchange_rate: Decimal | None = None
+    exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=6)
+    eur_exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=6)
+    eur_exchange_rate_date: datetime | None = None
+    eur_exchange_rate_source: str | None = Field(default=None, max_length=100)
     exchange_rate_date: datetime | None = None
     exchange_rate_source: str | None = None
-    base_currency: str | None = None
-    display_currency: str | None = None
+    base_currency: Literal["USD"] | None = None
+    display_currency: Literal["TRY"] | None = None
 
     # Line items
     items: list[QuoteItemCreate] | None = None
@@ -170,6 +193,9 @@ class QuoteResponse(BaseModel):
     total_amount_usd: Decimal
     total_amount: Decimal
     exchange_rate: Decimal | None
+    eur_exchange_rate: Decimal | None = None
+    eur_exchange_rate_date: datetime | None = None
+    eur_exchange_rate_source: str | None = None
     exchange_rate_date: datetime | None
     exchange_rate_source: str | None
     base_currency: str
@@ -202,7 +228,7 @@ class QuoteResponse(BaseModel):
         "vat_total",
         "total_amount_usd",
         "total_amount",
-        "exchange_rate",
+        "exchange_rate", "eur_exchange_rate",
         mode="plain",
     )
     def serialize_decimal_as_float(self, value: Decimal | None) -> float | None:

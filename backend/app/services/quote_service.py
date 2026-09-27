@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from typing import Any
 
 try:
     from zoneinfo import ZoneInfo
@@ -28,71 +29,62 @@ def round_money(val: Decimal) -> Decimal:
 
 
 def calculate_canonical_totals(
-    items: list[QuoteItemCreate], exchange_rate: Decimal | None
+    items: list[QuoteItemCreate], exchange_rate: Decimal | None, eur_exchange_rate: Decimal | None = None
 ) -> dict[str, Any]:
     """
     Computes canonical financial totals from item snapshots.
     Preserves precision with Decimal and avoids floating-point inaccuracies.
     """
-    total_subtotal_usd = Decimal("0")
-    total_vat_usd = Decimal("0")
-
-    calculated_items: list[dict[str, Any]] = []
-
+    zero = Decimal("0")
+    subtotal_usd = vat_usd = zero
+    native_groups: dict[str, dict[str, Decimal]] = {}
+    calculated_items = []
     for item in items:
-        qty = Decimal(str(item.quantity))
-        price_usd = Decimal(str(item.unit_price_usd))
-        vat_rate = Decimal(str(item.vat_rate))
-
-        item_sub_usd = round_money(qty * price_usd)
-        item_vat_usd = round_money(item_sub_usd * (vat_rate / Decimal("100")))
-        item_total_usd = item_sub_usd + item_vat_usd
-
-        if exchange_rate and exchange_rate > 0:
-            rate = Decimal(str(exchange_rate))
-            item_unit_try = round_money(price_usd * rate)
-            item_total_try = round_money(item_total_usd * rate)
-        else:
-            item_unit_try = Decimal("0")
-            item_total_try = Decimal("0")
-
-        total_subtotal_usd += item_sub_usd
-        total_vat_usd += item_vat_usd
-
-        calculated_items.append(
-            {
-                "product_code": item.product_code,
-                "description": item.description,
-                "quantity": qty,
-                "unit": item.unit,
-                "unit_price_usd": price_usd,
-                "unit_price": item_unit_try,
-                "vat_rate": vat_rate,
-                "total_price_usd": item_total_usd,
-                "total_price": item_total_try,
-            }
-        )
-
-    total_amount_usd = total_subtotal_usd + total_vat_usd
-
-    if exchange_rate and exchange_rate > 0:
-        rate = Decimal(str(exchange_rate))
-        total_subtotal_try = round_money(total_subtotal_usd * rate)
-        total_vat_try = round_money(total_vat_usd * rate)
-        total_amount_try = round_money(total_amount_usd * rate)
-    else:
-        total_subtotal_try = Decimal("0")
-        total_vat_try = Decimal("0")
-        total_amount_try = Decimal("0")
-
+        currency = item.price_currency
+        if currency != "USD" and (not exchange_rate or exchange_rate <= 0):
+            raise HTTPException(422, "Döviz satırları için geçerli USD/TRY kuru gereklidir.")
+        if currency == "EUR" and (not eur_exchange_rate or eur_exchange_rate <= 0):
+            raise HTTPException(422, "EUR satırları için geçerli EUR/TRY kuru gereklidir.")
+        native_list = item.source_list_price
+        if currency == "USD" and native_list is None:
+            native_list = item.list_price_usd
+        native_unit = item.source_unit_price
+        if native_unit is None:
+            native_unit = item.unit_price_usd
+        if native_list is not None:
+            native_unit = round_money(native_list * (Decimal(1) - item.discount_rate / 100))
+        native_sub = round_money(item.quantity * native_unit)
+        native_vat = round_money(native_sub * item.vat_rate / 100)
+        native_total = native_sub + native_vat
+        rate_try = {"USD": exchange_rate or zero, "EUR": eur_exchange_rate or zero, "TRY": Decimal(1)}[currency]
+        factor_usd = Decimal(1) if currency == "USD" else rate_try / exchange_rate
+        # Convert saved native amounts, not a repeatedly rounded converted unit price.
+        sub_usd = round_money(native_sub * factor_usd)
+        tax_usd = round_money(native_vat * factor_usd)
+        subtotal_usd += sub_usd
+        vat_usd += tax_usd
+        group = native_groups.setdefault(currency, {"subtotal": zero, "vat": zero, "rate": rate_try})
+        group["subtotal"] += native_sub
+        group["vat"] += native_vat
+        calculated_items.append({
+            "product_code": item.product_code, "description": item.description,
+            "quantity": item.quantity, "unit": item.unit,
+            "price_currency": currency, "source_list_price": native_list,
+            "source_unit_price": native_unit, "source_total_price": native_total,
+            "unit_price_usd": round_money(native_unit * factor_usd),
+            "list_price_usd": round_money(native_list * factor_usd) if native_list is not None else None,
+            "discount_rate": item.discount_rate,
+            "unit_price": round_money(native_unit * rate_try), "vat_rate": item.vat_rate,
+            "total_price_usd": sub_usd + tax_usd,
+            "total_price": round_money(native_total * rate_try),
+        })
+    subtotal_try = sum((round_money(g["subtotal"] * g["rate"]) for g in native_groups.values()), zero)
+    vat_try = sum((round_money(g["vat"] * g["rate"]) for g in native_groups.values()), zero)
+    total_try = sum((round_money((g["subtotal"] + g["vat"]) * g["rate"]) for g in native_groups.values()), zero)
     return {
-        "items": calculated_items,
-        "subtotal_usd": total_subtotal_usd,
-        "subtotal": total_subtotal_try,
-        "vat_total_usd": total_vat_usd,
-        "vat_total": total_vat_try,
-        "total_amount_usd": total_amount_usd,
-        "total_amount": total_amount_try,
+        "items": calculated_items, "subtotal_usd": subtotal_usd, "subtotal": subtotal_try,
+        "vat_total_usd": vat_usd, "vat_total": vat_try,
+        "total_amount_usd": subtotal_usd + vat_usd, "total_amount": total_try,
     }
 
 
@@ -120,6 +112,9 @@ async def generate_next_quote_code_base(session: AsyncSession) -> str:
 
 
 async def create_quote(session: AsyncSession, payload: QuoteCreate) -> Quote:
+    if any(item.price_currency == "EUR" for item in payload.items):
+        if payload.eur_exchange_rate_date is None or not payload.eur_exchange_rate_source:
+            raise HTTPException(422, "EUR kur tarihi ve kaynağı gereklidir.")
     if payload.status is not None and payload.status != "draft":
         raise HTTPException(
             status_code=422,
@@ -129,7 +124,7 @@ async def create_quote(session: AsyncSession, payload: QuoteCreate) -> Quote:
     quote_code_base = await generate_next_quote_code_base(session)
     quote_code = f"{quote_code_base}-R0"
 
-    totals = calculate_canonical_totals(payload.items, payload.exchange_rate)
+    totals = calculate_canonical_totals(payload.items, payload.exchange_rate, payload.eur_exchange_rate)
 
     quote = Quote(
         quote_code_base=quote_code_base,
@@ -155,6 +150,9 @@ async def create_quote(session: AsyncSession, payload: QuoteCreate) -> Quote:
         total_amount_usd=totals["total_amount_usd"],
         total_amount=totals["total_amount"],
         exchange_rate=payload.exchange_rate,
+        eur_exchange_rate=payload.eur_exchange_rate,
+        eur_exchange_rate_date=payload.eur_exchange_rate_date,
+        eur_exchange_rate_source=payload.eur_exchange_rate_source,
         exchange_rate_date=payload.exchange_rate_date,
         exchange_rate_source=payload.exchange_rate_source,
         base_currency=payload.base_currency,
@@ -173,10 +171,16 @@ async def create_quote(session: AsyncSession, payload: QuoteCreate) -> Quote:
     for item_data in totals["items"]:
         item = QuoteItem(
             product_code=item_data["product_code"],
+            price_currency=item_data["price_currency"],
+            source_list_price=item_data["source_list_price"],
+            source_unit_price=item_data["source_unit_price"],
+            source_total_price=item_data["source_total_price"],
             description=item_data["description"],
             quantity=item_data["quantity"],
             unit=item_data["unit"],
             unit_price_usd=item_data["unit_price_usd"],
+            list_price_usd=item_data["list_price_usd"],
+            discount_rate=item_data["discount_rate"],
             unit_price=item_data["unit_price"],
             vat_rate=item_data["vat_rate"],
             total_price_usd=item_data["total_price_usd"],
@@ -254,10 +258,18 @@ async def update_quote(
         if hasattr(quote, field) and value is not None:
             setattr(quote, field, value)
 
+    if items_payload is None and {"exchange_rate", "eur_exchange_rate"} & update_data.keys():
+        items_payload = [{
+            name: getattr(item, name) for name in QuoteItemCreate.model_fields
+        } for item in quote.items]
+
     if items_payload is not None:
         items_to_calc = [QuoteItemCreate(**it) for it in items_payload]
+        if any(item.price_currency == "EUR" for item in items_to_calc):
+            if quote.eur_exchange_rate_date is None or not quote.eur_exchange_rate_source:
+                raise HTTPException(422, "EUR kur tarihi ve kaynağı gereklidir.")
         effective_rate = quote.exchange_rate
-        totals = calculate_canonical_totals(items_to_calc, effective_rate)
+        totals = calculate_canonical_totals(items_to_calc, effective_rate, quote.eur_exchange_rate)
 
         quote.subtotal_usd = totals["subtotal_usd"]
         quote.subtotal = totals["subtotal"]
@@ -270,10 +282,16 @@ async def update_quote(
         for item_data in totals["items"]:
             item = QuoteItem(
                 product_code=item_data["product_code"],
+                price_currency=item_data["price_currency"],
+                source_list_price=item_data["source_list_price"],
+                source_unit_price=item_data["source_unit_price"],
+                source_total_price=item_data["source_total_price"],
                 description=item_data["description"],
                 quantity=item_data["quantity"],
                 unit=item_data["unit"],
                 unit_price_usd=item_data["unit_price_usd"],
+                list_price_usd=item_data["list_price_usd"],
+                discount_rate=item_data["discount_rate"],
                 unit_price=item_data["unit_price"],
                 vat_rate=item_data["vat_rate"],
                 total_price_usd=item_data["total_price_usd"],
@@ -383,6 +401,9 @@ async def create_revision(session: AsyncSession, quote_id: int) -> Quote:
         total_amount_usd=source.total_amount_usd,
         total_amount=source.total_amount,
         exchange_rate=source.exchange_rate,
+        eur_exchange_rate=source.eur_exchange_rate,
+        eur_exchange_rate_date=source.eur_exchange_rate_date,
+        eur_exchange_rate_source=source.eur_exchange_rate_source,
         exchange_rate_date=source.exchange_rate_date,
         exchange_rate_source=source.exchange_rate_source,
         base_currency=source.base_currency,
@@ -401,10 +422,16 @@ async def create_revision(session: AsyncSession, quote_id: int) -> Quote:
     for item in source.items:
         cloned_item = QuoteItem(
             product_code=item.product_code,
+            price_currency=item.price_currency,
+            source_list_price=item.source_list_price,
+            source_unit_price=item.source_unit_price,
+            source_total_price=item.source_total_price,
             description=item.description,
             quantity=item.quantity,
             unit=item.unit,
             unit_price_usd=item.unit_price_usd,
+            list_price_usd=item.list_price_usd,
+            discount_rate=item.discount_rate,
             unit_price=item.unit_price,
             vat_rate=item.vat_rate,
             total_price_usd=item.total_price_usd,

@@ -67,6 +67,9 @@ class Quote(Base):
         Numeric(15, 4), nullable=False, default=Decimal("0")
     )
     exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(15, 6), nullable=True)
+    eur_exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
+    eur_exchange_rate_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eur_exchange_rate_source: Mapped[str | None] = mapped_column(String(100))
     exchange_rate_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     exchange_rate_source: Mapped[str | None] = mapped_column(String(50), nullable=True, default="TCMB")
     base_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
@@ -122,6 +125,12 @@ class QuoteItem(Base):
     unit_price: Mapped[Decimal] = mapped_column(
         Numeric(15, 4), nullable=False, default=Decimal("0")
     )
+    list_price_usd: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    price_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD", server_default="USD")
+    source_list_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    source_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    source_total_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    discount_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("0"), server_default="0")
     vat_rate: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, default=Decimal("20.0")
     )
