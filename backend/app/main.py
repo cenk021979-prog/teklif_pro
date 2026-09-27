@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .routers import auth_router, customers_router, products_router, quotes_router
+from .routers.operations import router as operations_router
 from .routers.projects import router as projects_router
 from .routers.quick_quotes import router as quick_quotes_router
 from .routers.quote_templates import router as quote_templates_router
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     router.include_router(customers_router)
     router.include_router(products_router)
     router.include_router(quotes_router)
+    router.include_router(operations_router)
     router.include_router(projects_router)
     router.include_router(quick_quotes_router)
     router.include_router(quote_templates_router)

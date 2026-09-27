@@ -62,6 +62,7 @@ class ServiceVisit {
   final DateTime? actualDate;
   final int? durationMinutes;
   final String status;
+  final String chargeType;
   final String? customerCompanyName;
   final String? customerContactName;
   final String? customerPhone;
@@ -96,6 +97,7 @@ class ServiceVisit {
     this.actualDate,
     this.durationMinutes,
     required this.status,
+    this.chargeType = 'paid',
     this.customerCompanyName,
     this.customerContactName,
     this.customerPhone,
@@ -133,6 +135,7 @@ class ServiceVisit {
         : null,
     durationMinutes: json['duration_minutes'],
     status: json['status'],
+    chargeType: (json['charge_type'] ?? 'paid') as String,
     customerCompanyName: json['customer_company_name'],
     customerContactName: json['customer_contact_name'],
     customerPhone: json['customer_phone'],
@@ -197,5 +200,13 @@ class ServiceVisit {
   };
 
   String get statusLabel => statusLabels[status] ?? status;
+  static const chargeTypeLabels = {
+    'paid': 'Ücretli',
+    'free': 'Ücretsiz',
+    'warranty': 'Garanti',
+    'maintenance': 'Bakım',
+    'contract': 'Sözleşme',
+  };
+  String get chargeTypeLabel => chargeTypeLabels[chargeType] ?? chargeType;
   bool get hasExchangeRate => exchangeRate != null && exchangeRate! > 0;
 }

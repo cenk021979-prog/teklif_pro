@@ -89,4 +89,32 @@ void main() {
     expect(bytes, isNotEmpty);
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
   });
+
+  test('ServiceVisit parses chargeType and resolves Turkish labels', () {
+    final visit = ServiceVisit.fromJson({
+      'id': 2,
+      'customer_id': 1,
+      'service_code': 'SRV260927-000002',
+      'scheduled_date': '2026-09-27T10:00:00Z',
+      'status': 'completed',
+      'charge_type': 'warranty',
+      'labor_amount_usd': 0,
+      'labor_amount': 0,
+      'vat_rate': 20,
+      'material_total_usd': 0,
+      'material_total': 0,
+      'vat_total_usd': 0,
+      'vat_total': 0,
+      'grand_total_usd': 0,
+      'grand_total': 0,
+      'base_currency': 'USD',
+      'display_currency': 'TRY',
+      'created_at': '2026-09-27T10:00:00Z',
+      'items': const [],
+    });
+
+    expect(visit.chargeType, 'warranty');
+    expect(visit.chargeTypeLabel, 'Garanti');
+    expect(visit.statusLabel, 'Tamamlandı');
+  });
 }

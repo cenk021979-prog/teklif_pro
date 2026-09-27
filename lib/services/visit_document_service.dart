@@ -100,10 +100,7 @@ class VisitDocumentService {
                                 'E-posta: $companyEmail',
                                 style: const pw.TextStyle(fontSize: 10),
                               ),
-                            pw.Text(
-                              'Web: ${Branding.website}',
-                              style: const pw.TextStyle(fontSize: 10),
-                            ),
+
                           ],
                         ),
                       ),

@@ -38,6 +38,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
   DateTime? _scheduledDate;
   DateTime? _actualDate;
   String _status = 'scheduled';
+  String _chargeType = 'paid';
   bool _saving = false;
   bool _rateLoading = false;
   String? _rateError;
@@ -109,6 +110,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       _scheduledDate = visit.scheduledDate;
       _actualDate = visit.actualDate;
       _status = visit.status;
+      _chargeType = visit.chargeType;
       _complaintCtrl.text = visit.complaint ?? '';
       _notesCtrl.text = visit.notes ?? '';
       _techNotesCtrl.text = visit.technicianNotes ?? '';
@@ -293,6 +295,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       'scheduled_date': _scheduledDate!.toIso8601String(),
       if (_actualDate != null) 'actual_date': _actualDate!.toIso8601String(),
       'status': _status,
+      'charge_type': _chargeType,
       'complaint': _complaintCtrl.text.trim().isEmpty
           ? null
           : _complaintCtrl.text.trim(),
@@ -612,6 +615,23 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                         ),
                       ],
                       onChanged: (value) => setState(() => _status = value!),
+                    ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(_chargeType),
+                      initialValue: _chargeType,
+                      decoration: const InputDecoration(
+                        labelText: 'Ücret durumu',
+                      ),
+                      items: ServiceVisit.chargeTypeLabels.entries
+                          .map(
+                            (e) => DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setState(() => _chargeType = value!),
                     ),
                     TextFormField(
                       controller: _technicianCtrl,
