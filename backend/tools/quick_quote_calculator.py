@@ -1,7 +1,7 @@
 """
 Quick Quote Calculator Engine (Pure Python / UI & DB Independent)
 
-v0.7.9 hesaplama kurallarını (bitrate, %25 gün düşürme, %15 depolama güvenlik payı,
+Fiyat/performans kayıt kurallarını (merkezi bitrate profilleri, doğrudan seçilen kayıt günü,
 SATA yuva ve TB sınırı ile kayıt cihazı uygunluğu, 80 Mbps Gigabit eşiği,
 PoE switch port/adet hesabı, sarf çarpanları ve 9 şablon tanımı) saf fonksiyonlarla
 uygulayan deterministik hesap motoru.
@@ -17,8 +17,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 # ---------------------------------------------------------------------------
 # Sabitler (Constants)
 # ---------------------------------------------------------------------------
-RECORDING_DAYS_REDUCTION_PERCENT: float = 25.0
-STORAGE_RESERVE_FACTOR: float = 1.15
+RECORDING_DAYS_REDUCTION_PERCENT: float = 0.0
+STORAGE_RESERVE_FACTOR: float = 1.0
 NETWORK_GIGABIT_THRESHOLD_MBPS: float = 80.0
 DEFAULT_CAMERA_CABLE_METERS_PER_ENDPOINT: float = 30.0
 DEFAULT_SPIRAL_METERS_PER_ENDPOINT: float = 3.0
@@ -51,6 +51,36 @@ KNOWN_BITRATES: Dict[Tuple[str, str], float] = {
     ("8 MP", "H.264"): 12.0,
 }
 
+# Price/performance recording profiles. These are planning averages, not
+# recorder maximum bitrate values. Keep them centralized so field feedback or
+# manufacturer guidance can tune a profile without changing selection code.
+RECORDING_BITRATE_PROFILES: Dict[str, Dict[str, Any]] = {
+    "ANALOG_ECONOMY_1080P_LITE": {
+        "resolution": "1080p Lite",
+        "fps": 15,
+        "codec": "H.265 Pro+",
+        "quality": "Orta",
+        "bitrate_mbps": 0.40,
+    },
+    "IP_STANDARD_2MP": {"resolution": "2 MP", "fps": 14, "codec": "H.265+", "quality": "Standart", "bitrate_mbps": 1.2},
+    "IP_STANDARD_4MP": {"resolution": "4 MP", "fps": 14, "codec": "H.265+", "quality": "Standart", "bitrate_mbps": 2.4},
+    "IP_STANDARD_8MP": {"resolution": "8 MP", "fps": 14, "codec": "H.265+", "quality": "Standart", "bitrate_mbps": 4.8},
+}
+
+
+def get_recording_profile_bitrate_mbps(
+    template_id: str,
+    resolution: str,
+    codec: str = "H.265+",
+    manual_override: Optional[float] = None,
+) -> float:
+    """Return the planning bitrate for the selected camera family/profile."""
+    if manual_override is not None:
+        return get_camera_bitrate_mbps(resolution, codec, manual_override)
+    if str(template_id) in ("ANALOG_CAMERA", "TemplateId.ANALOG_CAMERA"):
+        return float(RECORDING_BITRATE_PROFILES["ANALOG_ECONOMY_1080P_LITE"]["bitrate_mbps"])
+    return get_camera_bitrate_mbps(resolution, codec)
+
 
 def get_camera_bitrate_mbps(
     resolution: str,
@@ -82,15 +112,15 @@ def get_camera_bitrate_mbps(
 
 
 # ---------------------------------------------------------------------------
-# 2. Kayıt Günü Hesabı (%25 Düşürme)
+# 2. Kayıt Günü Hesabı
 # ---------------------------------------------------------------------------
 def calculate_effective_recording_days(
     requested_days: float,
     reduction_percent: float = RECORDING_DAYS_REDUCTION_PERCENT,
 ) -> float:
     """
-    Girilen kayıt gününü belirlenen yüzde kadar azaltarak hesap günü değerini döner.
-    v0.7.9 kuralı: 30 gün -> %25 düşürme -> 22.5 gün.
+    Girilen kayıt gününü hesap günü olarak döner. Varsayılan gizli
+    azaltma yoktur; parametre yalnız geriye uyumlu açık senaryolar içindir.
     Sıfır veya negatif gün kabul edilmez.
     """
     if requested_days <= 0:
@@ -114,7 +144,7 @@ def calculate_required_storage_tb(
     """
     Doğrulanmış v0.7.9 depolama formülü (TB):
     (cameras * (bitrate * 1_000_000 / 8) * 86400 * effective_days * ratio) / 1_000_000_000_000 * reserve_factor
-    %15 ek kapasite güvenlik payı dahildir.
+    Varsayılan gizli kapasite payı yoktur.
     """
     if camera_count <= 0:
         raise ValueError(f"Kamera adedi 0'dan büyük olmalıdır. Girilen: {camera_count}")
@@ -146,15 +176,15 @@ def calculate_recommended_disk(
     required_storage_tb: float,
     available_capacities: Sequence[float],
     target_capacity: Optional[float] = None,
-    min_disk_count: int = 2,
+    min_disk_count: int = 1,
 ) -> DiskSelectionResult:
     """
     Gerekli depolama (TB) ve katalogdaki mevcut disk kapasitelerine göre
     en uygun disk kapasitesi ve adet planını belirler.
 
-    İş Kuralı (TP-013B):
-    - Hızlı Teklif sistemlerinde ASGARİ 2 DİSK ZORUNLUDUR (min_disk_count = 2).
-    - Tek diskli kayıt ve depolama önerilmez.
+    İş Kuralı (TP-015A):
+    - Tek disk yeterliyse bir disk seçilir (min_disk_count = 1).
+    - Kapasite veya cihaz limiti gerektirirse ek diske geçilir.
     - RAID varsayılmaz, kapasite toplamsaldır (Adet × Kapasite >= İhtiyaç).
     - Standart NVR/DVR mimarisinde yuvalara eşit kapasitede disk takılır.
 
@@ -163,8 +193,8 @@ def calculate_recommended_disk(
        count = max(min_disk_count, ceil(required_storage_tb / target_capacity)) döner.
     2. Hedef kapasite belirtilmemişse (None veya <= 0):
        Katalogdaki mevcut disk kapasitelerinden:
-       - Asgari 2 diskle ihtiyacı karşılayan (2 × C >= required_storage_tb) EN KÜÇÜK disk seçilir.
-       - İhtiyaç 2 × max(C)'den fazlaysa: minimum disk yuvası sayısını (>= 2) ve
+       - Asgari disk sayısıyla ihtiyacı karşılayan EN KÜÇÜK disk seçilir.
+       - İhtiyaç max(C)'den fazlaysa: minimum disk yuvası sayısını ve
          kapasite fazlasını asgariye indirecek adet ve kapasite belirlenir.
        - Katalogda hiç disk yoksa veya uygun disk bulunamazsa:
          Sessizce 4 TB'a DÜŞMEZ; is_catalog_matched=False ile hesaplanan
@@ -200,10 +230,10 @@ def calculate_recommended_disk(
             is_catalog_matched=False,
         )
 
-    # 1. Minimum disk sayısıyla (varsayılan 2 disk) karşılanabilen senaryolar
-    two_disk_fits = [c for c in valid_caps if (min_disk_count * c) >= required_storage_tb]
-    if two_disk_fits:
-        chosen = min(two_disk_fits)
+    # 1. Minimum disk sayısıyla karşılanabilen senaryolar
+    minimum_disk_fits = [c for c in valid_caps if (min_disk_count * c) >= required_storage_tb]
+    if minimum_disk_fits:
+        chosen = min(minimum_disk_fits)
         return DiskSelectionResult(
             disk_capacity_tb=chosen,
             disk_count=min_disk_count,
@@ -278,17 +308,14 @@ class RecorderEligibilityResult:
 def evaluate_recorder_eligibility(
     device: RecorderCandidate,
     camera_count: int,
-    required_disk_count: int = 2,
+    required_disk_count: int = 1,
     single_disk_capacity_tb: float = 0.0,
 ) -> RecorderEligibilityResult:
     """
     Saf uygunluk kontrolü:
     1. Kanal sayısı < camera_count ise UYGUN DEĞİL.
-    2. required_disk_count >= 2 iken cihazın SATA yuva sayısı bilinmiyorsa (None)
-       veya SATA yuvası < required_disk_count ise UYGUN DEĞİL (otomatik öneriden elenir).
-    2. Hızlı Teklif kamera sistemlerinde asgari 2 SATA yuvası zorunludur.
-       Cihazın SATA yuva sayısı bilinmiyorsa (None) veya SATA yuvası < 2 ise UYGUN DEĞİL.
-       Ayrıca cihazın SATA yuvası < required_disk_count ise UYGUN DEĞİL.
+    2. required_disk_count > 1 iken cihazın SATA yuva sayısı bilinmiyorsa
+       veya SATA yuvası < required_disk_count ise UYGUN DEĞİL.
     3. single_disk_capacity_tb > 0 iken cihazın max_disk_tb biliniyor ve
        max_disk_tb < single_disk_capacity_tb ise UYGUN DEĞİL.
     """
@@ -305,16 +332,14 @@ def evaluate_recorder_eligibility(
             f"Kanal kapasitesi yetersiz: {device.channel_capacity} < {camera_count}"
         )
 
-    # 2. SATA yuva kontrolü: Asgari 2 SATA yuvası zorunludur.
-    if device.sata_slots is None:
+    # SATA bilgisi ancak plan birden fazla disk gerektiriyorsa zorunludur.
+    # Tek diskli fiyat/performans planında bilinmeyen SATA metadata'sı adayı
+    # gereksiz yere elemez; doğrulanmış tek SATA cihazlar da uygundur.
+    if required_disk_count > 1 and device.sata_slots is None:
         reasons.append(
-            "Cihazın SATA yuva bilgisi bilinmiyor; en az 2 SATA yuvası zorunludur."
+            f"Cihazın SATA yuva bilgisi bilinmiyor; plan {required_disk_count} disk gerektiriyor."
         )
-    elif device.sata_slots < 2:
-        reasons.append(
-            f"Kayıt cihazı SATA yuvası yetersiz ({device.sata_slots}); en az 2 SATA yuvası zorunludur."
-        )
-    elif device.sata_slots < required_disk_count:
+    elif device.sata_slots is not None and device.sata_slots < required_disk_count:
         reasons.append(
             f"Kayıt cihazı SATA yuvası yetersiz: {device.sata_slots} < {required_disk_count} (gerekli disk adedi için yetersiz)."
         )

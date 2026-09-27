@@ -74,8 +74,9 @@ class QuickQuotePreview {
         warnings: List<String>.from(json['warnings'] as List),
         lines: (json['lines'] as List)
             .map(
-              (line) =>
-                  QuickQuoteLine.fromJson(Map<String, dynamic>.from(line as Map)),
+              (line) => QuickQuoteLine.fromJson(
+                Map<String, dynamic>.from(line as Map),
+              ),
             )
             .toList(),
       );
@@ -115,6 +116,11 @@ class QuickQuoteDraftItem {
 class QuickQuoteDraft {
   final String title;
   final List<QuickQuoteDraftItem> items;
+  final String? customerNote;
 
-  const QuickQuoteDraft({required this.title, required this.items});
+  const QuickQuoteDraft({
+    required this.title,
+    required this.items,
+    this.customerNote,
+  });
 }

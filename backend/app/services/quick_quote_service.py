@@ -28,7 +28,7 @@ from tools.quick_quote_calculator import (
     calculate_network_traffic_mbps, calculate_poe_switch_count,
     calculate_recommended_disk, calculate_required_storage_tb,
     evaluate_recorder_eligibility, get_all_template_definitions,
-    get_camera_bitrate_mbps, recommend_switch_speed,
+    get_recording_profile_bitrate_mbps, recommend_switch_speed,
 )
 
 
@@ -147,6 +147,20 @@ def _recorder_kind(text: str, product: Product | None = None) -> str | None:
     return "unknown" if nvr or dvr or "kayit cihazi" in text else None
 
 
+def _catalog_priority(product: Product) -> tuple[int, int, int, float, str, int]:
+    """Prefer current catalog generations, then the cheapest priced option."""
+    text = _text(product)
+    source = _normalize(product.import_source)
+    is_reference = int(_has(text, r"\b(?:discontinued|reference|legacy|eski|uretimden kalkmis)\b"))
+    generation_match = re.search(r"(?:\bg|(?<=\d)g)([0-9])(?:h)?\b", text)
+    generation = int(generation_match.group(1)) if generation_match else -1
+    year_match = re.search(r"\b(20[0-9]{2})\b", source)
+    year = int(year_match.group(1)) if year_match else 0
+    price_value = product.list_price if product.list_price is not None else product.service_price_usd
+    price = float(price_value) if price_value is not None and price_value > 0 else float("inf")
+    return (is_reference, -year, -generation, price, _normalize(product.name), product.id)
+
+
 @dataclass(frozen=True)
 class _Role:
     key: str
@@ -178,7 +192,7 @@ def _roles(request: QuickQuoteRequest, summary: QuickQuoteSummary, disk_plan: Di
 
     if t.supports_storage:
         analog = request.template_id == TemplateId.ANALOG_CAMERA
-        add("camera", "Analog Kamera" if analog else "IP Kamera", request.camera_qty, "analog_camera" if analog else "ip_camera")
+        add("camera", "Analog Kamera" if analog else "IP Kamera", request.camera_qty, "analog_camera" if analog else "ip_camera", auto=True)
         if request.include_recorder:
             add("recorder", "DVR Kayıt Cihazı" if analog else "NVR Kayıt Cihazı", 1, "dvr" if analog else "nvr", auto=True)
         if request.include_hdd:
@@ -339,7 +353,12 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
     if template.supports_storage:
         summary.requested_days = request.recording_days
         summary.effective_days = calculate_effective_recording_days(request.recording_days)
-        summary.bitrate_mbps = get_camera_bitrate_mbps(request.resolution, request.codec, request.manual_bitrate_mbps)
+        summary.bitrate_mbps = get_recording_profile_bitrate_mbps(
+            request.template_id.value,
+            request.resolution,
+            request.codec,
+            request.manual_bitrate_mbps,
+        )
         summary.storage_tb = calculate_required_storage_tb(request.camera_qty, summary.bitrate_mbps, summary.effective_days, request.recording_ratio)
         if request.include_hdd:
             available_hdd_caps: list[float] = []
@@ -364,7 +383,15 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
         summary.network_mbps = calculate_network_traffic_mbps(request.camera_qty, summary.bitrate_mbps)
         if template.supports_poe:
             summary.switch_speed_mbps = recommend_switch_speed(summary.network_mbps)
-        warnings.append("Depolama tahmininde kayıt günü %25 azaltılmış, kapasiteye %15 ve ağ trafiğine %25 pay eklenmiştir; gerçek kayıt süresi görüntüye göre değişir.")
+        profile = (
+            "1080p Lite, 15 fps, H.265 Pro+, orta kalite ekonomik saha profili"
+            if request.template_id == TemplateId.ANALOG_CAMERA
+            else f"{request.resolution}, 14 fps, {request.codec}, standart fiyat/performans profili"
+        )
+        warnings.append(
+            f"Depolama {request.recording_days:g} gün ve {profile} ile tahmini hesaplanmıştır; "
+            "gerçek kayıt süresi sahne hareketi ve görüntü koşullarına göre değişir."
+        )
 
     if template.supports_poe and request.include_poe_switch:
         endpoints = request.camera_qty if template.supports_storage else calculate_intercom_endpoints(request.monitor_qty, request.entrance_qty, request.console_qty)
@@ -373,8 +400,9 @@ async def preview_quick_quote(session: AsyncSession, request: QuickQuoteRequest)
     currencies: set[str] = set()
     for role in _roles(request, summary, disk_plan):
         candidates = [p for p in products if _compatible(p, role, request, summary)]
+        candidates.sort(key=_catalog_priority)
         if role.kind in ("nvr", "dvr"):
-            candidates.sort(key=lambda p: (_channels(_text(p), p), _disk_bays(_text(p), p) or 999, _normalize(p.brand), _normalize(p.name), p.id))
+            candidates.sort(key=lambda p: (_channels(_text(p), p), *_catalog_priority(p)))
             for p in candidates:
                 norm = normalize_hikvision(p.name, description=p.description, brand=p.brand)
                 for w in norm.warnings:

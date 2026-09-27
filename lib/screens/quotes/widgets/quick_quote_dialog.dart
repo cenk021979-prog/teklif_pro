@@ -12,11 +12,10 @@ import '../../../widgets/products/product_image.dart';
 Future<QuickQuoteDraft?> showQuickQuoteDialog(
   BuildContext context, {
   QuickQuoteService? service,
-}) =>
-    showDialog<QuickQuoteDraft>(
-      context: context,
-      builder: (_) => QuickQuoteDialog(service: service),
-    );
+}) => showDialog<QuickQuoteDraft>(
+  context: context,
+  builder: (_) => QuickQuoteDialog(service: service),
+);
 
 class QuickQuoteDialog extends StatefulWidget {
   final QuickQuoteService? service;
@@ -67,6 +66,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
   QuickQuoteTemplate? get _template =>
       _templates.where((t) => t.id == _templateId).firstOrNull;
   bool get _camera => _template?.supportsStorage ?? false;
+  bool get _analogCamera => _templateId == 'ANALOG_CAMERA';
   bool get _intercom => _templateId.contains('INTERCOM');
   bool get _fire => _templateId.contains('FIRE');
 
@@ -168,40 +168,44 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
     for (final s in included) {
       final pVal = double.tryParse(s.price.text.replaceAll(',', '.'));
       if (pVal == null || pVal <= 0) {
-        setState(() =>
-            _error = '${s.line.label}: Fiyat gerekli / Katalog fiyatı tanımsız.');
+        setState(
+          () => _error =
+              '${s.line.label}: Fiyat gerekli / Katalog fiyatı tanımsız.',
+        );
         return;
       }
     }
     Navigator.of(context).pop(
       QuickQuoteDraft(
         title: _preview!.title,
-        items: included
-            .map(
-              (s) {
-                final price = double.parse(s.price.text.replaceAll(',', '.'));
-                return QuickQuoteDraftItem(
-                  product: s.product,
-                  priceCurrency: s.currency,
-                  sourceListPrice: price,
-                  sourceUnitPrice: price,
-                  description: s.product == null
-                      ? '${s.line.label} — Model seçilecek'
-                      : [
-                          s.product!.displayName ?? s.product!.name,
-                          if ((s.product!.offerDescription ?? '')
-                              .trim()
-                              .isNotEmpty)
-                            s.product!.offerDescription!,
-                        ].join('\n'),
-                  quantity: double.parse(s.quantity.text.replaceAll(',', '.')),
-                  unit: s.product?.unit ?? s.line.unit,
-                  unitPriceUsd: s.currency == 'USD' ? price : 0,
-                  vatRate: s.product?.vatRate ?? 20,
-                );
-              },
-            )
-            .toList(),
+        customerNote: _camera
+            ? 'Tahmini kayıt süresi: yaklaşık ${_fmt.format((_preview!.summary['requested_days'] as num?) ?? 0)} gün.\n'
+                  'Bu sistem fiyat/performans odaklı minimum yeterli kayıt kapasitesine göre hazırlanmıştır. '
+                  'Daha uzun kayıt süresi veya daha yüksek kayıt kalitesi istenirse HDD kapasitesi artırılabilir.\n'
+                  'Kayıt süresi sahne hareketi ve görüntü koşullarına göre değişebilir.'
+            : null,
+        items: included.map((s) {
+          final price = double.parse(s.price.text.replaceAll(',', '.'));
+          final netPrice = price * (1 - s.discountValue / 100);
+          return QuickQuoteDraftItem(
+            product: s.product,
+            priceCurrency: s.currency,
+            sourceListPrice: price,
+            sourceUnitPrice: netPrice,
+            discountRate: s.discountValue,
+            description: s.product == null
+                ? '${s.line.label} — Model seçilecek'
+                : [
+                    s.product!.displayName ?? s.product!.name,
+                    if ((s.product!.offerDescription ?? '').trim().isNotEmpty)
+                      s.product!.offerDescription!,
+                  ].join('\n'),
+            quantity: double.parse(s.quantity.text.replaceAll(',', '.')),
+            unit: s.product?.unit ?? s.line.unit,
+            unitPriceUsd: s.currency == 'USD' ? netPrice : 0,
+            vatRate: s.product?.vatRate ?? 20,
+          );
+        }).toList(),
       ),
     );
   }
@@ -224,8 +228,8 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
     return Dialog(
       insetPadding: const EdgeInsets.all(12),
       child: SizedBox(
-        width: math.min(920, size.width - 24),
-        height: math.min(800, size.height - 48),
+        width: math.max(0, size.width - 24),
+        height: math.max(0, size.height - 24),
         child: Column(
           children: [
             Padding(
@@ -264,7 +268,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
             Expanded(
               child: SingleChildScrollView(
                 controller: _scroll,
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -323,7 +327,9 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                             : Icons.playlist_add,
                       ),
                       label: Text(
-                        _preview == null ? 'Hesapla ve ürün seç' : 'Teklife ekle',
+                        _preview == null
+                            ? 'Hesapla ve ürün seç'
+                            : 'Teklife ekle',
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -368,18 +374,20 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
           children: [
             if (_camera) ...[
               _number('camera_qty', 'Kamera adedi', max: 512),
-              _choice('Çözünürlük', _resolution, [
-                '2 MP',
-                '4 MP',
-                '5 MP',
-                '6 MP',
-                '8 MP',
-              ], (v) => _resolution = v),
-              _choice('Sıkıştırma', _codec, [
-                'H.265+',
-                'H.265',
-                'H.264',
-              ], (v) => _codec = v),
+              if (!_analogCamera) ...[
+                _choice('Çözünürlük', _resolution, [
+                  '2 MP',
+                  '4 MP',
+                  '5 MP',
+                  '6 MP',
+                  '8 MP',
+                ], (v) => _resolution = v),
+                _choice('Sıkıştırma', _codec, [
+                  'H.265+',
+                  'H.265',
+                  'H.264',
+                ], (v) => _codec = v),
+              ],
               _number(
                 'recording_days',
                 'İstenen kayıt günü',
@@ -429,7 +437,8 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
           ),
           _toggle('Güvenlik diski ekle', _includeHdd, (v) => _includeHdd = v),
           const Text(
-            'Kayıt hesabı: girilen gün %25 azaltılır, kapasiteye %15 pay eklenir. Örneğin 30 gün → 22,5 hesap günü.',
+            'Kayıt hesabı seçtiğiniz gün sayısını doğrudan kullanır. '
+            'Analog ekonomik profilde 1080p Lite / 15 fps / H.265 Pro+; IP sistemlerde seçilen çözünürlük için fiyat/performans profili uygulanır.',
           ),
         ],
         if (_template?.supportsPoe ?? false) ...[
@@ -540,9 +549,8 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                '${n('requested_days')} gün → ${n('effective_days')} hesap günü · '
-                '${n('storage_tb')} TB · ${n('disk_count')} disk\n'
-                '${n('storage_tb')} TB · '
+                'Tahmini kayıt süresi: yaklaşık ${n('requested_days')} gün · '
+                '${n('storage_tb')} TB ihtiyaç · '
                 '${summary['disk_capacity_tb'] != null ? '${n('disk_capacity_tb')} TB × ' : ''}'
                 '${n('disk_count')} disk\n'
                 '${n('network_mbps')} Mbps trafik · ${n('switch_speed_mbps')} Mbps uplink önerisi',
@@ -570,137 +578,154 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
 
   Widget _buildSelection(_Selection s) => Card(
     key: ValueKey('line_${s.line.key}'),
-    margin: const EdgeInsets.only(bottom: 12),
+    margin: const EdgeInsets.only(bottom: 6),
     child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: s.included,
-            title: Text(s.line.label),
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (v) => setState(() => s.included = v!),
-          ),
-          if (s.included) ...[
-            DropdownButtonFormField<int>(
-              key: ValueKey('${s.line.key}_${s.product?.id}'),
-              initialValue: s.product?.id ?? -1,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Katalog ürünü',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem(
-                  value: -1,
-                  child: Text('Model seçilecek / manuel fiyat'),
-                ),
-                for (final product in s.line.candidates)
-                  DropdownMenuItem(
-                    value: product.id,
-                    child: Text(
-                      '${product.presentationCode} · ${product.displayName ?? product.name}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fields = <Widget>[
+            SizedBox(
+              width: 210,
+              child: CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: s.included,
+                title: Tooltip(
+                  message:
+                      s.product?.offerDescription ??
+                      s.product?.description ??
+                      s.line.label,
+                  child: Text(
+                    s.line.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-              ],
-              onChanged: (id) => setState(
-                () => s.select(
-                  s.line.candidates.where((p) => p.id == id).firstOrNull,
                 ),
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: (v) => setState(() => s.included = v!),
               ),
             ),
-            if (s.product != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ProductImage(product: s.product!, size: 96),
+            if (s.included && s.hasImage)
+              SizedBox(
+                width: 52,
+                child: ProductImage(
+                  key: ValueKey('image_${s.line.key}_${s.product!.id}'),
+                  product: s.product!,
+                  size: 44,
+                  showPlaceholder: false,
                 ),
               ),
-            if (s.product != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if ((s.product!.offerDescription ??
-                            s.product!.description ??
-                            '')
-                        .isNotEmpty)
-                      Text(s.product!.offerDescription ??
-                          s.product!.description!),
-                    Text(
-                      s.hasCatalogPrice
-                          ? 'Katalog: ${_fmt.format(s.product!.listPrice ?? s.product!.servicePriceUsd)} ${s.product!.priceCurrency}'
-                          : 'Katalog: Fiyat gerekli / Katalog fiyatı tanımsız',
-                      style: s.hasCatalogPrice
-                          ? null
-                          : TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                              fontWeight: FontWeight.w600,
-                            ),
+            if (s.included)
+              SizedBox(
+                width: 350,
+                child: DropdownButtonFormField<int>(
+                  key: ValueKey('${s.line.key}_${s.product?.id}'),
+                  initialValue: s.product?.id ?? -1,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Model',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: -1,
+                      child: Text('Model seçilecek / manuel fiyat'),
                     ),
+                    for (final product in s.line.candidates)
+                      DropdownMenuItem(
+                        value: product.id,
+                        child: Text(
+                          '${product.presentationCode} · ${product.displayName ?? product.name}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
+                  onChanged: (id) => setState(
+                    () => s.select(
+                      s.line.candidates.where((p) => p.id == id).firstOrNull,
+                    ),
+                  ),
                 ),
               ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                SizedBox(
-                  width: 160,
-                  child: TextFormField(
-                    controller: s.quantity,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Miktar (${s.product?.unit ?? s.line.unit})',
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) => _validateNumber(v, positive: true),
-                  ),
+            if (s.included)
+              _compactNumberField(
+                key: 'quantity_${s.line.key}',
+                controller: s.quantity,
+                label: 'Miktar',
+                width: 92,
+                validator: (v) => _validateNumber(v, positive: true),
+              ),
+            if (s.included)
+              _compactNumberField(
+                key: 'discount_${s.line.key}',
+                controller: s.discount,
+                label: 'İskonto %',
+                width: 92,
+                validator: (v) {
+                  final value = double.tryParse((v ?? '').replaceAll(',', '.'));
+                  return value == null || value < 0 || value > 100
+                      ? '0–100 girin'
+                      : null;
+                },
+              ),
+            if (s.included)
+              _compactNumberField(
+                key: 'price_${s.line.key}',
+                controller: s.price,
+                label: 'Birim fiyat (${s.currency})',
+                width: 150,
+                readOnly: s.hasCatalogPrice,
+                helperText: s.hasCatalogPrice ? null : 'Fiyat gerekli',
+                validator: (v) => _validateNumber(v, positive: true) == null
+                    ? null
+                    : 'Fiyat gerekli',
+              ),
+            if (s.included)
+              SizedBox(
+                width: 130,
+                child: Text(
+                  'Toplam\n${_fmt.format(s.total)} ${s.currency}',
+                  key: ValueKey('total_${s.line.key}'),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                SizedBox(
-                  width: 220,
-                  child: TextFormField(
-                    controller: s.price,
-                    readOnly: s.hasCatalogPrice,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Birim fiyat (${s.currency})',
-                      border: const OutlineInputBorder(),
-                      helperText: s.hasCatalogPrice
-                          ? 'Güncel katalog liste fiyatı'
-                          : 'Fiyat gerekli / Katalog fiyatı tanımsız',
-                      helperStyle: s.hasCatalogPrice
-                          ? null
-                          : TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                    ),
-                    validator: (v) {
-                      if (!s.included) return null;
-                      final numErr =
-                          _validateNumber(v, positive: true, allowEmpty: false);
-                      if (numErr != null) {
-                        return 'Fiyat gerekli (sıfır kabul edilmez)';
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
+              ),
+          ];
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: fields,
+          );
+        },
       ),
+    ),
+  );
+
+  Widget _compactNumberField({
+    required String key,
+    required TextEditingController controller,
+    required String label,
+    required double width,
+    required String? Function(String?) validator,
+    bool readOnly = false,
+    String? helperText,
+  }) => SizedBox(
+    width: width,
+    child: TextFormField(
+      key: ValueKey(key),
+      controller: controller,
+      readOnly: readOnly,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        isDense: true,
+        helperText: helperText,
+      ),
+      validator: validator,
+      onChanged: (_) => setState(() {}),
     ),
   );
 
@@ -724,6 +749,7 @@ class _Selection {
   final QuickQuoteLine line;
   final TextEditingController quantity;
   final TextEditingController price = TextEditingController();
+  final TextEditingController discount = TextEditingController(text: '0');
   bool included = true;
   Product? product;
 
@@ -746,6 +772,23 @@ class _Selection {
       ['USD', 'EUR', 'TRY'].contains(product!.priceCurrency.toUpperCase()) &&
       (product!.listPrice ?? product!.servicePriceUsd) > 0;
 
+  bool get hasImage =>
+      product != null &&
+      [
+        product!.imagePath,
+        product!.sourceImagePath,
+        product!.imageUrl,
+      ].any((value) => (value ?? '').trim().isNotEmpty);
+
+  double get discountValue =>
+      double.tryParse(discount.text.replaceAll(',', '.')) ?? 0;
+
+  double get total {
+    final qty = double.tryParse(quantity.text.replaceAll(',', '.')) ?? 0;
+    final unitPrice = double.tryParse(price.text.replaceAll(',', '.')) ?? 0;
+    return qty * unitPrice * (1 - discountValue / 100);
+  }
+
   void select(Product? value) {
     product = value;
     price.text = hasCatalogPrice
@@ -756,5 +799,6 @@ class _Selection {
   void dispose() {
     quantity.dispose();
     price.dispose();
+    discount.dispose();
   }
 }

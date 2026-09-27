@@ -8,10 +8,16 @@ import 'package:teklif_pro/models/quick_quote.dart';
 import 'package:teklif_pro/screens/quotes/widgets/quick_quote_dialog.dart';
 import 'package:teklif_pro/services/quick_quote_service.dart';
 
-Product _product({String currency = 'USD'}) => Product(
-  id: 9,
-  name: 'IP Kamera',
-  sku: 'CAM-4MP',
+Product _product({
+  String currency = 'USD',
+  int id = 9,
+  String name = 'IP Kamera',
+  String sku = 'CAM-4MP',
+  String? imagePath,
+}) => Product(
+  id: id,
+  name: name,
+  sku: sku,
   productType: 'inventory',
   unit: 'Adet',
   servicePriceUsd: 90,
@@ -24,6 +30,7 @@ Product _product({String currency = 'USD'}) => Product(
   reorderLevel: 0,
   isActive: true,
   offerDescription: '4 MP PoE kamera',
+  imagePath: imagePath,
   createdAt: DateTime(2026),
 );
 
@@ -120,12 +127,14 @@ void main() {
       expect(service.input!['camera_qty'], 13);
       expect(service.input!['recording_days'], 30);
       expect(service.input!['recording_ratio'], 1);
-      expect(find.textContaining('22,5 hesap günü'), findsOneWidget);
+      expect(find.textContaining('yaklaşık 30 gün'), findsOneWidget);
       await tester.tap(find.text('Teklife ekle'));
       await tester.pumpAndSettle();
       expect(result!.items.single.unitPriceUsd, 120);
       expect(result!.items.single.product!.sku, 'CAM-4MP');
       expect(result!.items.single.description, contains('4 MP PoE kamera'));
+      expect(result!.customerNote, contains('Tahmini kayıt süresi'));
+      expect(result!.customerNote, contains('yaklaşık 30 gün'));
     },
   );
 
@@ -193,67 +202,76 @@ void main() {
     expect(find.text('Teklife ekle'), findsOneWidget);
   });
 
-  testWidgets('switching template to one without PoE does not throw null check error', (
-    tester,
-  ) async {
-    final service = _MultiTemplateService();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showQuickQuoteDialog(context, service: service),
-              child: const Text('Aç'),
+  testWidgets(
+    'switching template to one without PoE does not throw null check error',
+    (tester) async {
+      final service = _MultiTemplateService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    showQuickQuoteDialog(context, service: service),
+                child: const Text('Aç'),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Aç'));
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Aç'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('PoE switch ekle'), findsOneWidget);
+      expect(find.text('PoE switch ekle'), findsOneWidget);
 
-    // Switch to ANALOG_CAMERA (which has supportsPoe = false)
-    await tester.tap(find.text('IP Kamera Sistemi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Analog Kamera Sistemi').last);
-    await tester.pumpAndSettle();
+      // Switch to ANALOG_CAMERA (which has supportsPoe = false)
+      await tester.tap(find.text('IP Kamera Sistemi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Analog Kamera Sistemi').last);
+      await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('PoE switch ekle'), findsNothing);
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.text('PoE switch ekle'), findsNothing);
+    },
+  );
 
-  test('QuickQuoteTemplate and Preview decode dynamic maps without cast error', () {
-    final dynamicMap = <dynamic, dynamic>{
-      'template_id': 'IP_CAMERA',
-      'display_name': 'IP Kamera Sistemi',
-      'category': 'Kamera',
-      'supports_poe': true,
-      'supports_storage': true,
-    };
-    final template = QuickQuoteTemplate.fromJson(Map<String, dynamic>.from(dynamicMap));
-    expect(template.id, 'IP_CAMERA');
-    expect(template.supportsPoe, isTrue);
+  test(
+    'QuickQuoteTemplate and Preview decode dynamic maps without cast error',
+    () {
+      final dynamicMap = <dynamic, dynamic>{
+        'template_id': 'IP_CAMERA',
+        'display_name': 'IP Kamera Sistemi',
+        'category': 'Kamera',
+        'supports_poe': true,
+        'supports_storage': true,
+      };
+      final template = QuickQuoteTemplate.fromJson(
+        Map<String, dynamic>.from(dynamicMap),
+      );
+      expect(template.id, 'IP_CAMERA');
+      expect(template.supportsPoe, isTrue);
 
-    final dynamicPreview = <dynamic, dynamic>{
-      'title': 'Test Önizleme',
-      'summary': <dynamic, dynamic>{'disk_count': 1},
-      'warnings': <dynamic>['Uyarı'],
-      'lines': <dynamic>[
-        <dynamic, dynamic>{
-          'key': 'cam',
-          'label': 'Kamera',
-          'quantity': 2,
-          'unit': 'Adet',
-          'candidates': <dynamic>[],
-        }
-      ],
-    };
-    final preview = QuickQuotePreview.fromJson(Map<String, dynamic>.from(dynamicPreview));
-    expect(preview.title, 'Test Önizleme');
-    expect(preview.lines.length, 1);
-  });
+      final dynamicPreview = <dynamic, dynamic>{
+        'title': 'Test Önizleme',
+        'summary': <dynamic, dynamic>{'disk_count': 1},
+        'warnings': <dynamic>['Uyarı'],
+        'lines': <dynamic>[
+          <dynamic, dynamic>{
+            'key': 'cam',
+            'label': 'Kamera',
+            'quantity': 2,
+            'unit': 'Adet',
+            'candidates': <dynamic>[],
+          },
+        ],
+      };
+      final preview = QuickQuotePreview.fromJson(
+        Map<String, dynamic>.from(dynamicPreview),
+      );
+      expect(preview.title, 'Test Önizleme');
+      expect(preview.lines.length, 1);
+    },
+  );
 
   testWidgets(
     'unpriced product shows warning text and prevents silent zero price until entered',
@@ -282,13 +300,13 @@ void main() {
       await tester.tap(find.text('Hesapla ve ürün seç'));
       await tester.pumpAndSettle();
 
-      // listPrice=null/0 ürün seçilebilir, Katalog: 0 USD görünmez
-      expect(find.textContaining('0 USD'), findsNothing);
-      // Fiyat gerekli / Katalog fiyatı tanımsız görünür
+      // listPrice=null/0 ürün seçilebilir; fiyat alanı sessizce 0 olmaz.
+      final priceField = find.byKey(const ValueKey('price_camera'));
       expect(
-        find.textContaining('Katalog: Fiyat gerekli / Katalog fiyatı tanımsız'),
-        findsOneWidget,
+        tester.widget<TextFormField>(priceField).controller!.text,
+        isEmpty,
       );
+      expect(find.text('Fiyat gerekli'), findsOneWidget);
 
       // Boş fiyatla teklif taslağı oluşmaz
       await tester.tap(find.text('Teklife ekle'));
@@ -297,7 +315,6 @@ void main() {
       expect(find.textContaining('Fiyat gerekli'), findsWidgets);
 
       // 0 fiyatla taslak oluşmaz
-      final priceField = find.widgetWithText(TextFormField, 'Birim fiyat (USD)');
       await tester.enterText(priceField, '0');
       await tester.pumpAndSettle();
 
@@ -317,6 +334,39 @@ void main() {
       // Draft item fiyatı girilen değerle aynıdır
       expect(result!.items.single.unitPriceUsd, 185);
       expect(result!.items.single.sourceListPrice, 185);
+    },
+  );
+
+  testWidgets(
+    'image column is absent for null image and follows model selection',
+    (tester) async {
+      final withoutImage = _product(
+        id: 1,
+        name: 'Görselsiz Kamera',
+        sku: 'CAM-NO-IMAGE',
+      );
+      final withImage = _product(
+        id: 2,
+        name: 'DS-2CD1027G3-LIUF',
+        sku: 'DS-2CD1027G3-LIUF',
+        imagePath:
+            'assets/product_images_v075/Hikvision_DS-2CD1027G2H-LIUF_p1_r12.png',
+      );
+      await _open(tester, _ImageService([withoutImage, withImage]), (_) {});
+      await tester.tap(find.text('Hesapla ve ürün seç'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('image_camera_1')), findsNothing);
+      expect(find.text('Ürün görseli bulunmuyor'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('camera_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('DS-2CD1027G3-LIUF').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('image_camera_2')), findsOneWidget);
+      expect(find.textContaining('DS-2CD1027G3-LIUF'), findsWidgets);
+      expect(tester.takeException(), isNull);
     },
   );
 }
@@ -358,6 +408,48 @@ class _CustomProductService extends QuickQuoteService {
             unit: 'Adet',
             candidates: [product],
             recommendedProductId: product.id,
+          ),
+        ],
+      );
+}
+
+class _ImageService extends QuickQuoteService {
+  final List<Product> products;
+  _ImageService(this.products);
+
+  @override
+  Future<List<QuickQuoteTemplate>> templates() async => const [
+    QuickQuoteTemplate(
+      id: 'IP_CAMERA',
+      name: 'IP Kamera Sistemi',
+      category: 'Kamera',
+      supportsPoe: true,
+      supportsStorage: true,
+    ),
+  ];
+
+  @override
+  Future<QuickQuotePreview> preview(Map<String, dynamic> input) async =>
+      QuickQuotePreview(
+        title: 'IP Kamera Sistemi',
+        summary: const {
+          'requested_days': 30,
+          'effective_days': 30,
+          'storage_tb': 1.0,
+          'disk_count': 1,
+          'network_mbps': 4,
+          'switch_speed_mbps': 100,
+          'switch_count': 1,
+        },
+        warnings: const [],
+        lines: [
+          QuickQuoteLine(
+            key: 'camera',
+            label: 'IP Kamera',
+            quantity: 4,
+            unit: 'Adet',
+            candidates: products,
+            recommendedProductId: products.first.id,
           ),
         ],
       );

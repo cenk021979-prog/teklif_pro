@@ -36,6 +36,7 @@ from tools.quick_quote_calculator import (
     RecorderCandidate,
     calculate_effective_recording_days,
     get_camera_bitrate_mbps,
+    get_recording_profile_bitrate_mbps,
     calculate_required_storage_tb,
     evaluate_recorder_eligibility,
     select_recommended_recorder,
@@ -55,11 +56,10 @@ from tools.quick_quote_calculator import (
 # ---------------------------------------------------------------------------
 # Senaryo A: 30 kayıt günü -> 22.5 effective day
 # ---------------------------------------------------------------------------
-def test_senaryo_a_effective_recording_days_30_to_22_5():
+def test_senaryo_a_requested_recording_days_are_used_directly():
     days = calculate_effective_recording_days(30.0)
-    assert days == 22.5
-    # 40 gün -> %25 düşürme -> 30 gün
-    assert calculate_effective_recording_days(40.0) == 30.0
+    assert days == 30.0
+    assert calculate_effective_recording_days(40.0) == 40.0
 
 
 # ---------------------------------------------------------------------------
@@ -89,21 +89,22 @@ def test_senaryo_d_bitrate_4mp_h264():
 # ---------------------------------------------------------------------------
 # Senaryo E: Storage hesabında effective day ve %15 güvenlik payı uygulanıyor
 # ---------------------------------------------------------------------------
-def test_senaryo_e_storage_calculation_with_effective_days_and_reserve():
-    # 13 kamera, 2.4 Mbps, 30 gün -> effective days 22.5
+def test_senaryo_e_storage_calculation_uses_decimal_tb_without_hidden_reserve():
     eff_days = calculate_effective_recording_days(30.0)
     storage_tb = calculate_required_storage_tb(
         camera_count=13,
         bitrate_mbps=2.4,
         effective_days=eff_days,
         recording_ratio=1.0,
-        reserve_factor=1.15,
     )
-    # v0.7.8 ve v0.7.9 kabul aralığı: 8.6 < storage < 8.9
-    assert 8.6 < storage_tb < 8.9
-    # Tam matematiksel değer kontrolü:
-    # 13 * (2.4 * 1e6 / 8) * 86400 * 22.5 * 1.0 / 1e12 * 1.15 = 8.71884
-    assert pytest.approx(storage_tb, rel=1e-4) == 8.71884
+    assert pytest.approx(storage_tb, rel=1e-4) == 10.1088
+
+
+def test_tp015a_analog_economy_profile_is_separate_from_ip_profiles():
+    assert get_recording_profile_bitrate_mbps("ANALOG_CAMERA", "4 MP") == 0.40
+    assert get_recording_profile_bitrate_mbps("IP_CAMERA", "2 MP") == 1.2
+    assert get_recording_profile_bitrate_mbps("IP_CAMERA", "4 MP") == 2.4
+    assert get_recording_profile_bitrate_mbps("IP_CAMERA", "8 MP") == 4.8
 
 
 # ---------------------------------------------------------------------------
@@ -411,49 +412,49 @@ def test_tp013b_disk_selection_small_system_az_kamera():
     assert 0.2 < storage_tb < 0.3
     plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
     assert plan.disk_capacity_tb == 1.0
-    assert plan.disk_count == 2
-    assert plan.total_capacity_tb == 2.0
+    assert plan.disk_count == 1
+    assert plan.total_capacity_tb == 1.0
     assert plan.is_catalog_matched is True
 
 
 def test_tp013b_disk_selection_four_auditor_scenarios():
     caps = [1.0, 2.0, 4.0, 6.0, 8.0]
-    eff_days = calculate_effective_recording_days(30.0)  # 22.5 gün
+    eff_days = calculate_effective_recording_days(30.0)
 
     # 1. Senaryo: 1 kamera / 30 gün / ~0.67 TB -> 1 TB × 2 (2 TB >= 0.67 TB)
     st1 = calculate_required_storage_tb(1, 2.4, eff_days)
-    assert 0.65 < st1 < 0.70
+    assert 0.77 < st1 < 0.79
     p1 = calculate_recommended_disk(st1, caps)
-    assert p1.disk_count == 2
+    assert p1.disk_count == 1
     assert p1.disk_capacity_tb == 1.0
-    assert p1.total_capacity_tb == 2.0
+    assert p1.total_capacity_tb == 1.0
     assert p1.is_catalog_matched is True
 
     # 2. Senaryo: 4 kamera / 30 gün / ~2.68 TB -> 2 TB × 2 (4 TB >= 2.68 TB)
     st4 = calculate_required_storage_tb(4, 2.4, eff_days)
-    assert 2.65 < st4 < 2.70
+    assert 3.10 < st4 < 3.12
     p4 = calculate_recommended_disk(st4, caps)
-    assert p4.disk_count == 2
-    assert p4.disk_capacity_tb == 2.0
+    assert p4.disk_count == 1
+    assert p4.disk_capacity_tb == 4.0
     assert p4.total_capacity_tb == 4.0
     assert p4.is_catalog_matched is True
 
     # 3. Senaryo: 8 kamera / 30 gün / ~5.37 TB -> 4 TB × 2 (8 TB >= 5.37 TB)
     st8 = calculate_required_storage_tb(8, 2.4, eff_days)
-    assert 5.30 < st8 < 5.40
+    assert 6.20 < st8 < 6.24
     p8 = calculate_recommended_disk(st8, caps)
-    assert p8.disk_count == 2
-    assert p8.disk_capacity_tb == 4.0
+    assert p8.disk_count == 1
+    assert p8.disk_capacity_tb == 8.0
     assert p8.total_capacity_tb == 8.0
     assert p8.is_catalog_matched is True
 
     # 4. Senaryo: 16 kamera / 30 gün / ~10.73 TB -> 6 TB × 2 (12 TB >= 10.73 TB)
     st16 = calculate_required_storage_tb(16, 2.4, eff_days)
-    assert 10.70 < st16 < 10.80
+    assert 12.40 < st16 < 12.45
     p16 = calculate_recommended_disk(st16, caps)
     assert p16.disk_count == 2
-    assert p16.disk_capacity_tb == 6.0
-    assert p16.total_capacity_tb == 12.0
+    assert p16.disk_capacity_tb == 8.0
+    assert p16.total_capacity_tb == 16.0
     assert p16.is_catalog_matched is True
 
 
@@ -461,10 +462,10 @@ def test_tp013b_disk_selection_medium_system_orta_sistem():
     # 4 kamera, 4 MP (2.4 Mbps), 30 gün -> effective 22.5 gün -> storage ~ 2.683 TB -> 2 TB × 2
     eff_days = calculate_effective_recording_days(30.0)
     storage_tb = calculate_required_storage_tb(4, 2.4, eff_days)
-    assert 2.6 < storage_tb < 2.7
+    assert 3.10 < storage_tb < 3.12
     plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
-    assert plan.disk_capacity_tb == 2.0
-    assert plan.disk_count == 2
+    assert plan.disk_capacity_tb == 4.0
+    assert plan.disk_count == 1
     assert plan.total_capacity_tb == 4.0
     assert plan.is_catalog_matched is True
 
@@ -474,11 +475,11 @@ def test_tp013b_disk_selection_threshold_6tb_not_4tb():
     caps = [1.0, 2.0, 4.0, 6.0, 8.0]
     eff_days = calculate_effective_recording_days(30.0)
     st16 = calculate_required_storage_tb(16, 2.4, eff_days)
-    assert 10.70 < st16 < 10.80
+    assert 12.40 < st16 < 12.45
     p16 = calculate_recommended_disk(st16, caps)
     assert p16.disk_count == 2
-    assert p16.disk_capacity_tb == 6.0
-    assert p16.total_capacity_tb == 12.0
+    assert p16.disk_capacity_tb == 8.0
+    assert p16.total_capacity_tb == 16.0
     assert p16.is_catalog_matched is True
 
 
@@ -488,9 +489,9 @@ def test_tp013b_disk_selection_large_system_multi_disk():
     storage_tb = calculate_required_storage_tb(6, 2.4, eff_days)
     assert storage_tb > 4.0
     plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
-    assert plan.disk_capacity_tb == 4.0
-    assert plan.disk_count == 2
-    assert plan.total_capacity_tb == 8.0
+    assert plan.disk_capacity_tb == 6.0
+    assert plan.disk_count == 1
+    assert plan.total_capacity_tb == 6.0
     assert plan.is_catalog_matched is True
 
 
@@ -498,22 +499,31 @@ def test_tp013b_disk_selection_large_system_cok_kamera():
     # 16 kamera, 4 MP (2.4 Mbps), 60 gün -> storage ~ 21.462 TB -> 8 TB × 3
     eff_days = calculate_effective_recording_days(60.0)
     storage_tb = calculate_required_storage_tb(16, 2.4, eff_days)
-    assert 21.0 < storage_tb < 22.0
+    assert 24.8 < storage_tb < 25.0
     plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 6.0, 8.0])
     assert plan.disk_capacity_tb == 8.0
-    assert plan.disk_count == 3
-    assert plan.total_capacity_tb == 24.0
+    assert plan.disk_count == 4
+    assert plan.total_capacity_tb == 32.0
     assert plan.is_catalog_matched is True
 
 
-def test_tp013b_disk_selection_manual_override_enforces_min_two_disks():
-    # Kullanıcı elle 8 TB girse dahi asgari 2 disk kuralı ihlal edilmez (8 TB × 2)
+def test_tp015a_disk_selection_manual_override_uses_one_disk_when_sufficient():
     caps = [1.0, 2.0, 4.0, 6.0, 8.0]
     p_manual = calculate_recommended_disk(2.68, caps, target_capacity=8.0)
     assert p_manual.disk_capacity_tb == 8.0
-    assert p_manual.disk_count == 2
-    assert p_manual.total_capacity_tb == 16.0
+    assert p_manual.disk_count == 1
+    assert p_manual.total_capacity_tb == 8.0
     assert p_manual.is_catalog_matched is True
+
+
+@pytest.mark.parametrize(
+    ("required", "capacity", "count"),
+    [(0.55, 1.0, 1), (1.3, 2.0, 1), (3.1, 4.0, 1), (8.1, 8.0, 2)],
+)
+def test_tp015a_smallest_sufficient_single_disk_then_second_disk(required, capacity, count):
+    plan = calculate_recommended_disk(required, [1.0, 2.0, 4.0, 8.0])
+    assert (plan.disk_capacity_tb, plan.disk_count) == (capacity, count)
+    assert plan.total_capacity_tb >= required
 
 
 def test_tp013b_disk_selection_no_catalog_disks_never_silently_defaults_to_4tb():
@@ -521,8 +531,8 @@ def test_tp013b_disk_selection_no_catalog_disks_never_silently_defaults_to_4tb()
     storage_tb = 7.35
     plan = calculate_recommended_disk(storage_tb, [])
     assert plan.is_catalog_matched is False
-    assert plan.disk_capacity_tb == 3.68
-    assert plan.disk_count == 2
+    assert plan.disk_capacity_tb == 7.35
+    assert plan.disk_count == 1
     assert plan.total_capacity_tb >= storage_tb
     assert plan.disk_capacity_tb * plan.disk_count == plan.total_capacity_tb
     assert plan.disk_capacity_tb != 4.0
@@ -533,8 +543,8 @@ def test_tp013b_disk_selection_empty_catalog_never_defaults_to_4tb():
     storage_tb = 5.37
     p_empty = calculate_recommended_disk(storage_tb, [])
     assert p_empty.is_catalog_matched is False
-    assert p_empty.disk_count == 2
-    assert p_empty.disk_capacity_tb == 2.69
+    assert p_empty.disk_count == 1
+    assert p_empty.disk_capacity_tb == 5.37
     assert p_empty.total_capacity_tb >= storage_tb
     assert p_empty.disk_capacity_tb * p_empty.disk_count == p_empty.total_capacity_tb
     assert p_empty.disk_capacity_tb != 4.0
@@ -545,20 +555,17 @@ def test_tp013b_disk_selection_manual_override_respected():
     storage_tb = 2.68
     plan = calculate_recommended_disk(storage_tb, [1.0, 2.0, 4.0, 8.0], target_capacity=8.0)
     assert plan.disk_capacity_tb == 8.0
-    assert plan.disk_count == 2
-    assert plan.total_capacity_tb == 16.0
+    assert plan.disk_count == 1
+    assert plan.total_capacity_tb == 8.0
     assert plan.is_catalog_matched is True
-def test_tp013b_recorder_requires_minimum_two_sata_slots():
-    # SATA bilgisi bilinmeyen (None) veya 2'den az olan kayıt cihazları ELENMELİDİR
+def test_tp015a_recorder_sata_requirement_follows_disk_plan():
     rec_unknown_sata = RecorderCandidate("4 Kanal DVR", 4, None)
     res_unknown = evaluate_recorder_eligibility(rec_unknown_sata, 4)
-    assert res_unknown.eligible is False
-    assert any("bilinmiyor" in r for r in res_unknown.reasons)
+    assert res_unknown.eligible is True
 
     rec_single_sata = RecorderCandidate("4 Kanal 1 SATA DVR", 4, 1)
     res_single = evaluate_recorder_eligibility(rec_single_sata, 4)
-    assert res_single.eligible is False
-    assert any("yetersiz" in r for r in res_single.reasons)
+    assert res_single.eligible is True
 
     rec_two_sata = RecorderCandidate("4 Kanal 2 SATA DVR", 4, 2)
     res_two = evaluate_recorder_eligibility(rec_two_sata, 4, required_disk_count=2)

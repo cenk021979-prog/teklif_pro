@@ -6,8 +6,14 @@ import '../../models/product.dart';
 class ProductImage extends StatelessWidget {
   final Product product;
   final double size;
+  final bool showPlaceholder;
 
-  const ProductImage({super.key, required this.product, this.size = 64});
+  const ProductImage({
+    super.key,
+    required this.product,
+    this.size = 64,
+    this.showPlaceholder = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -16,6 +22,7 @@ class ProductImage extends StatelessWidget {
       product.sourceImagePath,
       product.imageUrl,
     ].map(productImageAssetPath).whereType<String>().firstOrNull;
+    if (asset == null && !showPlaceholder) return const SizedBox.shrink();
     final placeholder = Tooltip(
       message: 'Ürün görseli bulunmuyor',
       child: Icon(
@@ -49,7 +56,9 @@ class ProductImage extends StatelessWidget {
                         asset,
                         fit: BoxFit.contain,
                         width: size,
-                        errorBuilder: (_, _, _) => Center(child: placeholder),
+                        errorBuilder: (_, _, _) => showPlaceholder
+                            ? Center(child: placeholder)
+                            : const SizedBox.shrink(),
                       ),
               ),
             ),

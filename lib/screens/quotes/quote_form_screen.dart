@@ -341,6 +341,13 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     final products = context.read<ProductProvider>().items;
     setState(() {
       if (_titleCtrl.text.trim().isEmpty) _titleCtrl.text = draft.title;
+      if ((draft.customerNote ?? '').trim().isNotEmpty) {
+        final existing = _notesCtrl.text.trim();
+        _notesCtrl.text = [
+          if (existing.isNotEmpty) existing,
+          draft.customerNote!.trim(),
+        ].join('\n\n');
+      }
       if (_items.length == 1 &&
           _items.first.description.isEmpty &&
           _items.first.productCode.isEmpty &&
@@ -816,10 +823,15 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       ),
                     ),
                   ),
-                if (_exchangeRate != null && (_exchangeRate!.stale || (_eurExchangeRate?.stale ?? false)))
+                if (_exchangeRate != null &&
+                    (_exchangeRate!.stale ||
+                        (_eurExchangeRate?.stale ?? false)))
                   Container(
                     margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFFF8E1),
                       borderRadius: BorderRadius.circular(10),
@@ -827,7 +839,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.cloud_off_rounded, color: Color(0xFFF57F17), size: 20),
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          color: Color(0xFFF57F17),
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -1420,7 +1436,8 @@ class _QuoteItemCard extends StatelessWidget {
       );
     }
 
-    final selectedExists = row.selectedProductId == null ||
+    final selectedExists =
+        row.selectedProductId == null ||
         products.any((product) => product.id == row.selectedProductId);
     final selectedValue = selectedExists ? row.selectedProductId : null;
 

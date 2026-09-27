@@ -79,10 +79,10 @@ def test_camera_calculation_and_optional_consumables(client):
     result = preview(client, include_spiral=True, include_channel=True)
     summary = result["summary"]
     assert summary["requested_days"] == 30
-    assert summary["effective_days"] == 22.5
+    assert summary["effective_days"] == 30
     assert summary["bitrate_mbps"] == 2.4
-    assert summary["storage_tb"] == pytest.approx(2.68272)
-    assert summary["disk_count"] == 2
+    assert summary["storage_tb"] == pytest.approx(3.1104)
+    assert summary["disk_count"] == 1
     assert summary["network_mbps"] == 12
     assert summary["switch_speed_mbps"] == 100
     assert summary["switch_count"] == 1
@@ -134,6 +134,38 @@ def test_camera_recorder_hdd_candidates_are_not_mixed(client):
     assert lines["disk"]["candidates"][0]["price_currency"] == "EUR"
     assert any("EUR" in warning and "kur" in warning for warning in result["warnings"])
     assert ids(by_key(preview(client, "ANALOG_CAMERA"))["camera"]) == {analog}
+
+
+def test_tp015a_recorder_uses_smallest_sufficient_channel_class(client):
+    four = product(client, "NVR 4 kanal G2", description="1 SATA; her disk max 8 TB; incoming bandwidth 40 Mbps")
+    eight = product(client, "NVR 8 kanal G2", description="1 SATA; her disk max 8 TB; incoming bandwidth 80 Mbps")
+    product(client, "4 TB Güvenlik HDD", description="4 TB Surveillance HDD")
+
+    four_result = by_key(preview(client, camera_qty=4))["recorder"]
+    five_result = by_key(preview(client, camera_qty=5))["recorder"]
+
+    assert four_result["recommended_product_id"] == four
+    assert five_result["recommended_product_id"] == eight
+
+
+def test_tp015a_four_hghi_cameras_use_one_small_disk_for_thirty_days(client):
+    disk = product(client, "1 TB Güvenlik HDD", description="1 TB Surveillance HDD")
+    result = preview(client, "ANALOG_CAMERA", camera_qty=4, recording_days=30)
+    line = by_key(result)["disk"]
+
+    assert result["summary"]["bitrate_mbps"] == 0.40
+    assert result["summary"]["storage_tb"] == pytest.approx(0.5184)
+    assert result["summary"]["disk_count"] == 1
+    assert result["summary"]["disk_capacity_tb"] == 1.0
+    assert ids(line) == {disk}
+
+
+def test_tp015a_current_camera_generation_precedes_old_reference(client):
+    old = product(client, "DS-2CD1023G0-IUF", display_name="2 MP IP Kamera G0", category="Kamera", technology="IP", description="2 MP IP Kamera", list_price=40)
+    current = product(client, "DS-2CD1023G2-LIUF", display_name="2 MP IP Kamera G2", category="Kamera", technology="IP", description="2 MP IP Kamera", list_price=45)
+    line = by_key(preview(client))["camera"]
+    assert line["recommended_product_id"] == current
+    assert [candidate["id"] for candidate in line["candidates"]][:2] == [current, old]
 
 
 def test_switch_port_and_speed_matching(client):
@@ -319,44 +351,44 @@ def test_tp013b_regression_c_hdd_dynamic_selection_scales_across_scenarios(clien
     line1 = by_key(res1)["disk"]
     assert res1["summary"]["storage_tb"] < 0.5
     assert res1["summary"]["disk_capacity_tb"] == 1.0
-    assert res1["summary"]["disk_count"] == 2
+    assert res1["summary"]["disk_count"] == 1
     assert ids(line1) == {d1}
 
     # Senaryo 2: Orta sistem (4 kamera, 4 MP, 30 g?n) -> ~2.68 TB -> 2 TB disk ? 2 (4 TB >= 2.68 TB)
     res2 = preview(client, "IP_CAMERA", camera_qty=4, resolution="4 MP", recording_days=30)
     line2 = by_key(res2)["disk"]
-    assert 2.5 < res2["summary"]["storage_tb"] < 3.0
-    assert res2["summary"]["disk_capacity_tb"] == 2.0
-    assert res2["summary"]["disk_count"] == 2
-    assert ids(line2) == {d2}
+    assert 3.1 < res2["summary"]["storage_tb"] < 3.12
+    assert res2["summary"]["disk_capacity_tb"] == 4.0
+    assert res2["summary"]["disk_count"] == 1
+    assert ids(line2) == {d4}
 
     # Senaryo 3: 4 TB s?n?r?n? a?an sistem (8 kamera, 4 MP, 30 g?n) -> ~5.37 TB -> 4 TB disk ? 2 (8 TB >= 5.37 TB)
     res3 = preview(client, "IP_CAMERA", camera_qty=8, resolution="4 MP", recording_days=30)
     line3 = by_key(res3)["disk"]
-    assert 5.3 < res3["summary"]["storage_tb"] < 5.5
-    assert res3["summary"]["disk_capacity_tb"] == 4.0
-    assert res3["summary"]["disk_count"] == 2
-    assert ids(line3) == {d4}
+    assert 6.2 < res3["summary"]["storage_tb"] < 6.24
+    assert res3["summary"]["disk_capacity_tb"] == 8.0
+    assert res3["summary"]["disk_count"] == 1
+    assert ids(line3) == {d8}
 
     # Senaryo 4: ?ok kamera / uzun kay?t (16 kamera, 4 MP, 60 g?n) -> ~21.46 TB -> 8 TB disk ? 3 adet (24 TB >= 21.46 TB)
     res4 = preview(client, "IP_CAMERA", camera_qty=16, resolution="4 MP", recording_days=60)
     line4 = by_key(res4)["disk"]
-    assert 21.0 < res4["summary"]["storage_tb"] < 22.0
+    assert 24.8 < res4["summary"]["storage_tb"] < 25.0
     assert res4["summary"]["disk_capacity_tb"] == 8.0
-    assert res4["summary"]["disk_count"] == 3
+    assert res4["summary"]["disk_count"] == 4
     assert ids(line4) == {d8}
 def test_tp013b_regression_c_hdd_empty_catalog_never_silently_defaults_to_4tb(client):
     # Katalogda hiç disk olmadığında sistem sessizce '4 TB Güvenlik Diski' üretmemeli;
     # hesaplanan gerçek ihtiyacı açıkça göstermeli ve uyarı vermelidir.
     res = preview(client, "IP_CAMERA", camera_qty=16, recording_days=60)
     line = by_key(res)["disk"]
-    assert res["summary"]["storage_tb"] == pytest.approx(21.46176)
-    assert res["summary"]["disk_capacity_tb"] == 10.74
-    assert res["summary"]["disk_count"] == 2
+    assert res["summary"]["storage_tb"] == pytest.approx(24.8832)
+    assert res["summary"]["disk_capacity_tb"] == 24.89
+    assert res["summary"]["disk_count"] == 1
     assert res["summary"]["disk_capacity_tb"] * res["summary"]["disk_count"] >= res["summary"]["storage_tb"]
     assert not line["candidates"]
-    assert line["quantity"] == 2
-    assert "10.74 TB" in line["label"]
+    assert line["quantity"] == 1
+    assert "24.89 TB" in line["label"]
     assert not line["label"].startswith("4 TB "), "FAIL: Boş katalogda sessizce 4 TB'a düştü!"
     assert any("uygun aktif katalog diski bulunamadı" in w for w in res["warnings"])
 
@@ -406,9 +438,7 @@ def test_tp013b_3c2_ds7608ni_eliminated_from_analog_recorder_even_if_description
     assert any("DS-7608NI-Q2/8P" in w and "NVR ailesine aittir" in w for w in res_ip["warnings"])
 
 
-def test_tp013b_3c2_1sata_dvrs_eliminated_by_min_2sata_rule(client):
-    """Verify 1-SATA DVRs (DS-7116HGHI-K1 and iDS-7216HQHI-M1/S) are eliminated by 2-SATA rule,
-    falling back to 32ch 2-SATA DVR when no 16ch 2-SATA DVR exists."""
+def test_tp015a_one_sata_dvrs_are_valid_for_one_disk_plan(client):
     product(client, "DS-2CE16D0T-EXIPF", category="Kamera ve Kayıt", brand="Hikvision", description="2 MP Analog Bullet Kamera")
     product(client, "6 TB Güvenlik Diski", category="Kamera ve Kayıt", brand="Seagate", description="6 TB Surveillance HDD")
     product(client, "12V 20A Güç Kaynağı", category="Güç Kaynağı", brand="Genel", description="12V 20A SMPS")
@@ -421,11 +451,8 @@ def test_tp013b_3c2_1sata_dvrs_eliminated_by_min_2sata_rule(client):
     rec_line = by_key(res)["recorder"]
     rec_ids = ids(rec_line)
 
-    # Both 1-SATA 16ch DVRs must be eliminated
-    assert dvr1_1sata not in rec_ids
-    assert dvr2_1sata not in rec_ids
-    # 32ch 2-SATA DVR is the only eligible candidate
-    assert rec_ids == {dvr32_2sata}
+    assert {dvr1_1sata, dvr2_1sata, dvr32_2sata} <= rec_ids
+    assert rec_line["recommended_product_id"] in {dvr1_1sata, dvr2_1sata}
 
 
 def test_tp013b_3c2_16ch_2sata_dvr_selected_over_32ch_when_available(client):
