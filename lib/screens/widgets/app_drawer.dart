@@ -130,6 +130,12 @@ class AppDrawer extends StatelessWidget {
                   route: '/accounting',
                   currentRoute: currentRoute,
                 ),
+                _DrawerItem(
+                  icon: Icons.compare_arrows,
+                  label: 'Fiyat Karşılaştırma',
+                  route: '/quotes/compare',
+                  currentRoute: currentRoute,
+                ),
                 const _DrawerDivider(label: 'TERCİHLER'),
                 _DrawerItem(
                   icon: Icons.devices_other_outlined,

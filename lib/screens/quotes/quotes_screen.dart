@@ -70,7 +70,10 @@ class _QuotesScreenState extends State<QuotesScreen> {
       q.quoteCode ?? '',
       q.customerCompanyName ?? '',
     ].join(' ').toLowerCase();
-    final tokens = _query.toLowerCase().split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    final tokens = _query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty);
     return tokens.every(haystack.contains);
   }
 
@@ -97,22 +100,32 @@ class _QuotesScreenState extends State<QuotesScreen> {
     if (value == 'show') {
       if (context.mounted) context.push('/quotes/${quote.id}');
     } else if (value == 'print') {
-      await QuoteUiActions.printQuote(context, quote: quote, customer: customer);
+      await QuoteUiActions.printQuote(
+        context,
+        quote: quote,
+        customer: customer,
+      );
     } else if (value == 'mail') {
-      await QuoteUiActions.showSendEmailDialog(context, quote: quote, customer: customer);
+      await QuoteUiActions.showSendEmailDialog(
+        context,
+        quote: quote,
+        customer: customer,
+      );
     } else if (value == 'edit') {
       if (context.mounted) context.go('/quotes/${quote.id}/edit');
     } else if (value == 'invoice') {
       await invoices.createFromQuote(quote.id);
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Fatura oluşturuldu')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Fatura oluşturuldu')));
       }
     } else if (value == 'delete') {
       final confirmed = await showDestructiveConfirmDialog(
         context,
         title: 'Teklifi Sil',
-        message: '${quote.title} teklif kaydını silmek istediğinizden emin misiniz?',
+        message:
+            '${quote.title} teklif kaydını silmek istediğinizden emin misiniz?',
       );
       if (!confirmed || !context.mounted) return;
       await quotes.delete(quote.id);
@@ -128,6 +141,13 @@ class _QuotesScreenState extends State<QuotesScreen> {
     return Scaffold(
       appBar: AppOperationAppBar(
         title: 'Teklifler (${filteredItems.length})',
+        actions: [
+          IconButton(
+            tooltip: 'Fiyat Karşılaştırma',
+            onPressed: () => context.push('/quotes/compare'),
+            icon: const Icon(Icons.compare_arrows),
+          ),
+        ],
         parentTitle: 'Panel',
         parentRoute: '/panel',
       ),
@@ -151,8 +171,9 @@ class _QuotesScreenState extends State<QuotesScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
                 itemCount: filteredItems.length + 1,
-                separatorBuilder: (_, index) =>
-                    index == 0 ? const SizedBox(height: 12) : const SizedBox(height: 10),
+                separatorBuilder: (_, index) => index == 0
+                    ? const SizedBox(height: 12)
+                    : const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   if (index == 0) {
                     return _FilterBar(
@@ -195,7 +216,10 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                 color: color.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(16),
                               ),
-                              child: Icon(Icons.request_quote_outlined, color: color),
+                              child: Icon(
+                                Icons.request_quote_outlined,
+                                color: color,
+                              ),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -235,7 +259,9 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                     children: [
                                       _meta(
                                         Icons.event_outlined,
-                                        _date.format(quote.issuedAt ?? quote.createdAt),
+                                        _date.format(
+                                          quote.issuedAt ?? quote.createdAt,
+                                        ),
                                       ),
                                       if (quote.validUntil != null)
                                         _meta(
@@ -320,7 +346,10 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                     ),
                                   ],
                                 ),
-                                _StatusBadge(label: quote.statusLabel, color: color),
+                                _StatusBadge(
+                                  label: quote.statusLabel,
+                                  color: color,
+                                ),
                               ],
                             ),
                           ],
@@ -339,7 +368,10 @@ class _QuotesScreenState extends State<QuotesScreen> {
     children: [
       Icon(icon, size: 14, color: AppTheme.textLight),
       const SizedBox(width: 4),
-      Text(text, style: const TextStyle(fontSize: 12, color: AppTheme.textMedium)),
+      Text(
+        text,
+        style: const TextStyle(fontSize: 12, color: AppTheme.textMedium),
+      ),
     ],
   );
 }
@@ -373,8 +405,9 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summaryColor =
-        filteredCount == 0 ? AppTheme.danger : AppTheme.textMedium;
+    final summaryColor = filteredCount == 0
+        ? AppTheme.danger
+        : AppTheme.textMedium;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -442,7 +475,11 @@ class _FilterChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +492,9 @@ class _FilterChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? color : color.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? color : color.withValues(alpha: 0.2)),
+          border: Border.all(
+            color: selected ? color : color.withValues(alpha: 0.2),
+          ),
         ),
         child: Text(
           label,
@@ -512,7 +551,11 @@ class _StatusBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
       ),
     );
   }
@@ -547,7 +590,10 @@ class _EmptyState extends StatelessWidget {
             child: Icon(icon, size: 32, color: AppTheme.primary),
           ),
           const SizedBox(height: 16),
-          Text(message, style: const TextStyle(color: AppTheme.textMedium, fontSize: 15)),
+          Text(
+            message,
+            style: const TextStyle(color: AppTheme.textMedium, fontSize: 15),
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onAction,
