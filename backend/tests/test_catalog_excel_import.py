@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import zipfile
@@ -159,113 +160,115 @@ def test_parse_imported_rows():
 
 
 
-@pytest.mark.asyncio
-async def test_preview_and_apply_catalog_import(test_setup):
-    session_factory = test_setup["session_factory"]
-    engine = test_setup["engine"]
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+def test_preview_and_apply_catalog_import(test_setup):
+    async def _run():
+        session_factory = test_setup["session_factory"]
+        engine = test_setup["engine"]
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    async with session_factory() as session:
-        # 1. Setup initial product in DB
-        existing_p = Product(
-            name="Mevcut Kamera",
-            sku="CAM-EXISTING-01",
-            category="Kamera",
-            brand="Hikvision",
-            list_price=Decimal("100.00"),
-            price_currency="USD",
-            description="Eski açıklama",
-            barcode="8690000000001",
-            is_active=True,
-        )
-        session.add(existing_p)
-        await session.commit()
+        async with session_factory() as session:
+            # 1. Setup initial product in DB
+            existing_p = Product(
+                name="Mevcut Kamera",
+                sku="CAM-EXISTING-01",
+                category="Kamera",
+                brand="Hikvision",
+                list_price=Decimal("100.00"),
+                price_currency="USD",
+                description="Eski açıklama",
+                barcode="8690000000001",
+                is_active=True,
+            )
+            session.add(existing_p)
+            await session.commit()
 
-        # 2. Test rows: 1 changed, 1 new, 1 error
-        test_rows = [
-            {
-                "_row_number": 2,
-                "category": "Kamera",
-                "brand": "Hikvision",
-                "sku": "CAM-EXISTING-01",
-                "name": "Mevcut Kamera",
-                "list_price": 150.0,
-                "price_currency": "USD",
-                "description": "Yeni güncel açıklama",
-            },
-            {
-                "_row_number": 3,
-                "category": "Kamera",
-                "brand": "Dahua",
-                "sku": "CAM-NEW-02",
-                "name": "Yeni Dahua Kamera",
-                "list_price": 85.0,
-                "price_currency": "USD",
-                "description": "Yeni ürün",
-            },
-            {
-                "_row_number": 4,
-                "_error": "Model / SKU boş",
-                "category": "Kamera",
-                "brand": "Marka",
-                "sku": "",
-                "name": "Model Yok",
-                "list_price": 50.0,
-            },
-        ]
+            # 2. Test rows: 1 changed, 1 new, 1 error
+            test_rows = [
+                {
+                    "_row_number": 2,
+                    "category": "Kamera",
+                    "brand": "Hikvision",
+                    "sku": "CAM-EXISTING-01",
+                    "name": "Mevcut Kamera",
+                    "list_price": 150.0,
+                    "price_currency": "USD",
+                    "description": "Yeni güncel açıklama",
+                },
+                {
+                    "_row_number": 3,
+                    "category": "Kamera",
+                    "brand": "Dahua",
+                    "sku": "CAM-NEW-02",
+                    "name": "Yeni Dahua Kamera",
+                    "list_price": 85.0,
+                    "price_currency": "USD",
+                    "description": "Yeni ürün",
+                },
+                {
+                    "_row_number": 4,
+                    "_error": "Model / SKU boş",
+                    "category": "Kamera",
+                    "brand": "Marka",
+                    "sku": "",
+                    "name": "Model Yok",
+                    "list_price": 50.0,
+                },
+            ]
 
-        report = await preview_catalog_import(session, test_rows)
-        assert report["total_rows"] == 3
-        assert report["guncellenecek_count"] == 1
-        assert report["eklenecek_count"] == 1
-        assert report["hatali_count"] == 1
+            report = await preview_catalog_import(session, test_rows)
+            assert report["total_rows"] == 3
+            assert report["guncellenecek_count"] == 1
+            assert report["eklenecek_count"] == 1
+            assert report["hatali_count"] == 1
 
-        # 3. Apply changes
-        result = await apply_catalog_import(session, report["rows"])
-        assert result["success"] is True
-        assert result["added_count"] == 1
-        assert result["updated_count"] == 1
+            # 3. Apply changes
+            result = await apply_catalog_import(session, report["rows"])
+            assert result["success"] is True
+            assert result["added_count"] == 1
+            assert result["updated_count"] == 1
 
-        # 4. Verify updated product in DB
-        updated = await session.get(Product, existing_p.id)
-        assert float(updated.list_price) == 150.0
-        assert updated.description == "Yeni güncel açıklama"
+            # 4. Verify updated product in DB
+            updated = await session.get(Product, existing_p.id)
+            assert float(updated.list_price) == 150.0
+            assert updated.description == "Yeni güncel açıklama"
 
-        # 5. Verify newly added product in DB
-        res = await session.execute(select(Product).where(Product.sku == "CAM-NEW-02"))
-        new_prod = res.scalar_one_or_none()
-        assert new_prod is not None
-        assert new_prod.brand == "Dahua"
-        assert float(new_prod.list_price) == 85.0
+            # 5. Verify newly added product in DB
+            res = await session.execute(select(Product).where(Product.sku == "CAM-NEW-02"))
+            new_prod = res.scalar_one_or_none()
+            assert new_prod is not None
+            assert new_prod.brand == "Dahua"
+            assert float(new_prod.list_price) == 85.0
 
-        # 6. Test Idempotency: Preview again should show 0 EKLENECEK, 0 GÜNCELLENECEK, 2 ATLANACAK
-        test_rows_idempotent = [
-            {
-                "_row_number": 2,
-                "category": "Kamera",
-                "brand": "Hikvision",
-                "sku": "CAM-EXISTING-01",
-                "name": "Mevcut Kamera",
-                "list_price": 150.0,
-                "price_currency": "USD",
-                "description": "Yeni güncel açıklama",
-            },
-            {
-                "_row_number": 3,
-                "category": "Kamera",
-                "brand": "Dahua",
-                "sku": "CAM-NEW-02",
-                "name": "Yeni Dahua Kamera",
-                "list_price": 85.0,
-                "price_currency": "USD",
-                "description": "Yeni ürün",
-            },
-        ]
-        second_report = await preview_catalog_import(session, test_rows_idempotent)
-        assert second_report["eklenecek_count"] == 0
-        assert second_report["guncellenecek_count"] == 0
-        assert second_report["atlanacak_count"] == 2
+            # 6. Test Idempotency: Preview again should show 0 EKLENECEK, 0 GÜNCELLENECEK, 2 ATLANACAK
+            test_rows_idempotent = [
+                {
+                    "_row_number": 2,
+                    "category": "Kamera",
+                    "brand": "Hikvision",
+                    "sku": "CAM-EXISTING-01",
+                    "name": "Mevcut Kamera",
+                    "list_price": 150.0,
+                    "price_currency": "USD",
+                    "description": "Yeni güncel açıklama",
+                },
+                {
+                    "_row_number": 3,
+                    "category": "Kamera",
+                    "brand": "Dahua",
+                    "sku": "CAM-NEW-02",
+                    "name": "Yeni Dahua Kamera",
+                    "list_price": 85.0,
+                    "price_currency": "USD",
+                    "description": "Yeni ürün",
+                },
+            ]
+            second_report = await preview_catalog_import(session, test_rows_idempotent)
+            assert second_report["eklenecek_count"] == 0
+            assert second_report["guncellenecek_count"] == 0
+            assert second_report["atlanacak_count"] == 2
+
+    asyncio.run(_run())
 
 
 def test_api_import_preview_and_apply_e2e(test_setup):
