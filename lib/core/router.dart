@@ -28,6 +28,7 @@ import '../screens/invoices/invoices_screen.dart';
 import '../screens/invoices/invoice_detail_screen.dart';
 import '../screens/invoices/invoice_form_screen.dart';
 import '../screens/projects/projects_screen.dart';
+import '../screens/accounting/accounting_screen.dart';
 
 GoRouter buildRouter(BuildContext context) {
   final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -118,6 +119,7 @@ GoRouter buildRouter(BuildContext context) {
       ),
       GoRoute(path: '/quotes', builder: (_, _) => const QuotesScreen()),
       GoRoute(path: '/projects', builder: (_, _) => const ProjectsScreen()),
+      GoRoute(path: '/accounting', builder: (_, _) => const AccountingScreen()),
       GoRoute(path: '/quotes/new', builder: (_, _) => const QuoteFormScreen()),
       GoRoute(
         path: '/quotes/:id/edit',
