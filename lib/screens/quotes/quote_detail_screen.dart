@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -5,11 +6,15 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/app_theme.dart';
+import '../../core/browser_file_download.dart';
+import '../../core/desktop_file_saver.dart';
 import '../../models/customer.dart';
 import '../../models/quote.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/quote_provider.dart';
+import '../../services/quote_excel_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
@@ -73,6 +78,8 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
         quote: quote,
         customer: customer,
       );
+    } else if (value == 'excel') {
+      await _exportExcel(quote, customer);
     } else if (value == 'mail') {
       await QuoteUiActions.showSendEmailDialog(
         context,
@@ -86,15 +93,19 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
         final newRev = await quotes.createRevision(quote.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${newRev.quoteCode ?? 'Yeni revizyon'} oluşturuldu')),
+            SnackBar(
+              content: Text(
+                '${newRev.quoteCode ?? 'Yeni revizyon'} oluşturuldu',
+              ),
+            ),
           );
           context.push('/quotes/${newRev.id}/edit');
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(parseApiError(e))),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(parseApiError(e))));
         }
       }
     } else if (value == 'invoice') {
@@ -117,6 +128,67 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       await quotes.delete(quote.id);
       if (mounted) {
         _goBack();
+      }
+    }
+  }
+
+  Future<void> _exportExcel(Quote quote, Customer? customer) async {
+    final auth = context.read<AuthProvider>();
+    try {
+      final bytes = QuoteExcelService.buildQuoteXlsx(
+        quote: quote,
+        customer: customer,
+        user: auth.user,
+      );
+      final filename = QuoteExcelService.safeFileName(quote, customer);
+
+      if (kIsWeb) {
+        final downloaded = await downloadFile(
+          bytes,
+          filename,
+          mimeType:
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                downloaded
+                    ? 'Excel teklif dosyası indirildi: $filename'
+                    : 'Excel dosyası indirilemedi',
+              ),
+            ),
+          );
+        }
+      } else {
+        final savedPath = await DesktopFileSaver.saveFileToDownloads(
+          bytes,
+          filename,
+        );
+        if (mounted) {
+          if (savedPath != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Excel dosyası kaydedildi: $savedPath'),
+                action: SnackBarAction(
+                  label: 'Aç',
+                  onPressed: () => DesktopFileSaver.openFile(savedPath),
+                ),
+                duration: const Duration(seconds: 6),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Excel dosyası kaydedilemedi')),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Excel oluşturulamadı: $e')),
+        );
       }
     }
   }
@@ -171,6 +243,13 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                 child: ActionMenuRow(
                   icon: Icons.print_outlined,
                   label: 'Teklif Çıktısı',
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'excel',
+                child: ActionMenuRow(
+                  icon: Icons.table_chart_outlined,
+                  label: 'Excel Çıktısı',
                 ),
               ),
               const PopupMenuItem(
@@ -246,7 +325,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                       value: '${_currency.format(quote.totalAmount)} ₺',
                     ),
                     AppIntroStatCard(
-                      label: 'Toplam USD',
+                      label: 'USD karşılığı',
                       value: '${_currency.format(quote.totalAmountUsd)} USD',
                     ),
                   ],
@@ -381,6 +460,12 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                         ? _currency.format(quote.exchangeRate!)
                         : '-',
                   ),
+                  if (quote.eurExchangeRate != null)
+                    _InfoPanel(
+                      label: 'EUR/TRY',
+                      value:
+                          '${_currency.format(quote.eurExchangeRate!)} • ${quote.eurExchangeRateDate == null ? '-' : _date.format(quote.eurExchangeRateDate!)} • ${quote.eurExchangeRateSource ?? '-'}',
+                    ),
                   _InfoPanel(
                     label: 'Kur Tarihi',
                     value: quote.exchangeRateDate == null
@@ -427,11 +512,11 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                           _MiniPill('Kod ${item.productCode ?? '-'}'),
                           _MiniPill('Miktar ${item.quantity} ${item.unit}'),
                           _MiniPill(
-                            'Birim ${_currency.format(item.unitPriceUsd)} USD',
+                            'Birim ${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
                           ),
                           _MiniPill('KDV %${item.vatRate}'),
                           _MiniPill(
-                            'Toplam ${_currency.format(item.totalPriceUsd)} USD',
+                            'Toplam ${_currency.format(item.nativeTotalPrice)} ${item.priceCurrency}',
                           ),
                           _MiniPill(
                             'TL Karşılık ${_currency.format(item.totalPrice)} ₺',
@@ -449,8 +534,15 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                 ),
                 child: Column(
                   children: [
+                    for (final entry in quote.nativeTotals.entries) ...[
+                      _SummaryRow(
+                        '${entry.key} kalemleri (KDV dahil)',
+                        '${_currency.format(entry.value)} ${entry.key}',
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     _SummaryRow(
-                      'Ara Toplam (USD)',
+                      'Ara Toplam (USD karşılığı)',
                       '${_currency.format(quote.subtotalUsd)} USD',
                     ),
                     const SizedBox(height: 8),
@@ -460,7 +552,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     _SummaryRow(
-                      'KDV (USD)',
+                      'KDV (USD karşılığı)',
                       '${_currency.format(quote.vatTotalUsd)} USD',
                     ),
                     const SizedBox(height: 8),
@@ -470,7 +562,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                     ),
                     const Divider(height: 24),
                     _SummaryRow(
-                      'Genel Toplam (USD)',
+                      'Genel Toplam (USD karşılığı)',
                       '${_currency.format(quote.totalAmountUsd)} USD',
                     ),
                     const Divider(height: 24),
