@@ -5,6 +5,12 @@ class QuoteItem {
   final double quantity;
   final String unit;
   final double unitPriceUsd;
+  final double? listPriceUsd;
+  final String priceCurrency;
+  final double? sourceListPrice;
+  final double? sourceUnitPrice;
+  final double? sourceTotalPrice;
+  final double discountRate;
   final double unitPrice;
   final double vatRate;
   final double totalPriceUsd;
@@ -17,12 +23,23 @@ class QuoteItem {
     required this.quantity,
     required this.unit,
     required this.unitPriceUsd,
+    this.listPriceUsd,
+    this.priceCurrency = 'USD',
+    this.sourceListPrice,
+    this.sourceUnitPrice,
+    this.sourceTotalPrice,
+    this.discountRate = 0,
     required this.unitPrice,
     required this.vatRate,
     required this.totalPriceUsd,
     required this.totalPrice,
   });
 
+  double get nativeUnitPrice => sourceUnitPrice ?? unitPriceUsd;
+  double get nativeListPrice =>
+      sourceListPrice ?? listPriceUsd ?? nativeUnitPrice;
+  double get nativeTotalPrice => sourceTotalPrice ?? totalPriceUsd;
+  double get nativeSubtotal => quantity * nativeUnitPrice;
   double get subtotal => quantity * unitPrice;
   double get subtotalUsd => quantity * unitPriceUsd;
   double get vatAmount => totalPrice - subtotal;
@@ -31,6 +48,12 @@ class QuoteItem {
   factory QuoteItem.fromJson(Map<String, dynamic> json) => QuoteItem(
     id: json['id'],
     productCode: json['product_code'],
+    priceCurrency: json['price_currency'] as String? ?? 'USD',
+    sourceListPrice: (json['source_list_price'] as num?)?.toDouble(),
+    sourceUnitPrice: (json['source_unit_price'] as num?)?.toDouble(),
+    sourceTotalPrice: (json['source_total_price'] as num?)?.toDouble(),
+    listPriceUsd: (json['list_price_usd'] as num?)?.toDouble(),
+    discountRate: (json['discount_rate'] as num?)?.toDouble() ?? 0,
     description: json['description'],
     quantity: (json['quantity'] as num).toDouble(),
     unit: (json['unit'] ?? 'Adet') as String,
@@ -60,6 +83,11 @@ class QuoteItem {
     'quantity': quantity,
     'unit': unit,
     'unit_price_usd': unitPriceUsd,
+    'price_currency': priceCurrency,
+    if (sourceListPrice != null) 'source_list_price': sourceListPrice,
+    if (sourceUnitPrice != null) 'source_unit_price': sourceUnitPrice,
+    if (listPriceUsd != null) 'list_price_usd': listPriceUsd,
+    'discount_rate': discountRate,
     'vat_rate': vatRate,
   };
 }
@@ -87,6 +115,9 @@ class Quote {
   final double vatTotal;
   final double totalAmountUsd;
   final double totalAmount;
+  final double? eurExchangeRate;
+  final DateTime? eurExchangeRateDate;
+  final String? eurExchangeRateSource;
   final double? exchangeRate;
   final DateTime? exchangeRateDate;
   final String? exchangeRateSource;
@@ -126,6 +157,9 @@ class Quote {
     required this.vatTotal,
     required this.totalAmountUsd,
     required this.totalAmount,
+    this.eurExchangeRate,
+    this.eurExchangeRateDate,
+    this.eurExchangeRateSource,
     this.exchangeRate,
     this.exchangeRateDate,
     this.exchangeRateSource,
@@ -183,6 +217,11 @@ class Quote {
                 (json['total_amount_try'] as num?) ??
                 0)
             .toDouble(),
+    eurExchangeRate: (json['eur_exchange_rate'] as num?)?.toDouble(),
+    eurExchangeRateDate: DateTime.tryParse(
+      json['eur_exchange_rate_date'] as String? ?? '',
+    ),
+    eurExchangeRateSource: json['eur_exchange_rate_source'] as String?,
     exchangeRate: (json['exchange_rate'] as num?)?.toDouble(),
     exchangeRateDate: json['exchange_rate_date'] != null
         ? DateTime.parse(json['exchange_rate_date'])
@@ -215,6 +254,19 @@ class Quote {
     'rejected': 'Reddedildi',
     'expired': 'Süresi Doldu',
   };
+
+  bool get hasForeignCurrency => items.any((i) => i.priceCurrency != 'USD');
+  Map<String, double> get nativeTotals {
+    final result = <String, double>{};
+    for (final item in items) {
+      result.update(
+        item.priceCurrency,
+        (value) => value + item.nativeTotalPrice,
+        ifAbsent: () => item.nativeTotalPrice,
+      );
+    }
+    return result;
+  }
 
   String get statusLabel => statusLabels[status] ?? status;
   bool get hasExchangeRate => exchangeRate != null && exchangeRate! > 0;
