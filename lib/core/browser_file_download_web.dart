@@ -4,13 +4,21 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 Future<bool> downloadPdfFileImpl(Uint8List bytes, String filename) async {
-  final pdfFile = web.Blob(
+  return downloadFileImpl(bytes, filename, mimeType: 'application/pdf');
+}
+
+Future<bool> downloadFileImpl(
+  Uint8List bytes,
+  String filename, {
+  String mimeType = 'application/octet-stream',
+}) async {
+  final file = web.Blob(
     [bytes.toJS].toJS,
-    web.BlobPropertyBag(type: 'application/pdf'),
+    web.BlobPropertyBag(type: mimeType),
   );
-  final pdfUrl = web.URL.createObjectURL(pdfFile);
+  final url = web.URL.createObjectURL(file);
   final link = web.HTMLAnchorElement()
-    ..href = pdfUrl
+    ..href = url
     ..download = filename
     ..style.display = 'none';
 
