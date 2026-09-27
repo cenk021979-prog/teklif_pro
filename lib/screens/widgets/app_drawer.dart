@@ -118,6 +118,12 @@ class AppDrawer extends StatelessWidget {
                   route: '/invoices',
                   currentRoute: currentRoute,
                 ),
+                _DrawerItem(
+                  icon: Icons.folder_copy_outlined,
+                  label: 'Projeler',
+                  route: '/projects',
+                  currentRoute: currentRoute,
+                ),
                 const _DrawerDivider(label: 'TERCİHLER'),
                 _DrawerItem(
                   icon: Icons.devices_other_outlined,

@@ -123,14 +123,13 @@ void main() {
       expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
 
-    test('buildQuotePdf renders successfully for all 3 styles', () async {
-      final quote = createTestQuote(
-        taxOffice: 'Mecidiyekoy',
-        taxNumber: '9876543210',
-        email: 'acme@example.com',
-      );
-
-      for (final style in QuotePdfStyle.values) {
+    for (final style in QuotePdfStyle.values) {
+      test('buildQuotePdf renders successfully for ${style.name}', () async {
+        final quote = createTestQuote(
+          taxOffice: 'Mecidiyekoy',
+          taxNumber: '9876543210',
+          email: 'acme@example.com',
+        );
         final bytes = await QuoteDocumentService.buildQuotePdf(
           quote: quote,
           customer: testCustomer,
@@ -140,8 +139,8 @@ void main() {
 
         expect(bytes, isNotEmpty, reason: 'Style ${style.name} should generate valid bytes');
         expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-      }
-    });
+      });
+    }
 
     test('buildQuotePdf handles empty customer and tax details safely', () async {
       final quote = createTestQuote(taxOffice: null, taxNumber: null, email: null);
@@ -234,6 +233,7 @@ void main() {
         '16 Kanal Acusense HD-TVI Kayıt Cihazı (4MP Lite, 2xSATA)',
       );
 
+      // Küçük noktalama/boşluk farkı ile aynı olan metinler de tek satıra düşer
       const punctDiffDesc =
           'Harici 1080p IR Bullet Kamera (ColorVu)\nHarici 1080p IR Bullet Kamera ColorVu.';
       expect(

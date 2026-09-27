@@ -7,6 +7,8 @@ import '../core/branding.dart';
 import '../models/customer.dart';
 import '../models/product.dart';
 import '../models/quote.dart';
+import '../models/project_document.dart';
+import 'pdf/quote_document_kind.dart';
 import '../models/user.dart';
 import 'pdf/quote_pdf_style.dart';
 
@@ -14,14 +16,36 @@ class QuoteDocumentService {
   static final DateFormat _dateFormat = DateFormat('dd.MM.yyyy', 'tr_TR');
   static final NumberFormat _currency = NumberFormat('#,##0.00', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
+  static pw.ThemeData? _loadedTheme;
 
   static Future<Uint8List> buildQuotePdf({
     required Quote quote,
     required Customer? customer,
     required User? user,
     QuotePdfStyle style = QuotePdfStyle.kurumsal,
+    QuoteDocumentKind kind = QuoteDocumentKind.offer,
   }) async {
     final document = pw.Document();
+    await _appendQuote(
+      document,
+      quote: quote,
+      customer: customer,
+      user: user,
+      style: style,
+      kind: kind,
+    );
+    return document.save();
+  }
+
+  static Future<void> _appendQuote(
+    pw.Document document, {
+    required Quote quote,
+    required Customer? customer,
+    required User? user,
+    required QuotePdfStyle style,
+    required QuoteDocumentKind kind,
+    String? sectionTitle,
+  }) async {
     final logoBytes = await rootBundle.load(Branding.logoAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
     final theme = await _loadTheme();
@@ -64,7 +88,7 @@ class QuoteDocumentService {
           margin: const pw.EdgeInsets.only(top: 8),
           alignment: pw.Alignment.centerRight,
           child: pw.Text(
-            'Sayfa ${context.pageNumber} / ${context.pagesCount}',
+            '${kind.heading} • ${quote.quoteCode ?? '-'} • Sayfa ${context.pageNumber} / ${context.pagesCount}',
             style: pw.TextStyle(
               fontSize: config.smallFontSize,
               color: PdfColors.grey700,
@@ -72,6 +96,22 @@ class QuoteDocumentService {
           ),
         ),
         build: (context) => [
+          pw.Text(
+            kind.heading,
+            style: pw.TextStyle(
+              fontSize: 20,
+              fontWeight: pw.FontWeight.bold,
+              color: config.primaryColor,
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            sectionTitle ?? quote.title,
+            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+          ),
+          if (sectionTitle != null)
+            pw.Text(quote.title, style: pw.TextStyle(fontSize: 10)),
+          pw.SizedBox(height: 10),
           pw.Container(
             padding: pw.EdgeInsets.all(config.compactRows ? 12 : 16),
             decoration: pw.BoxDecoration(
@@ -144,12 +184,6 @@ class QuoteDocumentService {
                                       fontSize: config.smallFontSize + 1.5,
                                     ),
                                   ),
-                                pw.Text(
-                                  'Web: ${Branding.website}',
-                                  style: pw.TextStyle(
-                                    fontSize: config.smallFontSize + 1.5,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
@@ -181,13 +215,15 @@ class QuoteDocumentService {
                           config,
                         ),
                         _infoRow(
-                          'Teklif No',
+                          kind == QuoteDocumentKind.proforma
+                              ? 'Kaynak Teklif'
+                              : 'Teklif No',
                           quote.quoteCode ?? '-',
                           config,
                           boldValue: true,
                         ),
                         _infoRow(
-                          'TCMB USD/TRY',
+                          'USD/TRY',
                           quote.hasExchangeRate
                               ? _currency.format(quote.exchangeRate!)
                               : '-',
@@ -200,6 +236,20 @@ class QuoteDocumentService {
                               : _formatDate(quote.exchangeRateDate!),
                           config,
                         ),
+                        if (quote.eurExchangeRate != null) ...[
+                          _infoRow(
+                            'EUR/TRY',
+                            _currency.format(quote.eurExchangeRate!),
+                            config,
+                          ),
+                          _infoRow(
+                            'EUR kur tarihi',
+                            quote.eurExchangeRateDate == null
+                                ? '-'
+                                : _formatDate(quote.eurExchangeRateDate!),
+                            config,
+                          ),
+                        ],
                         _infoRow(
                           'Geçerlilik',
                           quote.validUntil == null
@@ -258,7 +308,7 @@ class QuoteDocumentService {
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           _conditionLine(
-                            'Kalem fiyatları USD ve KDV hariç girilir. TL karşılıklar TCMB USD/TRY kuru ile hesaplanır.',
+                            'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir. TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
                             config,
                           ),
                           _conditionLine(
@@ -267,6 +317,11 @@ class QuoteDocumentService {
                                 : 'Fiyatlara KDV dahil değildir.',
                             config,
                           ),
+                          if (quote.eurExchangeRate != null)
+                            _conditionLine(
+                              'EUR kur kaynağı: ${quote.eurExchangeRateSource ?? '-'}',
+                              config,
+                            ),
                           if ((quote.exchangeRateSource ?? '')
                               .trim()
                               .isNotEmpty)
@@ -280,7 +335,10 @@ class QuoteDocumentService {
                               config,
                             ),
                           if ((quote.paymentTerms ?? '').trim().isNotEmpty)
-                            _conditionLine('Ödeme: ${quote.paymentTerms}.', config),
+                            _conditionLine(
+                              'Ödeme: ${quote.paymentTerms}.',
+                              config,
+                            ),
                           if (quote.validUntil != null)
                             _conditionLine(
                               'Teklif geçerlilik süresi: ${_formatDate(quote.validUntil!)}.',
@@ -289,7 +347,10 @@ class QuoteDocumentService {
                           if ((quote.termsAndConditions ?? '')
                               .trim()
                               .isNotEmpty)
-                            _conditionLine(quote.termsAndConditions!.trim(), config),
+                            _conditionLine(
+                              quote.termsAndConditions!.trim(),
+                              config,
+                            ),
                           if ((quote.notes ?? '').trim().isNotEmpty)
                             _conditionLine(quote.notes!.trim(), config),
                         ],
@@ -301,39 +362,51 @@ class QuoteDocumentService {
               pw.SizedBox(width: 14),
               pw.Expanded(
                 flex: 2,
-                child: pw.Table(
-                  border: pw.TableBorder.all(
-                    color: config.gridColor,
-                    width: config.gridLineWidth,
+                // Intrinsic column widths can sum a fraction above the flex
+                // allocation. Clamp the outer box without scaling its content.
+                child: pw.LimitedBox(
+                  child: pw.Table(
+                    border: pw.TableBorder.all(
+                      color: config.gridColor,
+                      width: config.gridLineWidth,
+                    ),
+                    children: [
+                      if (quote.hasForeignCurrency)
+                        for (final entry in quote.nativeTotals.entries)
+                          _summaryRow(
+                            '${entry.key} kalemleri (KDV dahil)',
+                            entry.value,
+                            config,
+                            currency: entry.key,
+                          ),
+                      _summaryRow(
+                        'Ara Toplam (USD karşılığı)',
+                        quote.subtotalUsd,
+                        config,
+                        currency: 'USD',
+                      ),
+                      _summaryRow('Ara Toplam (TL)', quote.subtotal, config),
+                      _summaryRow(
+                        'KDV (USD karşılığı)',
+                        quote.vatTotalUsd,
+                        config,
+                        currency: 'USD',
+                      ),
+                      _summaryRow('Toplam KDV (TL)', quote.vatTotal, config),
+                      _summaryRow(
+                        'Genel Toplam (USD karşılığı)',
+                        quote.totalAmountUsd,
+                        config,
+                        currency: 'USD',
+                      ),
+                      _summaryRow(
+                        'Genel Toplam (TL)',
+                        quote.totalAmount,
+                        config,
+                        highlighted: true,
+                      ),
+                    ],
                   ),
-                  children: [
-                    _summaryRow(
-                      'Ara Toplam (USD)',
-                      quote.subtotalUsd,
-                      config,
-                      currency: 'USD',
-                    ),
-                    _summaryRow('Ara Toplam (TL)', quote.subtotal, config),
-                    _summaryRow(
-                      'Toplam KDV (USD)',
-                      quote.vatTotalUsd,
-                      config,
-                      currency: 'USD',
-                    ),
-                    _summaryRow('Toplam KDV (TL)', quote.vatTotal, config),
-                    _summaryRow(
-                      'Genel Toplam (USD)',
-                      quote.totalAmountUsd,
-                      config,
-                      currency: 'USD',
-                    ),
-                    _summaryRow(
-                      'Genel Toplam (TL)',
-                      quote.totalAmount,
-                      config,
-                      highlighted: true,
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -351,11 +424,189 @@ class QuoteDocumentService {
         ],
       ),
     );
+  }
 
+  static Future<Uint8List> buildProjectPdf({
+    required ProjectDocument snapshot,
+    required User? user,
+    QuotePdfStyle style = QuotePdfStyle.kurumsal,
+    QuoteDocumentKind kind = QuoteDocumentKind.offer,
+  }) async {
+    if (snapshot.sections.isEmpty) {
+      throw ArgumentError('Belge için en az bir aktif alt teklif gereklidir.');
+    }
+    final project = snapshot.project;
+    final document = pw.Document();
+    final config = style.config;
+    final theme = await _loadTheme();
+    final totalTry = snapshot.sections.fold(
+      0.0,
+      (v, s) => v + s.quote.totalAmount,
+    );
+    final totalUsd = snapshot.sections.fold(
+      0.0,
+      (v, s) => v + s.quote.totalAmountUsd,
+    );
+    document.addPage(
+      pw.MultiPage(
+        pageTheme: pw.PageTheme(
+          theme: theme,
+          margin: pw.EdgeInsets.all(config.pageMargin),
+        ),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Proje #${project.id} • ${kind.heading} • Sayfa ${context.pageNumber} / ${context.pagesCount}',
+            style: pw.TextStyle(fontSize: config.smallFontSize),
+          ),
+        ),
+        build: (_) => [
+          pw.Text(
+            user?.companyName ?? Branding.companyName,
+            style: pw.TextStyle(fontSize: 15, color: config.primaryColor),
+          ),
+          pw.SizedBox(height: 16),
+          pw.Text(
+            kind == QuoteDocumentKind.proforma
+                ? 'PROJE PROFORMA'
+                : 'PROJE TEKLİFİ',
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Text(project.title, style: pw.TextStyle(fontSize: 16)),
+          pw.SizedBox(height: 10),
+          pw.Text(
+            'Proje #${project.id} • ${project.statusLabel}${project.isActive ? '' : ' • Arşiv'}',
+          ),
+          pw.Text(
+            'Müşteri: ${snapshot.sections.first.quote.customerCompanyName ?? '-'}',
+          ),
+          if ((project.description ?? '').isNotEmpty) ...[
+            pw.SizedBox(height: 10),
+            pw.Text(project.description!),
+          ],
+          pw.SizedBox(height: 18),
+          _sectionTitle('Alt Teklif Özeti', config),
+          pw.Table(
+            border: pw.TableBorder.all(
+              color: config.gridColor,
+              width: config.gridLineWidth,
+            ),
+            columnWidths: const {
+              0: pw.FixedColumnWidth(22),
+              1: pw.FlexColumnWidth(3),
+              2: pw.FlexColumnWidth(2),
+              3: pw.FlexColumnWidth(1.6),
+              4: pw.FlexColumnWidth(1.8),
+            },
+            children: [
+              pw.TableRow(
+                repeat: true,
+                decoration: pw.BoxDecoration(color: config.tableHeaderBg),
+                children: [
+                  for (final text in [
+                    'No',
+                    'Bölüm',
+                    'Teklif / Durum',
+                    'USD karşılığı',
+                    'TL karşılığı',
+                  ])
+                    _headerCell(text, config),
+                ],
+              ),
+              for (var i = 0; i < snapshot.sections.length; i++)
+                pw.TableRow(
+                  children: [
+                    _cell('${i + 1}', config),
+                    _cell(snapshot.sections[i].title, config),
+                    _cell(
+                      '${snapshot.sections[i].quote.quoteCode ?? '-'}\n${snapshot.sections[i].quote.statusLabel}',
+                      config,
+                    ),
+                    _cell(
+                      _currency.format(
+                        snapshot.sections[i].quote.totalAmountUsd,
+                      ),
+                      config,
+                      align: pw.TextAlign.right,
+                    ),
+                    _cell(
+                      _currency.format(snapshot.sections[i].quote.totalAmount),
+                      config,
+                      align: pw.TextAlign.right,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          pw.SizedBox(height: 16),
+          pw.Table(
+            border: pw.TableBorder.all(
+              color: config.gridColor,
+              width: config.gridLineWidth,
+            ),
+            children: [
+              for (final entry in snapshot.nativeTotals.entries)
+                _summaryRow(
+                  '${entry.key} kalemleri (KDV dahil)',
+                  entry.value,
+                  config,
+                  currency: entry.key,
+                ),
+              _summaryRow(
+                'Genel Toplam (USD karşılığı)',
+                totalUsd,
+                config,
+                currency: 'USD',
+              ),
+              _summaryRow(
+                'Genel Toplam (TL)',
+                totalTry,
+                config,
+                highlighted: true,
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 12),
+          pw.Text(project.totalsNote, style: pw.TextStyle(fontSize: 9)),
+          if (project.missingExchangeRateCount > 0)
+            pw.Text(
+              '${project.missingExchangeRateCount} alt teklifin kuru eksik; TL toplamı eksiktir.',
+              style: pw.TextStyle(fontSize: 10, color: PdfColors.red700),
+            ),
+          if (project.excludedQuoteCount > 0)
+            pw.Text(
+              '${project.excludedQuoteCount} pasif alt teklif bu belgede ve toplamlarda yer almaz.',
+              style: pw.TextStyle(fontSize: 9),
+            ),
+          pw.SizedBox(height: 10),
+          pw.Text(
+            'Her alt teklifin kayıtlı fiyatı, müşteri bilgisi ve kuru kendi bölümünde gösterilir.',
+            style: pw.TextStyle(fontSize: 9),
+          ),
+        ],
+      ),
+    );
+    for (var i = 0; i < snapshot.sections.length; i++) {
+      final section = snapshot.sections[i];
+      await _appendQuote(
+        document,
+        quote: section.quote,
+        customer: null,
+        user: user,
+        style: style,
+        kind: kind,
+        sectionTitle: '${i + 1}. ${section.title}',
+      );
+    }
     return document.save();
   }
 
   static Future<pw.ThemeData> _loadTheme() {
+    // Once loaded, return the value through the caller's async zone rather than
+    // reusing the initialization Future (which can belong to a completed zone).
+    final theme = _loadedTheme;
+    if (theme != null) return Future.value(theme);
     return _themeFuture ??= () async {
       final baseFont = pw.Font.ttf(
         await rootBundle.load('assets/fonts/noto/NotoSans-Regular.ttf'),
@@ -363,7 +614,10 @@ class QuoteDocumentService {
       final boldFont = pw.Font.ttf(
         await rootBundle.load('assets/fonts/noto/NotoSans-Bold.ttf'),
       );
-      return pw.ThemeData.withFont(base: baseFont, bold: boldFont);
+      return _loadedTheme = pw.ThemeData.withFont(
+        base: baseFont,
+        bold: boldFont,
+      );
     }();
   }
 
@@ -381,7 +635,7 @@ class QuoteDocumentService {
           _headerCell('Ürün / Hizmet Adı', config),
           _headerCell('Miktar', config),
           _headerCell('Birim', config),
-          _headerCell('Birim USD', config),
+          _headerCell('Birim Fiyat', config),
           _headerCell('Birim TL', config),
           _headerCell('KDV', config),
           _headerCell('Toplam TL', config),
@@ -398,16 +652,16 @@ class QuoteDocumentService {
               : null,
           children: [
             _cell('${i + 1}', config, align: pw.TextAlign.center),
+            _cell(formatProductCode(item.productCode, item.description), config, align: pw.TextAlign.center),
+            _cell(formatDescription(item.description), config),
             _cell(
-              formatProductCode(item.productCode, item.description),
+              _currency.format(item.quantity),
               config,
               align: pw.TextAlign.center,
             ),
-            _cell(formatDescription(item.description), config),
-            _cell(_currency.format(item.quantity), config, align: pw.TextAlign.center),
             _cell(item.unit, config, align: pw.TextAlign.center),
             _cell(
-              '${_currency.format(item.unitPriceUsd)} USD',
+              '${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
               config,
               align: pw.TextAlign.right,
             ),
@@ -460,7 +714,8 @@ class QuoteDocumentService {
         decoration: pw.BoxDecoration(
           color: config.tableHeaderBg == const PdfColor.fromInt(0xFF1F5EA8)
               ? const PdfColor.fromInt(0xFFECECEC)
-              : (config.alternateRowColor ?? const PdfColor.fromInt(0xFFF1F5F9)),
+              : (config.alternateRowColor ??
+                    const PdfColor.fromInt(0xFFF1F5F9)),
           border: pw.Border(
             left: pw.BorderSide(color: config.primaryColor, width: 3),
           ),
@@ -479,13 +734,9 @@ class QuoteDocumentService {
     String label,
     String value,
     QuotePdfThemeConfig config,
-  ) =>
-      pw.TableRow(
-        children: [
-          _cell(label, config, bold: true),
-          _cell(value, config),
-        ],
-      );
+  ) => pw.TableRow(
+    children: [_cell(label, config, bold: true), _cell(value, config)],
+  );
 
   static pw.TableRow _summaryRow(
     String label,
@@ -493,32 +744,28 @@ class QuoteDocumentService {
     QuotePdfThemeConfig config, {
     bool highlighted = false,
     String currency = 'TRY',
-  }) =>
-      pw.TableRow(
-        decoration: highlighted
-            ? pw.BoxDecoration(color: config.primaryColor)
-            : null,
-        children: [
-          _cell(
-            label,
-            config,
-            bold: true,
-            textColor: highlighted ? PdfColors.white : PdfColors.black,
-          ),
-          _cell(
-            '${_currency.format(value)} ${currency == 'USD' ? 'USD' : '₺'}',
-            config,
-            align: pw.TextAlign.right,
-            bold: true,
-            textColor: highlighted ? PdfColors.white : PdfColors.black,
-          ),
-        ],
-      );
+  }) => pw.TableRow(
+    decoration: highlighted
+        ? pw.BoxDecoration(color: config.primaryColor)
+        : null,
+    children: [
+      _cell(
+        label,
+        config,
+        bold: true,
+        textColor: highlighted ? PdfColors.white : PdfColors.black,
+      ),
+      _cell(
+        '${_currency.format(value)} ${currency == 'TRY' ? '₺' : currency}',
+        config,
+        align: pw.TextAlign.right,
+        bold: true,
+        textColor: highlighted ? PdfColors.white : PdfColors.black,
+      ),
+    ],
+  );
 
-  static pw.Widget _signatureBlock(
-    String title,
-    QuotePdfThemeConfig config,
-  ) =>
+  static pw.Widget _signatureBlock(String title, QuotePdfThemeConfig config) =>
       pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
@@ -545,10 +792,7 @@ class QuoteDocumentService {
         ],
       );
 
-  static pw.Widget _conditionLine(
-    String value,
-    QuotePdfThemeConfig config,
-  ) =>
+  static pw.Widget _conditionLine(String value, QuotePdfThemeConfig config) =>
       pw.Padding(
         padding: pw.EdgeInsets.only(bottom: config.compactRows ? 4 : 5),
         child: pw.Text(
@@ -562,39 +806,34 @@ class QuoteDocumentService {
     String value,
     QuotePdfThemeConfig config, {
     bool boldValue = false,
-  }) =>
-      pw.Padding(
-        padding: pw.EdgeInsets.only(bottom: config.compactRows ? 3 : 5),
-        child: pw.Row(
-          children: [
-            pw.SizedBox(
-              width: 54,
-              child: pw.Text(
-                '$label:',
-                style: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold,
-                  fontSize: config.bodyFontSize,
-                ),
-              ),
+  }) => pw.Padding(
+    padding: pw.EdgeInsets.only(bottom: config.compactRows ? 3 : 5),
+    child: pw.Row(
+      children: [
+        pw.SizedBox(
+          width: 54,
+          child: pw.Text(
+            '$label:',
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: config.bodyFontSize,
             ),
-            pw.Expanded(
-              child: pw.Text(
-                value,
-                style: pw.TextStyle(
-                  fontSize: config.bodyFontSize,
-                  fontWeight:
-                      boldValue ? pw.FontWeight.bold : pw.FontWeight.normal,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      );
+        pw.Expanded(
+          child: pw.Text(
+            value,
+            style: pw.TextStyle(
+              fontSize: config.bodyFontSize,
+              fontWeight: boldValue ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
-  static pw.Widget _headerCell(
-    String text,
-    QuotePdfThemeConfig config,
-  ) =>
+  static pw.Widget _headerCell(String text, QuotePdfThemeConfig config) =>
       pw.Padding(
         padding: pw.EdgeInsets.symmetric(
           horizontal: 4,
@@ -617,22 +856,21 @@ class QuoteDocumentService {
     pw.TextAlign align = pw.TextAlign.left,
     bool bold = false,
     PdfColor textColor = PdfColors.black,
-  }) =>
-      pw.Padding(
-        padding: pw.EdgeInsets.symmetric(
-          horizontal: 4,
-          vertical: config.cellPadding,
-        ),
-        child: pw.Text(
-          text,
-          textAlign: align,
-          style: pw.TextStyle(
-            fontSize: config.bodyFontSize,
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            color: textColor,
-          ),
-        ),
-      );
+  }) => pw.Padding(
+    padding: pw.EdgeInsets.symmetric(
+      horizontal: 4,
+      vertical: config.cellPadding,
+    ),
+    child: pw.Text(
+      text,
+      textAlign: align,
+      style: pw.TextStyle(
+        fontSize: config.bodyFontSize,
+        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+        color: textColor,
+      ),
+    ),
+  );
 
   static String _formatDate(DateTime value) => _dateFormat.format(value);
 
