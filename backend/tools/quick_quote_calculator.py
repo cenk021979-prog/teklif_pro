@@ -289,6 +289,26 @@ def calculate_analog_camera_power_supply_amperage(
 # ---------------------------------------------------------------------------
 # 4. Kayıt Cihazı Uygunluk ve Seçim Kuralları
 # ---------------------------------------------------------------------------
+STANDARD_RECORDER_CHANNEL_CLASSES: Tuple[int, ...] = (4, 8, 16, 32)
+
+
+def get_minimum_recorder_channel_class(camera_count: int) -> int:
+    """
+    Kamera adedine göre asgari standart kayıt cihazı kanal sınıfını döner:
+    - 1–4 kamera -> 4 kanal
+    - 5–8 kamera -> 8 kanal
+    - 9–16 kamera -> 16 kanal
+    - 17–32 kamera -> 32 kanal
+    Ara kanal sayıları (6, 12, 24 vb.) otomatik minimum sınıfı düşürmez.
+    """
+    if camera_count <= 0:
+        raise ValueError(f"Kamera adedi 0'dan büyük olmalıdır. Girilen: {camera_count}")
+    for channel_class in STANDARD_RECORDER_CHANNEL_CLASSES:
+        if camera_count <= channel_class:
+            return channel_class
+    return camera_count
+
+
 @dataclass(frozen=True)
 class RecorderCandidate:
     name: str
@@ -313,7 +333,8 @@ def evaluate_recorder_eligibility(
 ) -> RecorderEligibilityResult:
     """
     Saf uygunluk kontrolü:
-    1. Kanal sayısı < camera_count ise UYGUN DEĞİL.
+    1. Kanal sayısı < get_minimum_recorder_channel_class(camera_count) ise UYGUN DEĞİL
+       (1-4 -> 4, 5-8 -> 8, 9-16 -> 16, 17-32 -> 32).
     2. required_disk_count > 1 iken cihazın SATA yuva sayısı bilinmiyorsa
        veya SATA yuvası < required_disk_count ise UYGUN DEĞİL.
     3. single_disk_capacity_tb > 0 iken cihazın max_disk_tb biliniyor ve
@@ -325,11 +346,20 @@ def evaluate_recorder_eligibility(
         raise ValueError(f"Gerekli disk adedi en az 1 olmalıdır. Girilen: {required_disk_count}")
 
     reasons: List[str] = []
+    min_required_channels = get_minimum_recorder_channel_class(camera_count)
 
-    # 1. Kanal kontrolü
-    if device.channel_capacity < camera_count:
+    # 1. Kanal ve standart kanal sınıfı kontrolü (1-4->4, 5-8->8, 9-16->16, 17-32->32)
+    if device.channel_capacity < min_required_channels:
         reasons.append(
-            f"Kanal kapasitesi yetersiz: {device.channel_capacity} < {camera_count}"
+            f"Kanal kapasitesi yetersiz: {device.channel_capacity} < {min_required_channels}"
+        )
+    elif (
+        device.channel_capacity <= max(STANDARD_RECORDER_CHANNEL_CLASSES)
+        and device.channel_capacity not in STANDARD_RECORDER_CHANNEL_CLASSES
+    ):
+        reasons.append(
+            f"Standart dışı ara kanal kapasitesi: {device.channel_capacity} "
+            f"(standart sınıflar: {STANDARD_RECORDER_CHANNEL_CLASSES})"
         )
 
     # SATA bilgisi ancak plan birden fazla disk gerektiriyorsa zorunludur.

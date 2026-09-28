@@ -587,3 +587,39 @@ def test_tp013b_analog_camera_power_supply_amperage():
     assert calculate_analog_camera_power_supply_amperage(4, per_camera_amperage=1.5) == 6.0
     with pytest.raises(ValueError):
         calculate_analog_camera_power_supply_amperage(0)
+
+
+def test_tp015a_intermediate_channel_classes_do_not_lower_standard_class():
+    from tools.quick_quote_calculator import get_minimum_recorder_channel_class
+
+    assert get_minimum_recorder_channel_class(1) == 4
+    assert get_minimum_recorder_channel_class(4) == 4
+    assert get_minimum_recorder_channel_class(5) == 8
+    assert get_minimum_recorder_channel_class(8) == 8
+    assert get_minimum_recorder_channel_class(9) == 16
+    assert get_minimum_recorder_channel_class(16) == 16
+    assert get_minimum_recorder_channel_class(17) == 32
+    assert get_minimum_recorder_channel_class(32) == 32
+
+    candidates = [
+        RecorderCandidate("NVR-4", 4, 1, 8.0),
+        RecorderCandidate("NVR-6", 6, 1, 8.0),
+        RecorderCandidate("NVR-8", 8, 2, 8.0),
+        RecorderCandidate("NVR-12", 12, 2, 16.0),
+        RecorderCandidate("NVR-16", 16, 2, 16.0),
+        RecorderCandidate("NVR-24", 24, 4, 32.0),
+        RecorderCandidate("NVR-32", 32, 4, 32.0),
+    ]
+
+    rec5, valid5 = select_recommended_recorder(candidates, camera_count=5)
+    assert rec5 is not None and rec5.channel_capacity == 8
+    assert [c.channel_capacity for c in valid5] == [8, 16, 32]
+
+    rec9, valid9 = select_recommended_recorder(candidates, camera_count=9)
+    assert rec9 is not None and rec9.channel_capacity == 16
+    assert [c.channel_capacity for c in valid9] == [16, 32]
+
+    rec17, valid17 = select_recommended_recorder(candidates, camera_count=17)
+    assert rec17 is not None and rec17.channel_capacity == 32
+    assert [c.channel_capacity for c in valid17] == [32]
+

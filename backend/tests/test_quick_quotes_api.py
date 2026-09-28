@@ -471,3 +471,47 @@ def test_tp013b_3c2_16ch_2sata_dvr_selected_over_32ch_when_available(client):
     # Recommended product must be the 16ch device, not 32ch
     assert rec_line["recommended_product_id"] == dvr16
     assert rec_line["candidates"][0]["id"] == dvr16
+
+
+def test_tp015a_intermediate_channel_recorders_never_override_standard_class_and_upgrade_cleanly(client):
+    """Verify live production service selection with 4, 6, 8, 12, 16, 24, 32 channel candidates:
+    - camera_qty=5 with 6ch candidate -> selects 8ch (never 6ch)
+    - camera_qty=9 with 12ch candidate -> selects 16ch (never 12ch)
+    - camera_qty=17 with 24ch candidate -> selects 32ch (never 24ch)
+    - technical insufficiency on 8ch upgrades to 16ch (never 12ch)
+    """
+    product(client, "4 MP IP Kamera", category="Kamera", technology="IP", description="4 MP H.265+ IP Kamera")
+    product(client, "8 TB Güvenlik HDD", category="Kamera ve Kayıt", description="8 TB Surveillance HDD")
+
+    nvr4 = product(client, "NVR 4 kanal", category="Kamera ve Kayıt", description="4 Kanal NVR; 1 SATA; her disk max 10 TB; incoming bandwidth 40 Mbps")
+    nvr6 = product(client, "NVR 6 kanal", category="Kamera ve Kayıt", description="6 Kanal NVR; 2 SATA; her disk max 10 TB; incoming bandwidth 80 Mbps")
+    nvr8 = product(client, "NVR 8 kanal", category="Kamera ve Kayıt", description="8 Kanal NVR; 2 SATA; her disk max 10 TB; incoming bandwidth 80 Mbps")
+    nvr12 = product(client, "NVR 12 kanal", category="Kamera ve Kayıt", description="12 Kanal NVR; 2 SATA; her disk max 10 TB; incoming bandwidth 160 Mbps")
+    nvr16 = product(client, "NVR 16 kanal", category="Kamera ve Kayıt", description="16 Kanal NVR; 2 SATA; her disk max 10 TB; incoming bandwidth 160 Mbps")
+    nvr24 = product(client, "NVR 24 kanal", category="Kamera ve Kayıt", description="24 Kanal NVR; 4 SATA; her disk max 10 TB; incoming bandwidth 320 Mbps")
+    nvr32 = product(client, "NVR 32 kanal", category="Kamera ve Kayıt", description="32 Kanal NVR; 4 SATA; her disk max 10 TB; incoming bandwidth 320 Mbps")
+
+    res4 = by_key(preview(client, camera_qty=4))["recorder"]
+    assert res4["recommended_product_id"] == nvr4
+    assert {nvr6, nvr12, nvr24}.isdisjoint(ids(res4))
+
+    res5 = by_key(preview(client, camera_qty=5))["recorder"]
+    assert res5["recommended_product_id"] == nvr8
+    assert nvr6 not in ids(res5)
+    assert [c["id"] for c in res5["candidates"]] == [nvr8, nvr16, nvr32]
+
+    res9 = by_key(preview(client, camera_qty=9))["recorder"]
+    assert res9["recommended_product_id"] == nvr16
+    assert nvr12 not in ids(res9)
+    assert [c["id"] for c in res9["candidates"]] == [nvr16, nvr32]
+
+    res17 = by_key(preview(client, camera_qty=17))["recorder"]
+    assert res17["recommended_product_id"] == nvr32
+    assert nvr24 not in ids(res17)
+    assert [c["id"] for c in res17["candidates"]] == [nvr32]
+
+    # When 5 cameras exceed 8ch NVR's 80 Mbps bandwidth (5 * 14 Mbps * 1.25 = 87.5 Mbps),
+    # it upgrades to 16ch (not 12ch)
+    res5_high_bw = by_key(preview(client, camera_qty=5, manual_bitrate_mbps=14, recording_days=5))["recorder"]
+    assert res5_high_bw["recommended_product_id"] == nvr16
+    assert nvr12 not in ids(res5_high_bw)
