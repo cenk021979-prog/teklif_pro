@@ -943,7 +943,7 @@ class _MaterialCard extends StatelessWidget {
           (product) => DropdownMenuItem<int?>(
             value: product.id,
             child: Text(
-              '${product.sku} • ${product.name}',
+              product.selectionLabel,
               overflow: TextOverflow.ellipsis,
             ),
           ),

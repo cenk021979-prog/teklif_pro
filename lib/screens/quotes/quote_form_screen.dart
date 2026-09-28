@@ -154,7 +154,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       _issuedAt = quote.issuedAt ?? quote.createdAt;
       _validUntil = quote.validUntil;
       _pricesIncludeVat = quote.pricesIncludeVat;
-      _showVatInSummary = QuoteDocumentService.shouldShowVat(quote);
+      _showVatInSummary = quote.showVat;
       if (quote.hasExchangeRate && quote.exchangeRateDate != null) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: quote.baseCurrency,
@@ -575,6 +575,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
           ? null
           : _termsCtrl.text.trim(),
       pricesIncludeVat: _pricesIncludeVat,
+      showVat: _showVatInSummary,
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       createdAt: _loadedQuote?.createdAt ?? DateTime.now(),
       items: items,
@@ -595,6 +596,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       );
     }
     _customerFocusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _customerFocusNode.requestFocus();
+      }
+    });
   }
 
   Future<void> _printDraftQuote(List<Customer> customers) async {
@@ -678,6 +684,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
           ? null
           : _termsCtrl.text.trim(),
       'prices_include_vat': _pricesIncludeVat,
+      'show_vat': _showVatInSummary,
       'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       'status': _status,
       if (_eurExchangeRate != null) ...{

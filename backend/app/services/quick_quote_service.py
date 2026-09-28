@@ -147,51 +147,102 @@ def _recorder_kind(text: str, product: Product | None = None) -> str | None:
     return "unknown" if nvr or dvr or "kayit cihazi" in text else None
 
 
+def _extract_explicit_mp_values(text: str | None) -> set[int]:
+    norm = _normalize(text)
+    if not norm:
+        return set()
+    values = {
+        int(m.group(1))
+        for m in re.finditer(
+            r"(?<!\d[.,])\b(2|3|4|5|6|8|12)\s*(?:mp|megapiksel|megapixel)\b",
+            norm,
+        )
+    }
+    if re.search(r"\b1080\s*p\b", norm):
+        values.add(2)
+    if re.search(r"\b4\s*k\b", norm):
+        values.add(8)
+    return values
+
+
+def _extract_model_code_mp_values(text: str | None) -> set[int]:
+    norm = _normalize(text)
+    if not norm:
+        return set()
+    values: set[int] = set()
+    for m in re.finditer(r"\b(?:i?ds)-2cd[0-9a-z]{2}([234568])[0-9]", norm):
+        values.add(int(m.group(1)))
+    for m in re.finditer(r"\b(?:i?ds)-2de[0-9a-z]([234568])[0-9]{2}", norm):
+        values.add(int(m.group(1)))
+    for m in re.finditer(r"\b(?:i?ds)-2ce[0-9a-z]{2}([dhu])[0-9a-z]", norm):
+        mapped = {"d": 2, "h": 5, "u": 8}.get(m.group(1))
+        if mapped is not None:
+            values.add(mapped)
+    return values
+
+
 def extract_resolution_mp(text: str | None) -> int | None:
     """Extract camera resolution in MP from a request string or product text.
 
     Avoids false positives from lens focal lengths (2.8mm), IR range (60 Metre),
     protection ratings (IP66/IP67), or motion detection versions (MD 2.0).
     """
-    norm = _normalize(text)
-    if not norm:
+    explicit = _extract_explicit_mp_values(text)
+    if len(explicit) > 1:
         return None
-    mp_match = re.search(
-        r"(?<!\d[.,])\b(2|3|4|5|6|8|12)\s*(?:mp|megapiksel|megapixel)\b",
-        norm,
-    )
-    if mp_match:
-        return int(mp_match.group(1))
-    if re.search(r"\b1080\s*p\b", norm):
-        return 2
-    if re.search(r"\b4\s*k\b", norm):
-        return 8
-    fixed_model = re.search(r"\b(?:i?ds)-2cd[0-9a-z]{2}([234568])[0-9]", norm)
-    if fixed_model:
-        return int(fixed_model.group(1))
-    ptz_model = re.search(r"\b(?:i?ds)-2de[0-9a-z]([234568])[0-9]{2}", norm)
-    if ptz_model:
-        return int(ptz_model.group(1))
-    analog_model = re.search(r"\b(?:i?ds)-2ce[0-9a-z]{2}([dhu])[0-9a-z]", norm)
-    if analog_model:
-        return {"d": 2, "h": 5, "u": 8}.get(analog_model.group(1))
+    if len(explicit) == 1:
+        return next(iter(explicit))
+    model_vals = _extract_model_code_mp_values(text)
+    if len(model_vals) == 1:
+        return next(iter(model_vals))
     return None
 
 
 def extract_camera_resolution_mp(product: Product) -> int | None:
-    """Resolve camera MP rating from product identity fields, then description."""
+    """Resolve camera MP rating using strict priority:
+    1) structured metadata (if present and unambiguous)
+    2) explicit 'X MP' technical expression across product text fields
+    3) supported model-code parser (DS-2CD..., DS-2DE4225IW-DE PTZ, DS-2CE...)
+
+    Conflicting MP declarations (e.g. 2 MP in display_name vs 4 MP in description,
+    or model code vs text mismatch) return None so ambiguous products are never
+    placed into the wrong MP class.
+    """
+    meta_mp = getattr(product, "resolution_mp", None)
+    if isinstance(meta_mp, int) and meta_mp > 0:
+        return meta_mp
+    meta_res = getattr(product, "resolution", None)
+    if isinstance(meta_res, str):
+        meta_vals = _extract_explicit_mp_values(meta_res)
+        if len(meta_vals) == 1:
+            return next(iter(meta_vals))
+
+    explicit_values: set[int] = set()
+    for tag in product.tags or []:
+        explicit_values.update(_extract_explicit_mp_values(str(tag)))
     for field in (
         product.display_name,
         product.name,
         product.device_type,
         product.sub_category,
         product.offer_description,
-        product.sku,
         product.description,
     ):
-        resolved = extract_resolution_mp(field)
-        if resolved is not None:
-            return resolved
+        explicit_values.update(_extract_explicit_mp_values(field))
+
+    model_values: set[int] = set()
+    for field in (product.name, product.sku, product.display_name):
+        model_values.update(_extract_model_code_mp_values(field))
+
+    if len(explicit_values) > 1 or len(model_values) > 1:
+        return None
+    if len(explicit_values) == 1:
+        explicit_mp = next(iter(explicit_values))
+        if model_values and model_values != {explicit_mp}:
+            return None
+        return explicit_mp
+    if len(model_values) == 1:
+        return next(iter(model_values))
     return None
 
 
@@ -204,8 +255,8 @@ def _catalog_priority(product: Product) -> tuple[int, int, int, float, str, int]
     generation = int(generation_match.group(1)) if generation_match else -1
     year_match = re.search(r"\b(20[0-9]{2})\b", source)
     year = int(year_match.group(1)) if year_match else 0
-    price_value = product.list_price if product.list_price is not None else product.service_price_usd
-    price = float(price_value) if price_value is not None and price_value > 0 else float("inf")
+    raw_price = float(product.list_price or product.service_price_usd or 0)
+    price = raw_price if raw_price > 0 else float("inf")
     return (is_reference, -year, -generation, price, _normalize(product.name), product.id)
 
 

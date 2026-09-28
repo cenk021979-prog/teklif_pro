@@ -259,32 +259,80 @@ class Product {
     }
 
     // 4. Dahili boru SKU'su ise temiz parça çıkar ve slug normalizasyonu uygula
-    if (cleanSku.contains('|')) {
-      final parts = cleanSku.split('|');
-      for (final part in parts) {
-        final token = part.trim();
-        if (token.isEmpty) continue;
-        final lower = token.toLowerCase();
-        if (lower.startsWith('v07') ||
-            lower == 'imported' ||
-            lower == 'hikvision' ||
-            lower.length >= 32 ||
-            RegExp(r'^[a-f0-9]{12,}$').hasMatch(lower)) {
-          continue;
-        }
-        return normalizeHikvisionModelSlug(token);
-      }
+    final extractedFromSku = _extractCleanTokenFromPipeString(cleanSku);
+    if (extractedFromSku != null) {
+      return extractedFromSku;
     }
 
-    // 5. Fallback: Güvenli katalog adı veya temiz SKU
+    // 5. Fallback: Temiz SKU varsa döndür, aksi halde boş string (asla v075|... döndürme)
     if (!isInternalSku && cleanSku.isNotEmpty) {
       return cleanSku;
     }
-    return catalogName;
+    return '';
   }
 
-  String get catalogName =>
-      (displayName ?? '').trim().isNotEmpty ? displayName!.trim() : name.trim();
+  static bool _isInternalToken(String value) {
+    final lower = value.trim().toLowerCase();
+    if (lower.isEmpty) return true;
+    return lower.contains('|') ||
+        lower.startsWith('v07') ||
+        lower == 'imported' ||
+        lower.contains('imported') ||
+        RegExp(r'^[a-f0-9]{10,}$').hasMatch(lower);
+  }
+
+  static String? _extractCleanTokenFromPipeString(String raw) {
+    if (!raw.contains('|')) return null;
+    final parts = raw.split('|');
+    if (parts.first.trim().toLowerCase().startsWith('v07')) {
+      if (parts.length < 3) return null;
+      final modelToken = parts[2].trim();
+      if (modelToken.isEmpty ||
+          RegExp(r'^[a-f0-9]{6,}$', caseSensitive: false)
+              .hasMatch(modelToken)) {
+        return null;
+      }
+      return normalizeHikvisionModelSlug(modelToken);
+    }
+    for (final part in parts) {
+      final token = part.trim();
+      if (token.isEmpty) continue;
+      final lower = token.toLowerCase();
+      if (lower.startsWith('v07') ||
+          lower == 'imported' ||
+          lower == 'hikvision' ||
+          lower.length >= 32 ||
+          RegExp(r'^[a-f0-9]{6,}$').hasMatch(lower)) {
+        continue;
+      }
+      return normalizeHikvisionModelSlug(token);
+    }
+    return null;
+  }
+
+  String get catalogName {
+    final candidate = (displayName ?? '').trim().isNotEmpty
+        ? displayName!.trim()
+        : name.trim();
+    if (!_isInternalToken(candidate)) {
+      return candidate;
+    }
+    final fallbackDesc = (offerDescription ?? description ?? '')
+        .split(RegExp(r'\r?\n'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !_isInternalToken(line))
+        .firstOrNull;
+    if (fallbackDesc != null && fallbackDesc.isNotEmpty) {
+      return fallbackDesc;
+    }
+    final extracted = _extractCleanTokenFromPipeString(candidate) ??
+        _extractCleanTokenFromPipeString(name.trim()) ??
+        _extractCleanTokenFromPipeString(sku.trim());
+    if (extracted != null && extracted.isNotEmpty) {
+      return extracted;
+    }
+    return 'Ürün #$id';
+  }
 
   bool get hasValidImage {
     for (final raw in [imageUrl, imagePath, sourceImagePath]) {
@@ -297,6 +345,7 @@ class Product {
   }
 
   /// Internal SKU/slug/hash dizilerini asla göstermeyen kullanıcı dostu seçim etiketi.
+  /// Öncelik: Marka · Model · kısa ürün adı.
   String get selectionLabel {
     final cleanBrand = (brand ?? '').trim();
     final code = presentationCode.trim();
@@ -304,20 +353,16 @@ class Product {
 
     final parts = <String>[];
     if (cleanBrand.isNotEmpty &&
-        cleanBrand.toLowerCase() != 'imported' &&
-        !cleanBrand.contains('|') &&
+        !_isInternalToken(cleanBrand) &&
+        cleanBrand.toLowerCase() != 'model seçilecek' &&
         !code.toLowerCase().startsWith(cleanBrand.toLowerCase()) &&
         !title.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
       parts.add(cleanBrand);
     }
-    if (code.isNotEmpty &&
-        !code.contains('|') &&
-        !code.toLowerCase().startsWith('v07')) {
+    if (code.isNotEmpty && !_isInternalToken(code)) {
       parts.add(code);
     }
-    if (title.isNotEmpty &&
-        !title.contains('|') &&
-        !title.toLowerCase().startsWith('v07')) {
+    if (title.isNotEmpty && !_isInternalToken(title)) {
       final normTitle = _normalizeLineKey(title);
       final normCode = _normalizeLineKey(code);
       if (normTitle != normCode) {
@@ -325,7 +370,7 @@ class Product {
       }
     }
     if (parts.isEmpty) {
-      return title.isNotEmpty ? title : code;
+      return 'Ürün #$id';
     }
     return parts.join(' · ');
   }
@@ -350,7 +395,7 @@ class Product {
       for (final rawLine in source.split(RegExp(r'\r?\n'))) {
         final line = rawLine.trim();
         if (line.isEmpty) continue;
-        if (line.contains('|') && line.toLowerCase().startsWith('v07')) {
+        if (_isInternalToken(line)) {
           continue;
         }
         final key = _normalizeLineKey(line);

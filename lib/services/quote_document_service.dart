@@ -18,20 +18,22 @@ class QuoteDocumentService {
   static Future<pw.ThemeData>? _themeFuture;
   static pw.ThemeData? _loadedTheme;
   static final Map<int, bool> _quoteShowVatOverrides = {};
-  static bool defaultShowVat = true;
 
   static void setQuoteVatVisibility(int? quoteId, bool showVat) {
-    defaultShowVat = showVat;
     if (quoteId != null && quoteId > 0) {
       _quoteShowVatOverrides[quoteId] = showVat;
     }
   }
 
+  static void clearVatVisibilityOverrides() {
+    _quoteShowVatOverrides.clear();
+  }
+
   static bool shouldShowVat(Quote quote) {
-    if (_quoteShowVatOverrides.containsKey(quote.id)) {
+    if (quote.id > 0 && _quoteShowVatOverrides.containsKey(quote.id)) {
       return _quoteShowVatOverrides[quote.id]!;
     }
-    return defaultShowVat;
+    return quote.showVat;
   }
 
   static Future<Uint8List> buildQuotePdf({
@@ -303,7 +305,7 @@ class QuoteDocumentService {
             ],
           ),
           pw.SizedBox(height: config.compactRows ? 10 : 14),
-          _buildItemsTable(quote.items, config),
+          _buildItemsTable(quote.items, config, showVat: showVat),
           pw.SizedBox(height: config.compactRows ? 10 : 14),
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -326,52 +328,11 @@ class QuoteDocumentService {
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          _conditionLine(
-                            'TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
-                            config,
-                          ),
-                          _conditionLine(
-                            quote.pricesIncludeVat
-                                ? 'Fiyatlara KDV dahildir.'
-                                : 'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir.',
-                            config,
-                          ),
-                          if (quote.eurExchangeRate != null)
-                            _conditionLine(
-                              'EUR kur kaynağı: ${quote.eurExchangeRateSource ?? '-'}',
-                              config,
-                            ),
-                          if ((quote.exchangeRateSource ?? '')
-                              .trim()
-                              .isNotEmpty)
-                            _conditionLine(
-                              'Uygulanan kur kaynağı: ${quote.exchangeRateSource}.',
-                              config,
-                            ),
-                          if ((quote.deliveryTime ?? '').trim().isNotEmpty)
-                            _conditionLine(
-                              'Teslimat süresi: ${quote.deliveryTime}.',
-                              config,
-                            ),
-                          if ((quote.paymentTerms ?? '').trim().isNotEmpty)
-                            _conditionLine(
-                              'Ödeme: ${quote.paymentTerms}.',
-                              config,
-                            ),
-                          if (quote.validUntil != null)
-                            _conditionLine(
-                              'Teklif geçerlilik süresi: ${_formatDate(quote.validUntil!)}.',
-                              config,
-                            ),
-                          if ((quote.termsAndConditions ?? '')
-                              .trim()
-                              .isNotEmpty)
-                            _conditionLine(
-                              quote.termsAndConditions!.trim(),
-                              config,
-                            ),
-                          if ((quote.notes ?? '').trim().isNotEmpty)
-                            _conditionLine(quote.notes!.trim(), config),
+                          for (final lineText in conditionTexts(
+                            quote,
+                            showVat: showVat,
+                          ))
+                            _conditionLine(lineText, config),
                         ],
                       ),
                     ),
@@ -620,9 +581,67 @@ class QuoteDocumentService {
         style: style,
         kind: kind,
         sectionTitle: '${i + 1}. ${section.title}',
+        showVat: shouldShowVat(section.quote),
       );
     }
     return document.save();
+  }
+
+  static List<String> itemTableHeaders({bool showVat = true}) => [
+    'No',
+    'Kod',
+    'Ürün / Hizmet Adı',
+    'Miktar',
+    'Birim',
+    'Birim Fiyat',
+    'Birim TL',
+    if (showVat) 'KDV',
+    'Toplam TL',
+  ];
+
+  static List<String> summaryRowLabels(Quote quote, {bool? showVat}) {
+    final effectiveShowVat = showVat ?? shouldShowVat(quote);
+    return [
+      if (quote.hasForeignCurrency)
+        for (final entry in quote.nativeTotals.entries)
+          effectiveShowVat
+              ? '${entry.key} kalemleri (KDV dahil)'
+              : '${entry.key} kalemleri',
+      if (effectiveShowVat) ...[
+        'Ara Toplam (USD karşılığı)',
+        'Ara Toplam (TL)',
+        'KDV (USD karşılığı)',
+        'Toplam KDV (TL)',
+      ],
+      'Genel Toplam (USD karşılığı)',
+      'Genel Toplam (TL)',
+    ];
+  }
+
+  static List<String> conditionTexts(Quote quote, {bool? showVat}) {
+    final effectiveShowVat = showVat ?? shouldShowVat(quote);
+    return [
+      if (effectiveShowVat) ...[
+        'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir. TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
+        quote.pricesIncludeVat
+            ? 'Fiyatlara KDV dahildir.'
+            : 'Fiyatlara KDV dahil değildir.',
+      ] else
+        'TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
+      if (quote.eurExchangeRate != null)
+        'EUR kur kaynağı: ${quote.eurExchangeRateSource ?? '-'}',
+      if ((quote.exchangeRateSource ?? '').trim().isNotEmpty)
+        'Uygulanan kur kaynağı: ${quote.exchangeRateSource}.',
+      if ((quote.deliveryTime ?? '').trim().isNotEmpty)
+        'Teslimat süresi: ${quote.deliveryTime}.',
+      if ((quote.paymentTerms ?? '').trim().isNotEmpty)
+        'Ödeme: ${quote.paymentTerms}.',
+      if (quote.validUntil != null)
+        'Teklif geçerlilik süresi: ${_formatDate(quote.validUntil!)}.',
+      if ((quote.termsAndConditions ?? '').trim().isNotEmpty)
+        quote.termsAndConditions!.trim(),
+      if ((quote.notes ?? '').trim().isNotEmpty) quote.notes!.trim(),
+    ];
   }
 
   static Future<pw.ThemeData> _loadTheme() {
@@ -646,22 +665,16 @@ class QuoteDocumentService {
 
   static pw.Widget _buildItemsTable(
     List<QuoteItem> items,
-    QuotePdfThemeConfig config,
-  ) {
+    QuotePdfThemeConfig config, {
+    bool showVat = true,
+  }) {
+    final headers = itemTableHeaders(showVat: showVat);
     final rows = <pw.TableRow>[
       pw.TableRow(
         repeat: true,
         decoration: pw.BoxDecoration(color: config.tableHeaderBg),
         children: [
-          _headerCell('No', config),
-          _headerCell('Kod', config),
-          _headerCell('Ürün / Hizmet Adı', config),
-          _headerCell('Miktar', config),
-          _headerCell('Birim', config),
-          _headerCell('Birim Fiyat', config),
-          _headerCell('Birim TL', config),
-          _headerCell('KDV', config),
-          _headerCell('Toplam TL', config),
+          for (final header in headers) _headerCell(header, config),
         ],
       ),
     ];
@@ -675,7 +688,11 @@ class QuoteDocumentService {
               : null,
           children: [
             _cell('${i + 1}', config, align: pw.TextAlign.center),
-            _cell(formatProductCode(item.productCode, item.description), config, align: pw.TextAlign.center),
+            _cell(
+              formatProductCode(item.productCode, item.description),
+              config,
+              align: pw.TextAlign.center,
+            ),
             _cell(formatDescription(item.description), config),
             _cell(
               _currency.format(item.quantity),
@@ -693,11 +710,12 @@ class QuoteDocumentService {
               config,
               align: pw.TextAlign.right,
             ),
-            _cell(
-              '%${item.vatRate.toStringAsFixed(0)}',
-              config,
-              align: pw.TextAlign.center,
-            ),
+            if (showVat)
+              _cell(
+                '%${item.vatRate.toStringAsFixed(0)}',
+                config,
+                align: pw.TextAlign.center,
+              ),
             _cell(
               '${_currency.format(item.totalPrice)} ₺',
               config,
@@ -713,16 +731,26 @@ class QuoteDocumentService {
         color: config.gridColor,
         width: config.gridLineWidth,
       ),
-      columnWidths: {
-        0: const pw.FixedColumnWidth(22),
-        1: const pw.FixedColumnWidth(52),
-        3: const pw.FixedColumnWidth(44),
-        4: const pw.FixedColumnWidth(38),
-        5: const pw.FixedColumnWidth(56),
-        6: const pw.FixedColumnWidth(50),
-        7: const pw.FixedColumnWidth(36),
-        8: const pw.FixedColumnWidth(66),
-      },
+      columnWidths: showVat
+          ? {
+              0: const pw.FixedColumnWidth(22),
+              1: const pw.FixedColumnWidth(52),
+              3: const pw.FixedColumnWidth(44),
+              4: const pw.FixedColumnWidth(38),
+              5: const pw.FixedColumnWidth(56),
+              6: const pw.FixedColumnWidth(50),
+              7: const pw.FixedColumnWidth(36),
+              8: const pw.FixedColumnWidth(66),
+            }
+          : {
+              0: const pw.FixedColumnWidth(22),
+              1: const pw.FixedColumnWidth(52),
+              3: const pw.FixedColumnWidth(44),
+              4: const pw.FixedColumnWidth(38),
+              5: const pw.FixedColumnWidth(56),
+              6: const pw.FixedColumnWidth(50),
+              7: const pw.FixedColumnWidth(66),
+            },
       children: rows,
     );
   }

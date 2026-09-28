@@ -130,6 +130,7 @@ class Quote {
   final String? paymentTerms;
   final String? termsAndConditions;
   final bool pricesIncludeVat;
+  final bool showVat;
   final String? notes;
   final DateTime createdAt;
   final List<QuoteItem> items;
@@ -172,6 +173,7 @@ class Quote {
     this.paymentTerms,
     this.termsAndConditions,
     required this.pricesIncludeVat,
+    this.showVat = true,
     this.notes,
     required this.createdAt,
     required this.items,
@@ -240,6 +242,7 @@ class Quote {
     paymentTerms: json['payment_terms'],
     termsAndConditions: json['terms_and_conditions'],
     pricesIncludeVat: json['prices_include_vat'] ?? true,
+    showVat: (json['show_vat'] as bool?) ?? true,
     notes: json['notes'],
     createdAt: DateTime.parse(json['created_at']),
     items: (json['items'] as List? ?? [])

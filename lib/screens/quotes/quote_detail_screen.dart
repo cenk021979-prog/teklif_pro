@@ -451,10 +451,11 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                     value: quote.deliveryTime ?? '-',
                   ),
                   _InfoPanel(label: 'Ödeme', value: quote.paymentTerms ?? '-'),
-                  _InfoPanel(
-                    label: 'KDV Dahil',
-                    value: quote.pricesIncludeVat ? 'Evet' : 'Hayır',
-                  ),
+                  if (QuoteDocumentService.shouldShowVat(quote))
+                    _InfoPanel(
+                      label: 'KDV Dahil',
+                      value: quote.pricesIncludeVat ? 'Evet' : 'Hayır',
+                    ),
                   _InfoPanel(
                     label: 'TCMB USD/TRY',
                     value: quote.hasExchangeRate

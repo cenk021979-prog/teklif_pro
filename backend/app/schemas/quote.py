@@ -106,6 +106,7 @@ class QuoteCreate(BaseModel):
     payment_terms: str | None = None
     terms_and_conditions: str | None = None
     prices_include_vat: bool = True
+    show_vat: bool = True
     notes: str | None = None
 
     # Currency & Rate
@@ -144,6 +145,7 @@ class QuoteUpdate(BaseModel):
     payment_terms: str | None = None
     terms_and_conditions: str | None = None
     prices_include_vat: bool | None = None
+    show_vat: bool | None = None
     notes: str | None = None
 
     # Currency & Rate
@@ -201,6 +203,7 @@ class QuoteResponse(BaseModel):
     base_currency: str
     display_currency: str
     prices_include_vat: bool
+    show_vat: bool = True
 
     # Lifecycle & Terms
     status: str

@@ -580,6 +580,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final isWideRow = constraints.maxWidth >= 900;
           final fields = <Widget>[
             SizedBox(
               width: 210,
@@ -602,7 +603,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                 onChanged: (v) => setState(() => s.included = v!),
               ),
             ),
-            if (s.included)
+            if (s.included && (s.hasImage || isWideRow))
               SizedBox(
                 key: ValueKey('image_slot_${s.line.key}'),
                 width: 52,

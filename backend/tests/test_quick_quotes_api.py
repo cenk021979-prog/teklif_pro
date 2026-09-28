@@ -519,6 +519,7 @@ def test_tp015a_intermediate_channel_recorders_never_override_standard_class_and
 
 def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(client):
     """Verify that Quick Quote IP camera selection strictly filters by requested MP resolution
+    (2/4/5/6/8 MP, PTZ model format DS-2DE4225IW-DE, unknown resolution, and conflicting declarations)
     and never recommends DS-2CD2T63G2-2I (6 MP) when 2 MP is selected.
     """
     cam_2mp_a = product(
@@ -539,6 +540,15 @@ def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(clien
         description="2MP Fixed Turret Network Kamera 2.8mm Lens MD 2.0 PoE",
         list_price=38,
     )
+    cam_2mp_ptz = product(
+        client,
+        "DS-2DE4225IW-DE",
+        display_name="Network Speed Dome PTZ Kamera",
+        category="Kamera",
+        technology="IP",
+        description="25x Optik Zoom IR Network Speed Dome PTZ Kamera PoE",
+        list_price=240,
+    )
     cam_4mp = product(
         client,
         "DS-2CD1043G2-LIUF",
@@ -547,6 +557,15 @@ def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(clien
         technology="IP",
         description="4MP Fixed Bullet Network Kamera 2.8mm Lens 30m IR IP67 PoE",
         list_price=48,
+    )
+    cam_5mp = product(
+        client,
+        "DS-2CD1053G0-I",
+        display_name="5MP Fixed Bullet Network Kamera",
+        category="Kamera",
+        technology="IP",
+        description="5MP Fixed Bullet Network Kamera 2.8mm Lens 30m IR IP67 PoE",
+        list_price=55,
     )
     cam_6mp = product(
         client,
@@ -566,6 +585,33 @@ def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(clien
         description="8MP 4K Acusense Bullet Kamera 2.8mm Lens 80 Metre IR IP67 PoE",
         list_price=95,
     )
+    cam_unknown = product(
+        client,
+        "IPC-BULLET-GENEL",
+        display_name="Harici IP Bullet Kamera",
+        category="Kamera",
+        technology="IP",
+        description="2.8mm Sabit Lens 30 Metre IR H.265+ IP67 PoE",
+        list_price=12,
+    )
+    cam_conflict_text = product(
+        client,
+        "IPC-CONFLICT-01",
+        display_name="2 MP IP Bullet Kamera",
+        category="Kamera",
+        technology="IP",
+        description="4 MP Acusense IP Bullet Kamera 2.8mm Lens PoE",
+        list_price=10,
+    )
+    cam_conflict_model = product(
+        client,
+        "DS-2CD1043G2-CONFLICT",
+        display_name="2 MP Fixed Bullet Network Kamera",
+        category="Kamera",
+        technology="IP",
+        description="2 MP Fixed Bullet Network Kamera PoE",
+        list_price=11,
+    )
     product(
         client,
         "DS-2CE16D0T-EXIPF",
@@ -577,13 +623,23 @@ def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(clien
     )
 
     res_2mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="2 MP"))["camera"]
-    assert ids(res_2mp) == {cam_2mp_a, cam_2mp_b}
+    assert ids(res_2mp) == {cam_2mp_a, cam_2mp_b, cam_2mp_ptz}
     assert cam_6mp not in ids(res_2mp)
+    assert cam_unknown not in ids(res_2mp)
+    assert cam_conflict_text not in ids(res_2mp)
+    assert cam_conflict_model not in ids(res_2mp)
     assert res_2mp["recommended_product_id"] == cam_2mp_a
 
     res_4mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="4 MP"))["camera"]
     assert ids(res_4mp) == {cam_4mp}
+    assert cam_unknown not in ids(res_4mp)
+    assert cam_conflict_text not in ids(res_4mp)
+    assert cam_conflict_model not in ids(res_4mp)
     assert res_4mp["recommended_product_id"] == cam_4mp
+
+    res_5mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="5 MP"))["camera"]
+    assert ids(res_5mp) == {cam_5mp}
+    assert res_5mp["recommended_product_id"] == cam_5mp
 
     res_6mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="6 MP"))["camera"]
     assert ids(res_6mp) == {cam_6mp}
@@ -593,3 +649,59 @@ def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(clien
     assert ids(res_8mp) == {cam_8mp}
     assert res_8mp["recommended_product_id"] == cam_8mp
 
+
+def test_tp015b_quote_show_vat_persists_across_create_fetch_update_and_revision(client):
+    """Verify show_vat is persisted in the database across create, get, update, and revision."""
+    cust_res = client.post("/api/v1/customers", json={"company_name": "KDV Test Müşteri A.Ş."})
+    assert cust_res.status_code == 201, cust_res.text
+    customer_id = cust_res.json()["id"]
+
+    # 1. Default quote (legacy / omitted show_vat) defaults to show_vat=True
+    default_res = client.post(
+        "/api/v1/quotes",
+        json={
+            "customer_id": customer_id,
+            "title": "Varsayılan KDV Teklifi",
+            "items": [{"description": "Kalem 1", "quantity": 1, "unit_price": 100, "vat_rate": 20}],
+        },
+    )
+    assert default_res.status_code == 201, default_res.text
+    assert default_res.json()["show_vat"] is True
+
+    # 2. Quote created with show_vat=False persists False
+    create_res = client.post(
+        "/api/v1/quotes",
+        json={
+            "customer_id": customer_id,
+            "title": "KDV Gizli Teklif",
+            "show_vat": False,
+            "items": [{"description": "Kalem 1", "quantity": 2, "unit_price": 50, "vat_rate": 20}],
+        },
+    )
+    assert create_res.status_code == 201, create_res.text
+    quote_id = create_res.json()["id"]
+    assert create_res.json()["show_vat"] is False
+
+    # 3. Fetching the quote from DB returns show_vat=False
+    get_res = client.get(f"/api/v1/quotes/{quote_id}")
+    assert get_res.status_code == 200, get_res.text
+    assert get_res.json()["show_vat"] is False
+
+    # 4. Updating draft quote show_vat to True and back to False persists, then mark as 'sent'
+    upd_true = client.put(f"/api/v1/quotes/{quote_id}", json={"show_vat": True})
+    assert upd_true.status_code == 200, upd_true.text
+    assert upd_true.json()["show_vat"] is True
+
+    upd_false = client.put(f"/api/v1/quotes/{quote_id}", json={"show_vat": False})
+    assert upd_false.status_code == 200, upd_false.text
+    assert upd_false.json()["show_vat"] is False
+
+    status_res = client.patch(f"/api/v1/quotes/{quote_id}/status", json={"status": "sent"})
+    assert status_res.status_code == 200, status_res.text
+
+    # 5. Creating a revision from sent quote preserves show_vat=False
+    rev_res = client.post(f"/api/v1/quotes/{quote_id}/revisions")
+    assert rev_res.status_code == 201, rev_res.text
+    rev_id = rev_res.json()["id"]
+    assert rev_res.json()["show_vat"] is False
+    assert client.get(f"/api/v1/quotes/{rev_id}").json()["show_vat"] is False

@@ -75,6 +75,7 @@ class Quote(Base):
     base_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
     display_currency: Mapped[str] = mapped_column(String(10), nullable=False, default="TRY")
     prices_include_vat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    show_vat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
 
     # Lifecycle & Terms
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)

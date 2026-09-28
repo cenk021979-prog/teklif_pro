@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teklif_pro/core/app_theme.dart';
 import 'package:teklif_pro/core/storage.dart';
 import 'package:teklif_pro/models/customer.dart';
+import 'package:teklif_pro/models/exchange_rate_snapshot.dart';
 import 'package:teklif_pro/models/invoice.dart';
 import 'package:teklif_pro/models/product.dart';
 import 'package:teklif_pro/models/quick_quote.dart';
@@ -21,8 +24,10 @@ import 'package:teklif_pro/providers/quote_provider.dart';
 import 'package:teklif_pro/providers/service_request_provider.dart';
 import 'package:teklif_pro/providers/visit_provider.dart';
 import 'package:teklif_pro/screens/dashboard/dashboard_screen.dart';
+import 'package:teklif_pro/screens/quotes/quote_detail_screen.dart';
 import 'package:teklif_pro/screens/quotes/quote_form_screen.dart';
 import 'package:teklif_pro/screens/quotes/widgets/quick_quote_dialog.dart';
+import 'package:teklif_pro/screens/visits/visit_form_screen.dart';
 import 'package:teklif_pro/services/quick_quote_service.dart';
 import 'package:teklif_pro/services/quote_document_service.dart';
 
@@ -31,7 +36,11 @@ class _StubCustomerProvider extends CustomerProvider {
   _StubCustomerProvider([List<Customer>? customers])
       : _customers = customers ??
             const [
-              Customer(id: 1, fullName: 'Gude Teknoloji Ltd'),
+              Customer(
+                id: 1,
+                customerCode: 'MUS-001',
+                fullName: 'Gude Teknoloji Ltd',
+              ),
             ];
 
   @override
@@ -53,11 +62,100 @@ class _StubProductProvider extends ProductProvider {
 }
 
 class _StubQuoteProvider extends QuoteProvider {
+  final List<Quote> _stubItems;
+  Map<String, dynamic>? lastCreatedData;
+  int? lastUpdatedId;
+  Map<String, dynamic>? lastUpdatedData;
+
+  _StubQuoteProvider([List<Quote>? initial]) : _stubItems = [...?initial];
+
   @override
-  List<Quote> get items => const [];
+  List<Quote> get items => _stubItems;
 
   @override
   Future<void> load() async {}
+
+  @override
+  Future<void> create(Map<String, dynamic> data) async {
+    lastCreatedData = Map<String, dynamic>.from(data);
+    final created = Quote(
+      id: 777,
+      customerId: (data['customer_id'] as int?) ?? 1,
+      quoteCode: 'TEK-777',
+      title: (data['title'] as String?) ?? 'Yeni Teklif',
+      customerCompanyName: data['customer_company_name'] as String?,
+      subtotalUsd: 100,
+      subtotal: 3800,
+      vatTotalUsd: 20,
+      vatTotal: 760,
+      totalAmountUsd: 120,
+      totalAmount: 4560,
+      exchangeRate: ((data['exchange_rate'] as num?) ?? 38).toDouble(),
+      status: (data['status'] as String?) ?? 'draft',
+      pricesIncludeVat: data['prices_include_vat'] == true,
+      showVat: data['show_vat'] != false,
+      createdAt: DateTime(2026, 3, 24),
+      items: const [
+        QuoteItem(
+          productCode: 'DS-2CD2T43G2-2I',
+          description: '4 MP AcuSense Bullet Kamera',
+          quantity: 1,
+          unit: 'Adet',
+          unitPriceUsd: 100,
+          unitPrice: 3800,
+          vatRate: 20,
+          totalPriceUsd: 120,
+          totalPrice: 4560,
+        ),
+      ],
+    );
+    _stubItems.insert(0, created);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> update(int id, Map<String, dynamic> data) async {
+    lastUpdatedId = id;
+    lastUpdatedData = Map<String, dynamic>.from(data);
+    final idx = _stubItems.indexWhere((q) => q.id == id);
+    final updated = Quote(
+      id: id,
+      customerId: (data['customer_id'] as int?) ?? 1,
+      quoteCode: 'TEK-$id',
+      title: (data['title'] as String?) ?? 'Güncel Teklif',
+      customerCompanyName: data['customer_company_name'] as String?,
+      subtotalUsd: 100,
+      subtotal: 3800,
+      vatTotalUsd: 20,
+      vatTotal: 760,
+      totalAmountUsd: 120,
+      totalAmount: 4560,
+      exchangeRate: ((data['exchange_rate'] as num?) ?? 38).toDouble(),
+      status: (data['status'] as String?) ?? 'draft',
+      pricesIncludeVat: data['prices_include_vat'] == true,
+      showVat: data['show_vat'] != false,
+      createdAt: DateTime(2026, 3, 24),
+      items: const [
+        QuoteItem(
+          productCode: 'DS-2CD2T43G2-2I',
+          description: '4 MP AcuSense Bullet Kamera',
+          quantity: 1,
+          unit: 'Adet',
+          unitPriceUsd: 100,
+          unitPrice: 3800,
+          vatRate: 20,
+          totalPriceUsd: 120,
+          totalPrice: 4560,
+        ),
+      ],
+    );
+    if (idx != -1) {
+      _stubItems[idx] = updated;
+    } else {
+      _stubItems.add(updated);
+    }
+    notifyListeners();
+  }
 }
 
 class _StubServiceRequestProvider extends ServiceRequestProvider {
@@ -144,6 +242,17 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Storage.init();
     await initializeDateFormatting('tr_TR');
+    await Storage.saveLastUsdTry(
+      jsonEncode(
+        ExchangeRateSnapshot(
+          baseCurrency: 'USD',
+          quoteCurrency: 'TRY',
+          rate: 38.0,
+          rateDate: DateTime(2026, 3, 24),
+          source: 'TCMB',
+        ).toJson(),
+      ),
+    );
   });
 
   group('TP-015B Desktop UX & Acceptance Tests', () {
@@ -296,7 +405,7 @@ void main() {
     );
 
     testWidgets(
-      'Quick Quote aligns columns with fixed image slot width and updates thumbnail on model change',
+      'Quick Quote aligns columns with fixed image slot on wide desktop and omits empty box on narrow window',
       (tester) async {
         tester.view.physicalSize = const Size(1440, 1000);
         tester.view.devicePixelRatio = 1.0;
@@ -395,7 +504,7 @@ void main() {
         await tester.tap(find.text('Hesapla ve ürün seç'));
         await tester.pumpAndSettle();
 
-        // Image slot exists for both rows (with image and without image) with identical width (52)
+        // Wide desktop: image slot exists for both rows (with image and without image) with identical width (52)
         final camImageSlot = find.byKey(const ValueKey('image_slot_camera'));
         final cableImageSlot = find.byKey(const ValueKey('image_slot_cable'));
         expect(camImageSlot, findsOneWidget);
@@ -419,7 +528,7 @@ void main() {
         // Internal v075|... SKU is never shown in dropdown
         expect(find.textContaining('v075|'), findsNothing);
 
-        // Switch camera model to camNoImg -> thumbnail disappears but column alignment stays identical
+        // Switch camera model to camNoImg -> thumbnail disappears but wide desktop column alignment stays identical
         await tester.tap(find.byKey(const ValueKey('camera_10')));
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('DS-2CD1123G2-LIUF').last);
@@ -432,7 +541,15 @@ void main() {
           equals(tester.getTopLeft(cableModelDropdown).dx),
         );
 
-        // Apply to quote -> verify description does not duplicate identical name & offerDescription
+        // Narrow window (Wrap mode): rows without image do NOT render empty 52x44 image_slot boxes
+        tester.view.physicalSize = const Size(520, 900);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('image_slot_camera')), findsNothing);
+        expect(find.byKey(const ValueKey('image_slot_cable')), findsNothing);
+
+        // Switch back to wide desktop and apply to quote
+        tester.view.physicalSize = const Size(1440, 1000);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Teklife ekle'));
         await tester.pumpAndSettle();
 
@@ -445,7 +562,7 @@ void main() {
     );
 
     test(
-      'Product selectionLabel and quoteDescription hide internal v075 SKU and deduplicate identical lines',
+      'Product selectionLabel and quoteDescription hide internal v075 SKU even under fallback and deduplicate identical lines',
       () {
         final importedProduct = Product(
           id: 50,
@@ -473,13 +590,143 @@ void main() {
           'iDS-7216HQHI-M2/S · 16 Kanal AcuSense DVR',
         );
         expect(importedProduct.quoteDescription, '16 Kanal AcuSense DVR');
+
+        // Fallback edge case: modelCode is null and both sku and name contain v075|...
+        final fallbackProduct = Product(
+          id: 51,
+          name: 'v075|hikvision|ds-2ce16d0t-irpf|112233',
+          sku: 'v075|hikvision|ds-2ce16d0t-irpf|112233',
+          modelCode: null,
+          productType: 'inventory',
+          unit: 'Adet',
+          servicePriceUsd: 25,
+          sitePriceUsd: 25,
+          priceCurrency: 'USD',
+          vatRate: 20,
+          trackInventory: true,
+          stockQuantity: 10,
+          reorderLevel: 2,
+          isActive: true,
+          offerDescription: '2 MP Sabit Lensli HDTVI Bullet Kamera',
+          createdAt: DateTime(2026),
+        );
+
+        expect(fallbackProduct.presentationCode, 'ds-2ce16d0t-irpf');
+        expect(fallbackProduct.selectionLabel.contains('v075'), isFalse);
+        expect(
+          fallbackProduct.selectionLabel,
+          'ds-2ce16d0t-irpf · 2 MP Sabit Lensli HDTVI Bullet Kamera',
+        );
+        expect(fallbackProduct.quoteDescription.contains('v075'), isFalse);
+        expect(
+          fallbackProduct.quoteDescription,
+          '2 MP Sabit Lensli HDTVI Bullet Kamera',
+        );
+
+        final emptyCodeFallback = Product(
+          id: 52,
+          name: 'v075|hikvision||112233',
+          sku: 'v075|hikvision||112233',
+          modelCode: null,
+          productType: 'inventory',
+          unit: 'Adet',
+          servicePriceUsd: 25,
+          sitePriceUsd: 25,
+          priceCurrency: 'USD',
+          vatRate: 20,
+          trackInventory: true,
+          stockQuantity: 10,
+          reorderLevel: 2,
+          isActive: true,
+          offerDescription: 'Saha Montaj Aparatı',
+          createdAt: DateTime(2026),
+        );
+        expect(emptyCodeFallback.presentationCode, '');
+        expect(emptyCodeFallback.selectionLabel.contains('v075'), isFalse);
+        expect(emptyCodeFallback.selectionLabel, 'Saha Montaj Aparatı');
       },
     );
 
     testWidgets(
-      'QuoteFormScreen shows selected product thumbnail, validates missing customer with scroll/focus, and supports VAT toggle',
+      'VisitFormScreen product selector uses clean selectionLabel without v075 SKU',
       (tester) async {
-        tester.view.physicalSize = const Size(1440, 2800);
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final importedProduct = Product(
+          id: 60,
+          name: '8 Kanal PoE NVR',
+          sku: 'v075|hikvision|ds-7608ni-q1-8p|445566',
+          modelCode: 'DS-7608NI-Q1/8P',
+          productType: 'inventory',
+          unit: 'Adet',
+          servicePriceUsd: 140,
+          sitePriceUsd: 140,
+          priceCurrency: 'USD',
+          vatRate: 20,
+          trackInventory: true,
+          stockQuantity: 4,
+          reorderLevel: 1,
+          isActive: true,
+          offerDescription: '8 Kanal PoE NVR',
+          createdAt: DateTime(2026),
+        );
+
+        final router = GoRouter(
+          initialLocation: '/visits/new',
+          routes: [
+            GoRoute(
+              path: '/visits/new',
+              builder: (_, _) => const VisitFormScreen(visitId: null),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<CustomerProvider>(
+                create: (_) => _StubCustomerProvider(),
+              ),
+              ChangeNotifierProvider<ProductProvider>(
+                create: (_) => _StubProductProvider([importedProduct]),
+              ),
+              ChangeNotifierProvider<VisitProvider>(
+                create: (_) => _StubVisitProvider(),
+              ),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: AppTheme.light,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final productDropdown = find.widgetWithText(
+          DropdownButtonFormField<int?>,
+          'Kayıtlı Ürün',
+        );
+        await tester.ensureVisible(productDropdown);
+        await tester.pumpAndSettle();
+        await tester.tap(productDropdown);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('v075|'), findsNothing);
+        expect(
+          find.textContaining('DS-7608NI-Q1/8P · 8 Kanal PoE NVR'),
+          findsWidgets,
+        );
+      },
+    );
+
+    testWidgets(
+      'QuoteFormScreen validates missing customer with real focus, supports sticky save in create & edit modes, and handles narrow window without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 1000);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -526,12 +773,56 @@ void main() {
           createdAt: DateTime(2026),
         );
 
+        final existingQuote = Quote(
+          id: 42,
+          customerId: 1,
+          quoteCode: 'TEK-042',
+          title: 'Mevcut Kamera Teklifi',
+          customerCompanyName: 'Gude Teknoloji Ltd',
+          subtotalUsd: 100,
+          subtotal: 3800,
+          vatTotalUsd: 20,
+          vatTotal: 760,
+          totalAmountUsd: 120,
+          totalAmount: 4560,
+          exchangeRate: 38.0,
+          exchangeRateDate: DateTime(2026, 3, 24),
+          exchangeRateSource: 'TCMB',
+          status: 'draft',
+          pricesIncludeVat: false,
+          showVat: false,
+          createdAt: DateTime(2026, 3, 24),
+          items: const [
+            QuoteItem(
+              productCode: 'DS-2CD2T43G2-2I',
+              description: '4 MP AcuSense Bullet Kamera',
+              quantity: 1,
+              unit: 'Adet',
+              priceCurrency: 'USD',
+              sourceListPrice: 100,
+              sourceUnitPrice: 100,
+              unitPriceUsd: 100,
+              unitPrice: 3800,
+              vatRate: 20,
+              totalPriceUsd: 120,
+              totalPrice: 4560,
+            ),
+          ],
+        );
+
+        final quoteProvider = _StubQuoteProvider([existingQuote]);
         final router = GoRouter(
           initialLocation: '/quotes/new',
           routes: [
             GoRoute(
               path: '/quotes/new',
               builder: (_, _) => const QuoteFormScreen(quoteId: null),
+            ),
+            GoRoute(
+              path: '/quotes/:id/edit',
+              builder: (_, state) => QuoteFormScreen(
+                quoteId: int.parse(state.pathParameters['id']!),
+              ),
             ),
             GoRoute(
               path: '/quotes',
@@ -551,8 +842,8 @@ void main() {
                 create: (_) =>
                     _StubProductProvider([prodWithImage, prodWithoutImage]),
               ),
-              ChangeNotifierProvider<QuoteProvider>(
-                create: (_) => _StubQuoteProvider(),
+              ChangeNotifierProvider<QuoteProvider>.value(
+                value: quoteProvider,
               ),
             ],
             child: MaterialApp.router(
@@ -574,19 +865,30 @@ void main() {
         );
         expect(find.text('Teklifi Kaydet'), findsOneWidget);
 
-        // 2. Select product with image -> thumbnail appears, internal v075 is hidden, description is deduplicated
+        // 2. Last form field (Ek Notlar) can be scrolled into view above the sticky bar
+        final notesField = find.widgetWithText(TextFormField, 'Ek Notlar');
+        await tester.ensureVisible(notesField);
+        await tester.pumpAndSettle();
+        final notesBottom = tester.getBottomLeft(notesField).dy;
+        final stickyTop = tester
+            .getTopLeft(find.byKey(const ValueKey('quote_sticky_action_bar')))
+            .dy;
+        expect(notesBottom, lessThanOrEqualTo(stickyTop));
+
+        // 3. Narrow window does not overflow sticky bar
+        tester.view.physicalSize = const Size(420, 800);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        tester.view.physicalSize = const Size(1440, 1000);
+        await tester.pumpAndSettle();
+
+        // 4. Select product with image -> thumbnail appears, internal v075 is hidden, description is deduplicated
         final productDropdown = find.widgetWithText(
           DropdownButtonFormField<int?>,
           'Kayıtlı Ürün',
         );
         await tester.ensureVisible(productDropdown);
         await tester.pumpAndSettle();
-        expect(productDropdown, findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('quote_item_image_101')),
-          findsNothing,
-        );
-
         await tester.tap(productDropdown);
         await tester.pumpAndSettle();
         expect(find.textContaining('v075|'), findsNothing);
@@ -614,14 +916,13 @@ void main() {
         );
         expect(find.text('Ürün görseli bulunmuyor'), findsNothing);
 
-        // 3. VAT (KDV) display toggle in summary panel
+        // 5. VAT (KDV) display toggle in summary panel
         final showVatSwitch =
             find.byKey(const ValueKey('quote_show_vat_switch'));
         await tester.ensureVisible(showVatSwitch);
         await tester.pumpAndSettle();
         expect(find.text('KDV (USD karşılığı)'), findsOneWidget);
         expect(find.text('Toplam KDV (TL)'), findsOneWidget);
-        expect(showVatSwitch, findsOneWidget);
 
         await tester.tap(showVatSwitch);
         await tester.pumpAndSettle();
@@ -630,66 +931,182 @@ void main() {
         expect(find.text('Toplam KDV (TL)'), findsNothing);
         expect(find.text('Genel Toplam (USD karşılığı)'), findsOneWidget);
 
-        // 4. Attempting to save when Firma is not selected shows warning, sets error state, and scrolls/focuses Firma
+        // 6. Attempting to save when Firma is not selected shows warning, scrolls, and acquires focus
         await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
         await tester.pumpAndSettle();
 
         expect(find.text('Firma seçmeniz gerekiyor.'), findsWidgets);
-        expect(
-          find.byKey(const ValueKey('customer_dropdown_null')),
-          findsOneWidget,
+        final customerDropdownFinder =
+            find.byKey(const ValueKey('customer_dropdown_null'));
+        expect(customerDropdownFinder, findsOneWidget);
+        final customerFocusWidgets = tester.widgetList<Focus>(
+          find.descendant(
+            of: customerDropdownFinder,
+            matching: find.byType(Focus),
+          ),
         );
-        expect(tester.takeException(), isNull);
+        expect(
+          customerFocusWidgets.any((f) => f.focusNode?.hasFocus == true),
+          isTrue,
+        );
+
+        // 7. Complete required fields and save in CREATE mode via sticky button -> persists show_vat=false
+        ScaffoldMessenger.of(
+          tester.element(customerDropdownFinder),
+        ).clearSnackBars();
+        await tester.pumpAndSettle();
+
+        await tester.tap(customerDropdownFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Gude Teknoloji Ltd').last);
+        await tester.pumpAndSettle();
+
+        final titleField = find.widgetWithText(TextFormField, 'Teklif Basligi');
+        await tester.ensureVisible(titleField);
+        await tester.pumpAndSettle();
+        await tester.enterText(titleField, 'Yeni Kamera Teklifi');
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
+        await tester.pumpAndSettle();
+
+        expect(quoteProvider.lastCreatedData, isNotNull);
+        expect(quoteProvider.lastCreatedData!['show_vat'], isFalse);
+        expect(find.text('QUOTES_LIST'), findsOneWidget);
+
+        // 8. Open EDIT mode for quote 42 (which has showVat: false) -> loads showVat=false and updates via sticky button
+        router.go('/quotes/42/edit');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Teklifi Güncelle'), findsOneWidget);
+        expect(find.text('KDV (USD karşılığı)'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
+        await tester.pumpAndSettle();
+
+        expect(quoteProvider.lastUpdatedId, 42);
+        expect(quoteProvider.lastUpdatedData, isNotNull);
+        expect(quoteProvider.lastUpdatedData!['show_vat'], isFalse);
       },
     );
 
-    test(
-      'QuoteDocumentService respects showVat preference when building PDF',
-      () async {
-        final quote = Quote(
-          id: 999,
-          customerId: 1,
-          quoteCode: 'TEK-999',
-          title: 'KDV Tercih Testi',
-          customerCompanyName: 'Gude Teknoloji Ltd',
-          subtotalUsd: 100,
-          subtotal: 3800,
-          vatTotalUsd: 20,
-          vatTotal: 760,
-          totalAmountUsd: 120,
-          totalAmount: 4560,
-          exchangeRate: 38,
-          status: 'draft',
-          pricesIncludeVat: false,
-          createdAt: DateTime(2026, 3, 24),
-          items: const [
-            QuoteItem(
-              productCode: 'DS-2CD1023G2-LIUF',
-              description: '2 MP IP Kamera',
-              quantity: 1,
-              unit: 'Adet',
-              unitPriceUsd: 100,
-              unitPrice: 3800,
-              vatRate: 20,
-              totalPriceUsd: 120,
-              totalPrice: 4560,
-            ),
+    testWidgets(
+      'Quote.fromJson, QuoteDetailScreen, and QuoteDocumentService persist and honor showVat=false across UI and PDF',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final parsedHiddenVat = Quote.fromJson({
+          'id': 999,
+          'customer_id': 1,
+          'quote_code': 'TEK-999',
+          'title': 'KDV Gizli Teklif',
+          'customer_company_name': 'Gude Teknoloji Ltd',
+          'subtotal_usd': 100,
+          'subtotal': 3800,
+          'vat_total_usd': 20,
+          'vat_total': 760,
+          'total_amount_usd': 120,
+          'total_amount': 4560,
+          'exchange_rate': 38,
+          'status': 'draft',
+          'prices_include_vat': false,
+          'show_vat': false,
+          'created_at': '2026-03-24T10:00:00Z',
+          'items': [
+            {
+              'product_code': 'DS-2CD1023G2-LIUF',
+              'description': '2 MP IP Kamera',
+              'quantity': 1,
+              'unit': 'Adet',
+              'unit_price_usd': 100,
+              'unit_price': 3800,
+              'vat_rate': 20,
+              'total_price_usd': 120,
+              'total_price': 4560,
+            },
           ],
+        });
+
+        expect(parsedHiddenVat.showVat, isFalse);
+        expect(QuoteDocumentService.shouldShowVat(parsedHiddenVat), isFalse);
+
+        // Verify PDF headers, summary rows, and condition lines omit KDV when showVat=false
+        expect(
+          QuoteDocumentService.itemTableHeaders(showVat: false),
+          isNot(contains('KDV')),
+        );
+        expect(
+          QuoteDocumentService.itemTableHeaders(showVat: true),
+          contains('KDV'),
+        );
+        expect(
+          QuoteDocumentService.summaryRowLabels(parsedHiddenVat),
+          equals(['Genel Toplam (USD karşılığı)', 'Genel Toplam (TL)']),
+        );
+        final conditionsHidden =
+            QuoteDocumentService.conditionTexts(parsedHiddenVat);
+        expect(
+          conditionsHidden.any((line) => line.contains('KDV')),
+          isFalse,
         );
 
-        QuoteDocumentService.setQuoteVatVisibility(999, false);
-        expect(QuoteDocumentService.shouldShowVat(quote), isFalse);
-
         final pdfBytes = await QuoteDocumentService.buildQuotePdf(
-          quote: quote,
+          quote: parsedHiddenVat,
           customer: null,
           user: null,
         );
         expect(pdfBytes, isNotEmpty);
         expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
 
-        QuoteDocumentService.setQuoteVatVisibility(999, true);
-        expect(QuoteDocumentService.shouldShowVat(quote), isTrue);
+        // Verify QuoteDetailScreen hides KDV info panel, item KDV pill, and Ara Toplam / KDV summary rows
+        final router = GoRouter(
+          initialLocation: '/quotes/999',
+          routes: [
+            GoRoute(
+              path: '/quotes/:id',
+              builder: (_, state) => QuoteDetailScreen(
+                quoteId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        final auth = AuthProvider();
+        addTearDown(auth.dispose);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<CustomerProvider>(
+                create: (_) => _StubCustomerProvider(),
+              ),
+              ChangeNotifierProvider<QuoteProvider>(
+                create: (_) => _StubQuoteProvider([parsedHiddenVat]),
+              ),
+              ChangeNotifierProvider<InvoiceProvider>(
+                create: (_) => _StubInvoiceProvider(),
+              ),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: AppTheme.light,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('KDV Gizli Teklif'), findsWidgets);
+        expect(find.text('KDV Dahil'), findsNothing);
+        expect(find.textContaining('KDV %'), findsNothing);
+        expect(find.text('KDV (USD karşılığı)'), findsNothing);
+        expect(find.text('Toplam KDV (TL)'), findsNothing);
+        expect(find.text('Genel Toplam (USD karşılığı)'), findsOneWidget);
+        expect(find.text('Genel Toplam (TL)'), findsOneWidget);
       },
     );
   });
