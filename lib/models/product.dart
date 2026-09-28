@@ -284,7 +284,83 @@ class Product {
   }
 
   String get catalogName =>
-      (displayName ?? '').trim().isNotEmpty ? displayName!.trim() : name;
+      (displayName ?? '').trim().isNotEmpty ? displayName!.trim() : name.trim();
+
+  bool get hasValidImage {
+    for (final raw in [imageUrl, imagePath, sourceImagePath]) {
+      final trimmed = (raw ?? '').trim();
+      if (trimmed.isNotEmpty && trimmed.toLowerCase() != 'null') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Internal SKU/slug/hash dizilerini asla göstermeyen kullanıcı dostu seçim etiketi.
+  String get selectionLabel {
+    final cleanBrand = (brand ?? '').trim();
+    final code = presentationCode.trim();
+    final title = catalogName.trim();
+
+    final parts = <String>[];
+    if (cleanBrand.isNotEmpty &&
+        cleanBrand.toLowerCase() != 'imported' &&
+        !cleanBrand.contains('|') &&
+        !code.toLowerCase().startsWith(cleanBrand.toLowerCase()) &&
+        !title.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
+      parts.add(cleanBrand);
+    }
+    if (code.isNotEmpty &&
+        !code.contains('|') &&
+        !code.toLowerCase().startsWith('v07')) {
+      parts.add(code);
+    }
+    if (title.isNotEmpty &&
+        !title.contains('|') &&
+        !title.toLowerCase().startsWith('v07')) {
+      final normTitle = _normalizeLineKey(title);
+      final normCode = _normalizeLineKey(code);
+      if (normTitle != normCode) {
+        parts.add(title);
+      }
+    }
+    if (parts.isEmpty) {
+      return title.isNotEmpty ? title : code;
+    }
+    return parts.join(' · ');
+  }
+
+  /// Teklif/kalem açıklaması için tekrarlayan ürün başlığı/açıklama satırlarını tekilleştirir.
+  String get quoteDescription =>
+      deduplicateLines([displayName ?? name, offerDescription]);
+
+  static String _normalizeLineKey(String input) {
+    return input
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .toLowerCase();
+  }
+
+  /// Birden fazla metin kaynağını satır bazında normalize ederek tekrarları kaldırır.
+  static String deduplicateLines(Iterable<String?> sources) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final source in sources) {
+      if (source == null) continue;
+      for (final rawLine in source.split(RegExp(r'\r?\n'))) {
+        final line = rawLine.trim();
+        if (line.isEmpty) continue;
+        if (line.contains('|') && line.toLowerCase().startsWith('v07')) {
+          continue;
+        }
+        final key = _normalizeLineKey(line);
+        if (key.isEmpty || seen.contains(key)) continue;
+        seen.add(key);
+        result.add(line);
+      }
+    }
+    return result.join('\n');
+  }
 
   bool get hasRepresentativeImage =>
       imageIsRepresentative == true ||

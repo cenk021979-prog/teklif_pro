@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../../providers/quote_provider.dart';
+import '../../services/quote_document_service.dart';
 import '../../services/quote_excel_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
@@ -497,7 +498,9 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item.description,
+                        QuoteDocumentService.formatDescription(
+                          item.description,
+                        ),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -509,12 +512,15 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
-                          _MiniPill('Kod ${item.productCode ?? '-'}'),
+                          _MiniPill(
+                            'Kod ${QuoteDocumentService.formatProductCode(item.productCode, item.description)}',
+                          ),
                           _MiniPill('Miktar ${item.quantity} ${item.unit}'),
                           _MiniPill(
                             'Birim ${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
                           ),
-                          _MiniPill('KDV %${item.vatRate}'),
+                          if (QuoteDocumentService.shouldShowVat(quote))
+                            _MiniPill('KDV %${item.vatRate}'),
                           _MiniPill(
                             'Toplam ${_currency.format(item.nativeTotalPrice)} ${item.priceCurrency}',
                           ),
@@ -536,31 +542,35 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                   children: [
                     for (final entry in quote.nativeTotals.entries) ...[
                       _SummaryRow(
-                        '${entry.key} kalemleri (KDV dahil)',
+                        QuoteDocumentService.shouldShowVat(quote)
+                            ? '${entry.key} kalemleri (KDV dahil)'
+                            : '${entry.key} kalemleri',
                         '${_currency.format(entry.value)} ${entry.key}',
                       ),
                       const SizedBox(height: 8),
                     ],
-                    _SummaryRow(
-                      'Ara Toplam (USD karşılığı)',
-                      '${_currency.format(quote.subtotalUsd)} USD',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
-                      'Ara Toplam (TL)',
-                      '${_currency.format(quote.subtotal)} ₺',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
-                      'KDV (USD karşılığı)',
-                      '${_currency.format(quote.vatTotalUsd)} USD',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
-                      'KDV (TL)',
-                      '${_currency.format(quote.vatTotal)} ₺',
-                    ),
-                    const Divider(height: 24),
+                    if (QuoteDocumentService.shouldShowVat(quote)) ...[
+                      _SummaryRow(
+                        'Ara Toplam (USD karşılığı)',
+                        '${_currency.format(quote.subtotalUsd)} USD',
+                      ),
+                      const SizedBox(height: 8),
+                      _SummaryRow(
+                        'Ara Toplam (TL)',
+                        '${_currency.format(quote.subtotal)} ₺',
+                      ),
+                      const SizedBox(height: 8),
+                      _SummaryRow(
+                        'KDV (USD karşılığı)',
+                        '${_currency.format(quote.vatTotalUsd)} USD',
+                      ),
+                      const SizedBox(height: 8),
+                      _SummaryRow(
+                        'KDV (TL)',
+                        '${_currency.format(quote.vatTotal)} ₺',
+                      ),
+                      const Divider(height: 24),
+                    ],
                     _SummaryRow(
                       'Genel Toplam (USD karşılığı)',
                       '${_currency.format(quote.totalAmountUsd)} USD',

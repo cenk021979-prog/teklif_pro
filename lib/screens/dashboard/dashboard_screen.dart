@@ -162,24 +162,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     runSpacing: 10,
                     children: [
                       AppIntroStatCard(
+                        key: const ValueKey('home_stat_products'),
                         label: 'Ürün Kataloğu',
                         value: '648 Ürün',
                         icon: Icons.inventory_2_outlined,
+                        onTap: () => context.go('/products'),
                       ),
                       AppIntroStatCard(
+                        key: const ValueKey('home_stat_customers'),
                         label: 'Müşteri',
                         value: '${customers.length}',
                         icon: Icons.people_alt_outlined,
+                        onTap: () => context.go('/customers'),
                       ),
                       AppIntroStatCard(
+                        key: const ValueKey('home_stat_service_requests'),
                         label: 'Aktif Talep',
                         value: '$openRequests',
                         icon: Icons.build_circle_outlined,
+                        onTap: () => context.go('/service-requests'),
                       ),
                       AppIntroStatCard(
+                        key: const ValueKey('home_stat_pending_quotes'),
                         label: 'Bekleyen Teklif',
                         value: '$pendingQuotes',
                         icon: Icons.request_quote_outlined,
+                        onTap: () => context.go('/quotes'),
                       ),
                     ],
                   ),
@@ -194,18 +202,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   'En sık kullanılan operasyon ve kayıt akışlarını tek dokunuşla başlatın.',
               children: [
                 AdaptiveFieldRow(
-                  maxColumns: 4,
-                  minItemWidth: 220,
+                  maxColumns: 2,
+                  minItemWidth: 260,
                   children: [
-                    _LaunchPadCard(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Ürün Kataloğu',
-                      description:
-                          '648 aktif ürün, kamera, kayıt cihazı, switch ve aksesuarlar.',
-                      buttonLabel: 'Ürünleri Gör',
-                      color: AppTheme.secondary,
-                      onTap: () => context.go('/products'),
-                    ),
                     _LaunchPadCard(
                       icon: Icons.request_quote_outlined,
                       title: 'Teklif Hazırla',
@@ -214,15 +213,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       buttonLabel: 'Teklif Oluştur',
                       color: const Color(0xFF1F7A8C),
                       onTap: () => context.go('/quotes/new'),
-                    ),
-                    _LaunchPadCard(
-                      icon: Icons.add_business_outlined,
-                      title: 'Şirket Ekle',
-                      description:
-                          'Sadece şirket ünvanı ile hızlı kayıt açın, diğer bilgileri sonra düzenleyin.',
-                      buttonLabel: 'Yeni Firma',
-                      color: AppTheme.primary,
-                      onTap: () => context.go('/customers/new'),
                     ),
                     _LaunchPadCard(
                       icon: Icons.build_circle_outlined,
@@ -477,48 +467,54 @@ class _FinanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 152),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.18)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: color, size: 22),
             ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textMedium,
-            ),
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '${fmt.format(amount)} ₺',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                color: color,
+            const SizedBox(height: 16),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textMedium,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${fmt.format(amount)} ₺',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -543,57 +539,70 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(18),
+    final radius = BorderRadius.circular(20);
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: radius,
           border: Border.all(color: color.withValues(alpha: 0.18)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          mouseCursor: SystemMouseCursors.click,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 168),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(icon, color: color, size: 22),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? 0 : count / total,
+                      backgroundColor: color.withValues(alpha: 0.12),
+                      valueColor: AlwaysStoppedAnimation(color),
+                      minHeight: 8,
+                    ),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: color, size: 22),
             ),
-            const SizedBox(height: 14),
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textMedium,
-              ),
-            ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: total == 0 ? 0 : count / total,
-                backgroundColor: color.withValues(alpha: 0.12),
-                valueColor: AlwaysStoppedAnimation(color),
-                minHeight: 8,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -883,57 +892,80 @@ class _LaunchPadCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.all(18),
+    final radius = BorderRadius.circular(22);
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: radius,
           border: Border.all(color: color.withValues(alpha: 0.16)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          mouseCursor: SystemMouseCursors.click,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 204),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(icon, color: color, size: 24),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 40,
+                        child: Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textMedium,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.tonalIcon(
+                    onPressed: onTap,
+                    icon: const Icon(Icons.arrow_forward_outlined, size: 18),
+                    label: Text(buttonLabel),
+                    style: FilledButton.styleFrom(
+                      foregroundColor: color,
+                      backgroundColor: color.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: color, size: 24),
             ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textDark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppTheme.textMedium,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 18),
-            FilledButton.tonalIcon(
-              onPressed: onTap,
-              icon: const Icon(Icons.arrow_forward_outlined, size: 18),
-              label: Text(buttonLabel),
-              style: FilledButton.styleFrom(
-                foregroundColor: color,
-                backgroundColor: color.withValues(alpha: 0.12),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

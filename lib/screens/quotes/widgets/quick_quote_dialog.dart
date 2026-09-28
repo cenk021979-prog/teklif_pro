@@ -189,17 +189,14 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
           final netPrice = price * (1 - s.discountValue / 100);
           return QuickQuoteDraftItem(
             product: s.product,
+            productCode: s.product?.presentationCode,
             priceCurrency: s.currency,
             sourceListPrice: price,
             sourceUnitPrice: netPrice,
             discountRate: s.discountValue,
             description: s.product == null
                 ? '${s.line.label} — Model seçilecek'
-                : [
-                    s.product!.displayName ?? s.product!.name,
-                    if ((s.product!.offerDescription ?? '').trim().isNotEmpty)
-                      s.product!.offerDescription!,
-                  ].join('\n'),
+                : s.product!.quoteDescription,
             quantity: double.parse(s.quantity.text.replaceAll(',', '.')),
             unit: s.product?.unit ?? s.line.unit,
             unitPriceUsd: s.currency == 'USD' ? netPrice : 0,
@@ -605,15 +602,19 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                 onChanged: (v) => setState(() => s.included = v!),
               ),
             ),
-            if (s.included && s.hasImage)
+            if (s.included)
               SizedBox(
+                key: ValueKey('image_slot_${s.line.key}'),
                 width: 52,
-                child: ProductImage(
-                  key: ValueKey('image_${s.line.key}_${s.product!.id}'),
-                  product: s.product!,
-                  size: 44,
-                  showPlaceholder: false,
-                ),
+                height: 44,
+                child: s.hasImage
+                    ? ProductImage(
+                        key: ValueKey('image_${s.line.key}_${s.product!.id}'),
+                        product: s.product!,
+                        size: 44,
+                        showPlaceholder: false,
+                      )
+                    : const SizedBox.shrink(),
               ),
             if (s.included)
               SizedBox(
@@ -636,7 +637,7 @@ class _QuickQuoteDialogState extends State<QuickQuoteDialog> {
                       DropdownMenuItem(
                         value: product.id,
                         child: Text(
-                          '${product.presentationCode} · ${product.displayName ?? product.name}',
+                          product.selectionLabel,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -772,13 +773,7 @@ class _Selection {
       ['USD', 'EUR', 'TRY'].contains(product!.priceCurrency.toUpperCase()) &&
       (product!.listPrice ?? product!.servicePriceUsd) > 0;
 
-  bool get hasImage =>
-      product != null &&
-      [
-        product!.imagePath,
-        product!.sourceImagePath,
-        product!.imageUrl,
-      ].any((value) => (value ?? '').trim().isNotEmpty);
+  bool get hasImage => product?.hasValidImage ?? false;
 
   double get discountValue =>
       double.tryParse(discount.text.replaceAll(',', '.')) ?? 0;

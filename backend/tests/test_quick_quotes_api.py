@@ -163,7 +163,7 @@ def test_tp015a_four_hghi_cameras_use_one_small_disk_for_thirty_days(client):
 def test_tp015a_current_camera_generation_precedes_old_reference(client):
     old = product(client, "DS-2CD1023G0-IUF", display_name="2 MP IP Kamera G0", category="Kamera", technology="IP", description="2 MP IP Kamera", list_price=40)
     current = product(client, "DS-2CD1023G2-LIUF", display_name="2 MP IP Kamera G2", category="Kamera", technology="IP", description="2 MP IP Kamera", list_price=45)
-    line = by_key(preview(client))["camera"]
+    line = by_key(preview(client, resolution="2 MP"))["camera"]
     assert line["recommended_product_id"] == current
     assert [candidate["id"] for candidate in line["candidates"]][:2] == [current, old]
 
@@ -515,3 +515,81 @@ def test_tp015a_intermediate_channel_recorders_never_override_standard_class_and
     res5_high_bw = by_key(preview(client, camera_qty=5, manual_bitrate_mbps=14, recording_days=5))["recorder"]
     assert res5_high_bw["recommended_product_id"] == nvr16
     assert nvr12 not in ids(res5_high_bw)
+
+
+def test_tp015b_ip_camera_resolution_filter_excludes_6mp_when_2mp_selected(client):
+    """Verify that Quick Quote IP camera selection strictly filters by requested MP resolution
+    and never recommends DS-2CD2T63G2-2I (6 MP) when 2 MP is selected.
+    """
+    cam_2mp_a = product(
+        client,
+        "DS-2CD1023G2-LIUF",
+        display_name="2MP Fixed Bullet Network Kamera",
+        category="Kamera",
+        technology="IP",
+        description="2MP Fixed Bullet Network Kamera 2.8mm Lens 30m IR IP67 PoE",
+        list_price=36,
+    )
+    cam_2mp_b = product(
+        client,
+        "DS-2CD1323G2-LIUF",
+        display_name="2MP Fixed Turret Network Kamera",
+        category="Kamera",
+        technology="IP",
+        description="2MP Fixed Turret Network Kamera 2.8mm Lens MD 2.0 PoE",
+        list_price=38,
+    )
+    cam_4mp = product(
+        client,
+        "DS-2CD1043G2-LIUF",
+        display_name="4MP Fixed Bullet Network Kamera",
+        category="Kamera",
+        technology="IP",
+        description="4MP Fixed Bullet Network Kamera 2.8mm Lens 30m IR IP67 PoE",
+        list_price=48,
+    )
+    cam_6mp = product(
+        client,
+        "DS-2CD2T63G2-2I",
+        display_name="6MP Acusense Bullet Kamera 60 Metre IR H.265+",
+        category="Kamera",
+        technology="IP",
+        description="6MP Acusense Bullet Kamera 2.8mm Sabit Lens 60 Metre IR H.265+ IP67 PoE",
+        list_price=19,
+    )
+    cam_8mp = product(
+        client,
+        "DS-2CD2T83G2-4I",
+        display_name="8MP Acusense Bullet Kamera 80 Metre IR H.265+",
+        category="Kamera",
+        technology="IP",
+        description="8MP 4K Acusense Bullet Kamera 2.8mm Lens 80 Metre IR IP67 PoE",
+        list_price=95,
+    )
+    product(
+        client,
+        "DS-2CE16D0T-EXIPF",
+        display_name="2MP Analog Bullet Kamera",
+        category="Kamera",
+        technology="HD-TVI",
+        description="2MP 1080p Analog TVI Bullet Kamera 2.8mm Lens",
+        list_price=15,
+    )
+
+    res_2mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="2 MP"))["camera"]
+    assert ids(res_2mp) == {cam_2mp_a, cam_2mp_b}
+    assert cam_6mp not in ids(res_2mp)
+    assert res_2mp["recommended_product_id"] == cam_2mp_a
+
+    res_4mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="4 MP"))["camera"]
+    assert ids(res_4mp) == {cam_4mp}
+    assert res_4mp["recommended_product_id"] == cam_4mp
+
+    res_6mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="6 MP"))["camera"]
+    assert ids(res_6mp) == {cam_6mp}
+    assert res_6mp["recommended_product_id"] == cam_6mp
+
+    res_8mp = by_key(preview(client, "IP_CAMERA", camera_qty=4, resolution="8 MP"))["camera"]
+    assert ids(res_8mp) == {cam_8mp}
+    assert res_8mp["recommended_product_id"] == cam_8mp
+

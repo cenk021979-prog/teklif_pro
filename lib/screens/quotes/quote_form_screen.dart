@@ -15,6 +15,8 @@ import '../../providers/product_provider.dart';
 import '../../providers/quote_provider.dart';
 import '../../services/exchange_rate_service.dart';
 import '../../services/quick_quote_service.dart';
+import '../../services/quote_document_service.dart';
+import '../../widgets/products/product_image.dart';
 import '../../widgets/products/quick_product_create_dialog.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
@@ -35,6 +37,8 @@ class QuoteFormScreen extends StatefulWidget {
 
 class _QuoteFormScreenState extends State<QuoteFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _customerFieldKey = GlobalKey();
+  final _customerFocusNode = FocusNode();
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _deliveryCtrl = TextEditingController();
@@ -49,6 +53,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   DateTime _issuedAt = DateTime.now();
   DateTime? _validUntil = DateTime.now().add(const Duration(days: 7));
   bool _pricesIncludeVat = true;
+  bool _showVatInSummary = true;
   bool _saving = false;
   bool _rateLoading = false;
   String? _rateError;
@@ -149,6 +154,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       _issuedAt = quote.issuedAt ?? quote.createdAt;
       _validUntil = quote.validUntil;
       _pricesIncludeVat = quote.pricesIncludeVat;
+      _showVatInSummary = QuoteDocumentService.shouldShowVat(quote);
       if (quote.hasExchangeRate && quote.exchangeRateDate != null) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: quote.baseCurrency,
@@ -170,11 +176,27 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       _items
         ..clear()
         ..addAll(
-          quote.items.map(
-            (item) => _ItemRow(
+          quote.items.map((item) {
+            final matchedProduct = products
+                .where(
+                  (product) =>
+                      product.sku == item.productCode ||
+                      product.presentationCode == item.productCode,
+                )
+                .firstOrNull;
+            final formattedCode = QuoteDocumentService.formatProductCode(
+              item.productCode,
+              item.description,
+            );
+            final displayCode =
+                matchedProduct?.presentationCode ??
+                (formattedCode == '-' ? '' : formattedCode);
+            return _ItemRow(
               currency: item.priceCurrency,
-              codeCtrl: TextEditingController(text: item.productCode ?? ''),
-              descCtrl: TextEditingController(text: item.description),
+              codeCtrl: TextEditingController(text: displayCode),
+              descCtrl: TextEditingController(
+                text: Product.deduplicateLines([item.description]),
+              ),
               qtyCtrl: TextEditingController(text: item.quantity.toString()),
               unitCtrl: TextEditingController(text: item.unit),
               priceCtrl: TextEditingController(
@@ -184,12 +206,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                 text: item.discountRate.toString(),
               ),
               vatCtrl: TextEditingController(text: item.vatRate.toString()),
-              selectedProductId: products
-                  .where((product) => product.sku == item.productCode)
-                  .firstOrNull
-                  ?.id,
-            ),
-          ),
+              selectedProductId: matchedProduct?.id,
+            );
+          }),
         );
       if (_items.isEmpty) {
         _items.add(_ItemRow.empty());
@@ -235,6 +254,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
   @override
   void dispose() {
+    _customerFocusNode.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _deliveryCtrl.dispose();
@@ -355,13 +375,20 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         _items.removeLast().dispose();
       }
       for (final item in draft.items) {
+        final rawCode = item.product?.presentationCode ?? item.productCode ?? '';
+        final cleanCode = QuoteDocumentService.formatProductCode(
+          rawCode,
+          item.description,
+        );
         _items.add(
           _ItemRow(
             currency: item.priceCurrency,
             codeCtrl: TextEditingController(
-              text: item.product?.sku ?? item.productCode ?? '',
+              text: cleanCode == '-' ? '' : cleanCode,
             ),
-            descCtrl: TextEditingController(text: item.description),
+            descCtrl: TextEditingController(
+              text: Product.deduplicateLines([item.description]),
+            ),
             qtyCtrl: TextEditingController(
               text: _formatProductNumber(item.quantity),
             ),
@@ -451,12 +478,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     setState(() {
       row.selectedProductId = product?.id;
       if (product == null) return;
-      row.codeCtrl.text = product.sku;
-      row.descCtrl.text = [
-        product.displayName ?? product.name,
-        if ((product.offerDescription ?? '').isNotEmpty)
-          product.offerDescription!,
-      ].join('\n');
+      row.codeCtrl.text = product.presentationCode;
+      row.descCtrl.text = product.quoteDescription;
       row.unitCtrl.text = product.unit;
       row.currency =
           ['USD', 'EUR', 'TRY'].contains(product.priceCurrency.toUpperCase())
@@ -558,18 +581,33 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     );
   }
 
+  void _focusAndScrollToCustomerField() {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(buildErrorSnackBar('Firma seçmeniz gerekiyor.'));
+    final ctx = _customerFieldKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        alignment: 0.2,
+      );
+    }
+    _customerFocusNode.requestFocus();
+  }
+
   Future<void> _printDraftQuote(List<Customer> customers) async {
-    if (!_formKey.currentState!.validate()) return;
+    final isFormValid = _formKey.currentState!.validate();
+    if (_customerId == null) {
+      _focusAndScrollToCustomerField();
+      return;
+    }
+    if (!isFormValid) return;
     if (_exchangeRate == null || (_needsEur && _eurExchangeRate == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         buildErrorSnackBar('Yazdırmadan önce TCMB kurunu yükleyin'),
       );
-      return;
-    }
-    if (_customerId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(buildErrorSnackBar('Önce bir firma seçin'));
       return;
     }
     final quote = _buildDraftQuote(_selectedCustomer(customers));
@@ -580,6 +618,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       return;
     }
 
+    QuoteDocumentService.setQuoteVatVisibility(quote.id, _showVatInSummary);
     try {
       await QuoteUiActions.printQuote(
         context,
@@ -595,19 +634,18 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    final isFormValid = _formKey.currentState!.validate();
+    if (_customerId == null) {
+      _focusAndScrollToCustomerField();
+      return;
+    }
+    if (!isFormValid) return;
     if (_exchangeRate == null || (_needsEur && _eurExchangeRate == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
         buildErrorSnackBar(
           'USD/TRY ve EUR satırları varsa EUR/TRY kurunu yükleyin',
         ),
       );
-      return;
-    }
-    if (_customerId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(buildErrorSnackBar('Firma seçin'));
       return;
     }
 
@@ -654,7 +692,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
           .map(
             (row) => {
               if (row.productCode.isNotEmpty) 'product_code': row.productCode,
-              'description': row.description,
+              'description': Product.deduplicateLines([row.description]),
               'quantity': row.quantity,
               'unit': row.unit.isEmpty ? 'Adet' : row.unit,
               'price_currency': row.currency,
@@ -671,8 +709,19 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       final provider = context.read<QuoteProvider>();
       if (_isEdit) {
         await provider.update(widget.quoteId!, data);
+        QuoteDocumentService.setQuoteVatVisibility(
+          widget.quoteId!,
+          _showVatInSummary,
+        );
       } else {
         await provider.create(data);
+        final createdId = provider.items.firstOrNull?.id;
+        if (createdId != null) {
+          QuoteDocumentService.setQuoteVatVisibility(
+            createdId,
+            _showVatInSummary,
+          );
+        }
       }
 
       if (mounted) {
@@ -756,212 +805,221 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: AppScrollableBody(
-          maxWidth: 1100,
+        child: Column(
           children: [
-            AppPageIntro(
-              badge: _loadedQuote?.quoteCode ?? 'Teklif Belgesi',
-              icon: Icons.request_quote_outlined,
-              title: _isEdit
-                  ? 'Teklif belgesini güncelleyin'
-                  : 'Yeni fiyat teklifi hazırlayın',
-              subtitle:
-                  'USD, EUR ve TL kalemlerini aynı teklifte kullanabilirsiniz. Özgün fiyatlar ve kullanılan kurlar teklif kaydında korunur.',
-              trailing: Wrap(
-                spacing: 10,
-                runSpacing: 10,
+            Expanded(
+              child: AppScrollableBody(
+                maxWidth: 1720,
                 children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () => context.go(_customerCreateRoute),
-                    icon: const Icon(Icons.add_business_outlined),
-                    label: const Text('Yeni Firma'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openQuickProductDialog(),
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Yeni Ürün'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _printDraftQuote(customers),
-                    icon: const Icon(Icons.print_outlined),
-                    label: const Text('Teklif Çıktısı'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.currency_exchange_outlined,
-              title: 'TCMB Kur Bilgisi',
-              description:
-                  'TL karşılıklar satırın para birimine ait kayıtlı kurla hesaplanır. USD toplamı tüm satırların USD karşılığıdır.',
-              trailing: FilledButton.tonalIcon(
-                onPressed: _rateLoading ? null : _loadExchangeRate,
-                icon: _rateLoading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_outlined),
-                label: const Text('Kuru Yenile'),
-              ),
-              children: [
-                if (_rateError != null)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4E5),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFF4C26B)),
-                    ),
-                    child: Text(
-                      _rateError!,
-                      style: const TextStyle(
-                        color: Color(0xFF8A5A00),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                if (_exchangeRate != null &&
-                    (_exchangeRate!.stale ||
-                        (_eurExchangeRate?.stale ?? false)))
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8E1),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFFB300)),
-                    ),
-                    child: Row(
+                  AppPageIntro(
+                    badge: _loadedQuote?.quoteCode ?? 'Teklif Belgesi',
+                    icon: Icons.request_quote_outlined,
+                    title: _isEdit
+                        ? 'Teklif belgesini güncelleyin'
+                        : 'Yeni fiyat teklifi hazırlayın',
+                    subtitle:
+                        'USD, EUR ve TL kalemlerini aynı teklifte kullanabilirsiniz. Özgün fiyatlar ve kullanılan kurlar teklif kaydında korunur.',
+                    trailing: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
-                        const Icon(
-                          Icons.cloud_off_rounded,
-                          color: Color(0xFFF57F17),
-                          size: 20,
+                        FilledButton.tonalIcon(
+                          onPressed: () => context.go(_customerCreateRoute),
+                          icon: const Icon(Icons.add_business_outlined),
+                          label: const Text('Yeni Firma'),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'TCMB çevrimiçi bağlantısı kurulamadı. Son doğrulanmış önbellek kuru kullanılıyor '
-                            '(${DateFormat('dd.MM.yyyy').format(_exchangeRate!.rateDate)}).',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFFE65100),
-                            ),
-                          ),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _openQuickProductDialog(),
+                          icon: const Icon(Icons.inventory_2_outlined),
+                          label: const Text('Yeni Ürün'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () => _printDraftQuote(customers),
+                          icon: const Icon(Icons.print_outlined),
+                          label: const Text('Teklif Çıktısı'),
                         ),
                       ],
                     ),
                   ),
-                if (_exchangeRate != null)
-                  AdaptiveFieldRow(
-                    maxColumns: 3,
-                    minItemWidth: 220,
+                  const SizedBox(height: 20),
+                  AppSectionCard(
+                    icon: Icons.currency_exchange_outlined,
+                    title: 'TCMB Kur Bilgisi',
+                    description:
+                        'TL karşılıklar satırın para birimine ait kayıtlı kurla hesaplanır. USD toplamı tüm satırların USD karşılığıdır.',
+                    trailing: FilledButton.tonalIcon(
+                      onPressed: _rateLoading ? null : _loadExchangeRate,
+                      icon: _rateLoading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_outlined),
+                      label: const Text('Kuru Yenile'),
+                    ),
                     children: [
-                      _RateInfoPanel(
-                        label: 'USD/TRY Kuru',
-                        value: _fmt.format(_exchangeRate!.rate),
-                      ),
-                      if (_eurExchangeRate != null)
-                        _RateInfoPanel(
-                          label: 'EUR/TRY Kuru',
-                          value:
-                              '${_fmt.format(_eurExchangeRate!.rate)} • ${DateFormat('dd.MM.yyyy').format(_eurExchangeRate!.rateDate)} • ${_eurExchangeRate!.source}',
-                        ),
-                      _RateInfoPanel(
-                        label: 'Bülten Tarihi',
-                        value: DateFormat(
-                          'dd.MM.yyyy',
-                          'tr_TR',
-                        ).format(_exchangeRate!.rateDate),
-                      ),
-                      _RateInfoPanel(
-                        label: 'Kaynak',
-                        value: _exchangeRate!.source,
-                      ),
-                    ],
-                  )
-                else
-                  const SizedBox.shrink(),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7E8),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFF5D18C)),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        color: Color(0xFF9A6A00),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Kaydetmeden önce kur değişirse teklifte görünen TL fiyatlar da değişir. Teklif kaydedildiğinde kullanılan TCMB kuru bu belgeye sabit snapshot olarak yazılır.',
-                          style: TextStyle(
-                            color: Color(0xFF6F4B00),
-                            fontSize: 13,
-                            height: 1.45,
-                            fontWeight: FontWeight.w600,
+                      if (_rateError != null)
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4E5),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFF4C26B)),
+                          ),
+                          child: Text(
+                            _rateError!,
+                            style: const TextStyle(
+                              color: Color(0xFF8A5A00),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                      if (_exchangeRate != null &&
+                          (_exchangeRate!.stale ||
+                              (_eurExchangeRate?.stale ?? false)))
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF8E1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFFB300)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.cloud_off_rounded,
+                                color: Color(0xFFF57F17),
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'TCMB çevrimiçi bağlantısı kurulamadı. Son doğrulanmış önbellek kuru kullanılıyor '
+                                  '(${DateFormat('dd.MM.yyyy').format(_exchangeRate!.rateDate)}).',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFE65100),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_exchangeRate != null)
+                        AdaptiveFieldRow(
+                          maxColumns: 3,
+                          minItemWidth: 220,
+                          children: [
+                            _RateInfoPanel(
+                              label: 'USD/TRY Kuru',
+                              value: _fmt.format(_exchangeRate!.rate),
+                            ),
+                            if (_eurExchangeRate != null)
+                              _RateInfoPanel(
+                                label: 'EUR/TRY Kuru',
+                                value:
+                                    '${_fmt.format(_eurExchangeRate!.rate)} • ${DateFormat('dd.MM.yyyy').format(_eurExchangeRate!.rateDate)} • ${_eurExchangeRate!.source}',
+                              ),
+                            _RateInfoPanel(
+                              label: 'Bülten Tarihi',
+                              value: DateFormat(
+                                'dd.MM.yyyy',
+                                'tr_TR',
+                              ).format(_exchangeRate!.rateDate),
+                            ),
+                            _RateInfoPanel(
+                              label: 'Kaynak',
+                              value: _exchangeRate!.source,
+                            ),
+                          ],
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF7E8),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFF5D18C)),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              color: Color(0xFF9A6A00),
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Kaydetmeden önce kur değişirse teklifte görünen TL fiyatlar da değişir. Teklif kaydedildiğinde kullanılan TCMB kuru bu belgeye sabit snapshot olarak yazılır.',
+                                style: TextStyle(
+                                  color: Color(0xFF6F4B00),
+                                  fontSize: 13,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.description_outlined,
-              title: 'Belge Bilgileri',
-              description:
-                  'Firma seçimi, belge tarihi ve geçerlilik bilgileri teklif üst bilgisini oluşturur.',
-              trailing: TextButton.icon(
-                onPressed: () => context.go(_customerCreateRoute),
-                icon: const Icon(Icons.add_business_outlined, size: 18),
-                label: const Text('Firma Ekle'),
-              ),
-              children: [
-                AdaptiveFieldRow(
-                  maxColumns: 3,
-                  minItemWidth: 220,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(_customerId),
-                      initialValue: _customerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Firma',
-                        prefixIcon: Icon(Icons.business_outlined),
-                      ),
-                      items: customers
-                          .map(
-                            (customer) => DropdownMenuItem(
-                              value: customer.id,
-                              child: Text(
-                                [
-                                  customer.customerCode,
-                                  customer.companyName,
-                                ].whereType<String>().join('  •  '),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() => _customerId = value),
-                      validator: (value) =>
-                          value == null ? 'Firma seçin' : null,
+                  const SizedBox(height: 20),
+                  AppSectionCard(
+                    icon: Icons.description_outlined,
+                    title: 'Belge Bilgileri',
+                    description:
+                        'Firma seçimi, belge tarihi ve geçerlilik bilgileri teklif üst bilgisini oluşturur.',
+                    trailing: TextButton.icon(
+                      onPressed: () => context.go(_customerCreateRoute),
+                      icon: const Icon(Icons.add_business_outlined, size: 18),
+                      label: const Text('Firma Ekle'),
                     ),
+                    children: [
+                      AdaptiveFieldRow(
+                        maxColumns: 3,
+                        minItemWidth: 220,
+                        children: [
+                          KeyedSubtree(
+                            key: _customerFieldKey,
+                            child: DropdownButtonFormField<int>(
+                              key: ValueKey('customer_dropdown_$_customerId'),
+                              focusNode: _customerFocusNode,
+                              initialValue: _customerId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Firma',
+                                prefixIcon: Icon(Icons.business_outlined),
+                              ),
+                              items: customers
+                                  .map(
+                                    (customer) => DropdownMenuItem(
+                                      value: customer.id,
+                                      child: Text(
+                                        [
+                                          customer.customerCode,
+                                          customer.companyName,
+                                        ].whereType<String>().join('  •  '),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => _customerId = value),
+                              validator: (value) => value == null
+                                  ? 'Firma seçmeniz gerekiyor.'
+                                  : null,
+                            ),
+                          ),
                     AppDatePickerField(
                       label: 'Teklif Tarihi',
                       icon: Icons.calendar_today_outlined,
@@ -1100,6 +1158,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   ],
                 ),
                 SwitchListTile.adaptive(
+                  key: const ValueKey('quote_prices_include_vat_switch'),
                   value: _pricesIncludeVat,
                   onChanged: (value) =>
                       setState(() => _pricesIncludeVat = value),
@@ -1107,6 +1166,24 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   title: const Text('Fiyatlara KDV dahildir'),
                   subtitle: const Text(
                     'Çıktı belgesindeki koşul satırına otomatik olarak yansıtılır.',
+                  ),
+                ),
+                SwitchListTile.adaptive(
+                  key: const ValueKey('quote_show_vat_switch'),
+                  value: _showVatInSummary,
+                  onChanged: (value) {
+                    setState(() {
+                      _showVatInSummary = value;
+                      QuoteDocumentService.setQuoteVatVisibility(
+                        widget.quoteId,
+                        value,
+                      );
+                    });
+                  },
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('KDV satırını özette ve çıktıda göster'),
+                  subtitle: const Text(
+                    'Kapalı olduğunda form özetinde ve PDF çıktısında ayrı KDV satırları gizlenir.',
                   ),
                 ),
               ],
@@ -1188,6 +1265,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   vatTotalTry: _vatTotalTry,
                   grandTotalUsd: _grandTotalUsd,
                   grandTotalTry: _grandTotalTry,
+                  showVat: _showVatInSummary,
+                  pricesIncludeVat: _pricesIncludeVat,
                 ),
               ],
             ),
@@ -1218,24 +1297,93 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : _submit,
-              icon: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Icon(
-                      _isEdit
-                          ? Icons.save_outlined
-                          : Icons.request_quote_outlined,
+            const SizedBox(height: 12),
+                ],
+              ),
+            ),
+            Container(
+              key: const ValueKey('quote_sticky_action_bar'),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: const Border(
+                  top: BorderSide(color: Color(0xFFD8E3EE)),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Align(
+                  alignment: Alignment.center,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1720),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: 16,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Genel Toplam: ${_fmt.format(_grandTotalUsd)} USD',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textMedium,
+                                ),
+                              ),
+                              Text(
+                                '${_fmt.format(_grandTotalTry)} ₺',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        FilledButton.icon(
+                          key: const ValueKey('quote_submit_button'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(200, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 14,
+                            ),
+                          ),
+                          onPressed: _saving ? null : _submit,
+                          icon: _saving
+                              ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  _isEdit
+                                      ? Icons.save_outlined
+                                      : Icons.request_quote_outlined,
+                                ),
+                          label: Text(
+                            _isEdit ? 'Teklifi Güncelle' : 'Teklifi Kaydet',
+                          ),
+                        ),
+                      ],
                     ),
-              label: Text(_isEdit ? 'Teklifi Güncelle' : 'Teklifi Kaydet'),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1283,120 +1431,170 @@ class _QuoteItemCard extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final desktop = constraints.maxWidth >= 860;
           final compact = constraints.maxWidth < 620;
+
+          final codeField = TextFormField(
+            controller: row.codeCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Kod',
+              prefixIcon: Icon(Icons.qr_code_2_outlined),
+            ),
+          );
+
+          final descField = TextFormField(
+            controller: row.descCtrl,
+            minLines: 1,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Ürün / Hizmet Adı',
+              alignLabelWithHint: true,
+              prefixIcon: Icon(Icons.inventory_2_outlined),
+            ),
+            validator: (value) =>
+                value == null || value.trim().isEmpty ? 'Zorunlu alan' : null,
+            onChanged: (_) => onChanged(),
+          );
+
+          final currencyField = DropdownButtonFormField<String>(
+            key: ValueKey('currency-${row.currency}'),
+            initialValue: row.currency,
+            decoration: const InputDecoration(labelText: 'Para Birimi'),
+            items: ['USD', 'EUR', 'TRY']
+                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                .toList(),
+            onChanged: (value) {
+              if (value != null) {
+                row.currency = value;
+                onChanged();
+              }
+            },
+          );
+
+          final discountField = TextFormField(
+            controller: row.discountCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Satır iskontosu (%)',
+              helperText:
+                  'Net birim: ${fmt.format(row.netPrice)} ${row.currency}',
+              prefixIcon: const Icon(Icons.percent),
+            ),
+            validator: _validateDiscount,
+            onChanged: (_) => onChanged(),
+          );
+
+          final totalBadge = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F0FA),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              exchangeRate > 0
+                  ? 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
+                  : 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}',
+              style: const TextStyle(
+                color: Color(0xFF1F5EA8),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+
+          final actionButtons = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Kalemi yukarı taşı',
+                onPressed: onMoveUp,
+                icon: const Icon(Icons.arrow_upward, size: 18),
+              ),
+              IconButton(
+                tooltip: 'Kalemi aşağı taşı',
+                onPressed: onMoveDown,
+                icon: const Icon(Icons.arrow_downward, size: 18),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Bu kalemden hızlı ürün oluştur',
+                onPressed: onQuickCreate,
+                icon: const Icon(Icons.add_box_outlined),
+              ),
+              if (canDelete) ...[
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ],
+          );
+
+          if (desktop) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(flex: 5, child: _buildProductSelector()),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 2, child: codeField),
+                    const SizedBox(width: 12),
+                    SizedBox(width: 136, child: currencyField),
+                    const SizedBox(width: 8),
+                    actionButtons,
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 4, child: descField),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 5,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ..._wideValueFields(row, onChanged),
+                          const SizedBox(width: 12),
+                          Expanded(child: discountField),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Align(alignment: Alignment.centerRight, child: totalBadge),
+              ],
+            );
+          }
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: 'Kalemi yukarı taşı',
-                    onPressed: onMoveUp,
-                    icon: const Icon(Icons.arrow_upward, size: 18),
-                  ),
-                  IconButton(
-                    tooltip: 'Kalemi aşağı taşı',
-                    onPressed: onMoveDown,
-                    icon: const Icon(Icons.arrow_downward, size: 18),
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: 'Bu kalemden hızlı ürün oluştur',
-                    onPressed: onQuickCreate,
-                    icon: const Icon(Icons.add_box_outlined),
-                  ),
-                  if (canDelete) ...[
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ],
+                children: [actionButtons],
               ),
               const SizedBox(height: 8),
               _buildProductSelector(),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: row.codeCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Kod',
-                  prefixIcon: Icon(Icons.qr_code_2_outlined),
-                ),
-              ),
+              codeField,
               const SizedBox(height: 12),
-              TextFormField(
-                controller: row.descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Ürün / Hizmet Adı',
-                  alignLabelWithHint: true,
-                  prefixIcon: Icon(Icons.inventory_2_outlined),
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Zorunlu alan'
-                    : null,
-                onChanged: (_) => onChanged(),
-              ),
+              descField,
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey('currency-${row.currency}'),
-                initialValue: row.currency,
-                decoration: const InputDecoration(labelText: 'Para Birimi'),
-                items: ['USD', 'EUR', 'TRY']
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    row.currency = value;
-                    onChanged();
-                  }
-                },
-              ),
+              currencyField,
               const SizedBox(height: 12),
               if (compact)
                 Column(children: _compactValueFields(row, onChanged))
               else
                 Row(children: _wideValueFields(row, onChanged)),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: row.discountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Satır iskontosu (%)',
-                  helperText:
-                      'Net birim: ${fmt.format(row.netPrice)} ${row.currency}',
-                  prefixIcon: const Icon(Icons.percent),
-                ),
-                validator: _validateDiscount,
-                onChanged: (_) => onChanged(),
-              ),
+              discountField,
               const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F0FA),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    exchangeRate > 0
-                        ? 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
-                        : 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}',
-                    style: const TextStyle(
-                      color: Color(0xFF1F5EA8),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+              Align(alignment: Alignment.centerRight, child: totalBadge),
             ],
           );
         },
@@ -1436,12 +1634,14 @@ class _QuoteItemCard extends StatelessWidget {
       );
     }
 
-    final selectedExists =
-        row.selectedProductId == null ||
-        products.any((product) => product.id == row.selectedProductId);
-    final selectedValue = selectedExists ? row.selectedProductId : null;
+    final selectedProduct = row.selectedProductId == null
+        ? null
+        : products
+              .where((product) => product.id == row.selectedProductId)
+              .firstOrNull;
+    final selectedValue = selectedProduct?.id;
 
-    return DropdownButtonFormField<int?>(
+    final dropdown = DropdownButtonFormField<int?>(
       key: ValueKey(selectedValue),
       initialValue: selectedValue,
       isExpanded: true,
@@ -1458,7 +1658,7 @@ class _QuoteItemCard extends StatelessWidget {
           (product) => DropdownMenuItem<int?>(
             value: product.id,
             child: Text(
-              '${product.sku} • ${product.name}',
+              product.selectionLabel,
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -1466,6 +1666,24 @@ class _QuoteItemCard extends StatelessWidget {
       ],
       onChanged: onProductSelected,
     );
+
+    if (selectedProduct != null && selectedProduct.hasValidImage) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ProductImage(
+            key: ValueKey('quote_item_image_${selectedProduct.id}'),
+            product: selectedProduct,
+            size: 44,
+            showPlaceholder: false,
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: dropdown),
+        ],
+      );
+    }
+
+    return dropdown;
   }
 
   List<Widget> _compactValueFields(_ItemRow row, VoidCallback onChanged) => [
@@ -1582,6 +1800,8 @@ class _SummaryPanel extends StatelessWidget {
   final double vatTotalTry;
   final double grandTotalUsd;
   final double grandTotalTry;
+  final bool showVat;
+  final bool pricesIncludeVat;
 
   const _SummaryPanel({
     required this.fmt,
@@ -1592,6 +1812,8 @@ class _SummaryPanel extends StatelessWidget {
     required this.vatTotalTry,
     required this.grandTotalUsd,
     required this.grandTotalTry,
+    this.showVat = true,
+    this.pricesIncludeVat = true,
   });
 
   @override
@@ -1606,24 +1828,28 @@ class _SummaryPanel extends StatelessWidget {
         children: [
           for (final entry in nativeTotals.entries) ...[
             _summaryRow(
-              '${entry.key} kalemleri (KDV dahil)',
+              showVat
+                  ? '${entry.key} kalemleri (KDV dahil)'
+                  : '${entry.key} kalemleri',
               entry.value,
               currency: entry.key,
             ),
             const SizedBox(height: 8),
           ],
-          _summaryRow(
-            'Ara Toplam (USD karşılığı)',
-            subtotalUsd,
-            currency: 'USD',
-          ),
-          const SizedBox(height: 8),
-          _summaryRow('Ara Toplam (TL)', subtotalTry),
-          const SizedBox(height: 8),
-          _summaryRow('KDV (USD karşılığı)', vatTotalUsd, currency: 'USD'),
-          const SizedBox(height: 8),
-          _summaryRow('Toplam KDV (TL)', vatTotalTry),
-          const Divider(height: 24),
+          if (showVat) ...[
+            _summaryRow(
+              'Ara Toplam (USD karşılığı)',
+              subtotalUsd,
+              currency: 'USD',
+            ),
+            const SizedBox(height: 8),
+            _summaryRow('Ara Toplam (TL)', subtotalTry),
+            const SizedBox(height: 8),
+            _summaryRow('KDV (USD karşılığı)', vatTotalUsd, currency: 'USD'),
+            const SizedBox(height: 8),
+            _summaryRow('Toplam KDV (TL)', vatTotalTry),
+            const Divider(height: 24),
+          ],
           _summaryRow(
             'Genel Toplam (USD karşılığı)',
             grandTotalUsd,

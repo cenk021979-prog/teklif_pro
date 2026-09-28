@@ -147,6 +147,54 @@ def _recorder_kind(text: str, product: Product | None = None) -> str | None:
     return "unknown" if nvr or dvr or "kayit cihazi" in text else None
 
 
+def extract_resolution_mp(text: str | None) -> int | None:
+    """Extract camera resolution in MP from a request string or product text.
+
+    Avoids false positives from lens focal lengths (2.8mm), IR range (60 Metre),
+    protection ratings (IP66/IP67), or motion detection versions (MD 2.0).
+    """
+    norm = _normalize(text)
+    if not norm:
+        return None
+    mp_match = re.search(
+        r"(?<!\d[.,])\b(2|3|4|5|6|8|12)\s*(?:mp|megapiksel|megapixel)\b",
+        norm,
+    )
+    if mp_match:
+        return int(mp_match.group(1))
+    if re.search(r"\b1080\s*p\b", norm):
+        return 2
+    if re.search(r"\b4\s*k\b", norm):
+        return 8
+    fixed_model = re.search(r"\b(?:i?ds)-2cd[0-9a-z]{2}([234568])[0-9]", norm)
+    if fixed_model:
+        return int(fixed_model.group(1))
+    ptz_model = re.search(r"\b(?:i?ds)-2de[0-9a-z]([234568])[0-9]{2}", norm)
+    if ptz_model:
+        return int(ptz_model.group(1))
+    analog_model = re.search(r"\b(?:i?ds)-2ce[0-9a-z]{2}([dhu])[0-9a-z]", norm)
+    if analog_model:
+        return {"d": 2, "h": 5, "u": 8}.get(analog_model.group(1))
+    return None
+
+
+def extract_camera_resolution_mp(product: Product) -> int | None:
+    """Resolve camera MP rating from product identity fields, then description."""
+    for field in (
+        product.display_name,
+        product.name,
+        product.device_type,
+        product.sub_category,
+        product.offer_description,
+        product.sku,
+        product.description,
+    ):
+        resolved = extract_resolution_mp(field)
+        if resolved is not None:
+            return resolved
+    return None
+
+
 def _catalog_priority(product: Product) -> tuple[int, int, int, float, str, int]:
     """Prefer current catalog generations, then the cheapest priced option."""
     text = _text(product)
@@ -254,7 +302,14 @@ def _compatible(product: Product, role: _Role, request: QuickQuoteRequest, summa
             return False
         analog = _has(text, r"\b(?:analog|tvi|cvi|ahd)\b")
         ip = _has(text, r"\b(?:ip|poe)\b")
-        return analog and not ip if kind == "analog_camera" else ip and not analog
+        if kind == "analog_camera":
+            return analog and not ip
+        if not (ip and not analog):
+            return False
+        target_mp = extract_resolution_mp(request.resolution)
+        if target_mp is not None:
+            return extract_camera_resolution_mp(product) == target_mp
+        return True
     if kind == "hdd":
         capacity = _number(text, (r"\b(\d+(?:[.,]\d+)?)\s*tb\b",))
         is_hdd = _has(text, r"\bhdd\b|hard\s*disk|harddisk|guvenlik diski|surveillance disk") and not _has(text, r"kutu|box|yuva|enclosure")

@@ -17,6 +17,22 @@ class QuoteDocumentService {
   static final NumberFormat _currency = NumberFormat('#,##0.00', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
   static pw.ThemeData? _loadedTheme;
+  static final Map<int, bool> _quoteShowVatOverrides = {};
+  static bool defaultShowVat = true;
+
+  static void setQuoteVatVisibility(int? quoteId, bool showVat) {
+    defaultShowVat = showVat;
+    if (quoteId != null && quoteId > 0) {
+      _quoteShowVatOverrides[quoteId] = showVat;
+    }
+  }
+
+  static bool shouldShowVat(Quote quote) {
+    if (_quoteShowVatOverrides.containsKey(quote.id)) {
+      return _quoteShowVatOverrides[quote.id]!;
+    }
+    return defaultShowVat;
+  }
 
   static Future<Uint8List> buildQuotePdf({
     required Quote quote,
@@ -24,6 +40,7 @@ class QuoteDocumentService {
     required User? user,
     QuotePdfStyle style = QuotePdfStyle.kurumsal,
     QuoteDocumentKind kind = QuoteDocumentKind.offer,
+    bool? showVat,
   }) async {
     final document = pw.Document();
     await _appendQuote(
@@ -33,6 +50,7 @@ class QuoteDocumentService {
       user: user,
       style: style,
       kind: kind,
+      showVat: showVat ?? shouldShowVat(quote),
     );
     return document.save();
   }
@@ -45,6 +63,7 @@ class QuoteDocumentService {
     required QuotePdfStyle style,
     required QuoteDocumentKind kind,
     String? sectionTitle,
+    bool showVat = true,
   }) async {
     final logoBytes = await rootBundle.load(Branding.logoAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
@@ -308,13 +327,13 @@ class QuoteDocumentService {
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           _conditionLine(
-                            'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir. TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
+                            'TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
                             config,
                           ),
                           _conditionLine(
                             quote.pricesIncludeVat
                                 ? 'Fiyatlara KDV dahildir.'
-                                : 'Fiyatlara KDV dahil değildir.',
+                                : 'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir.',
                             config,
                           ),
                           if (quote.eurExchangeRate != null)
@@ -374,25 +393,29 @@ class QuoteDocumentService {
                       if (quote.hasForeignCurrency)
                         for (final entry in quote.nativeTotals.entries)
                           _summaryRow(
-                            '${entry.key} kalemleri (KDV dahil)',
+                            showVat
+                                ? '${entry.key} kalemleri (KDV dahil)'
+                                : '${entry.key} kalemleri',
                             entry.value,
                             config,
                             currency: entry.key,
                           ),
-                      _summaryRow(
-                        'Ara Toplam (USD karşılığı)',
-                        quote.subtotalUsd,
-                        config,
-                        currency: 'USD',
-                      ),
-                      _summaryRow('Ara Toplam (TL)', quote.subtotal, config),
-                      _summaryRow(
-                        'KDV (USD karşılığı)',
-                        quote.vatTotalUsd,
-                        config,
-                        currency: 'USD',
-                      ),
-                      _summaryRow('Toplam KDV (TL)', quote.vatTotal, config),
+                      if (showVat) ...[
+                        _summaryRow(
+                          'Ara Toplam (USD karşılığı)',
+                          quote.subtotalUsd,
+                          config,
+                          currency: 'USD',
+                        ),
+                        _summaryRow('Ara Toplam (TL)', quote.subtotal, config),
+                        _summaryRow(
+                          'KDV (USD karşılığı)',
+                          quote.vatTotalUsd,
+                          config,
+                          currency: 'USD',
+                        ),
+                        _summaryRow('Toplam KDV (TL)', quote.vatTotal, config),
+                      ],
                       _summaryRow(
                         'Genel Toplam (USD karşılığı)',
                         quote.totalAmountUsd,

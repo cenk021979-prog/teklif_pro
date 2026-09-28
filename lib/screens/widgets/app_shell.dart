@@ -386,6 +386,7 @@ class AppIntroStatCard extends StatelessWidget {
   final String value;
   final IconData? icon;
   final Color accentColor;
+  final VoidCallback? onTap;
 
   const AppIntroStatCard({
     super.key,
@@ -393,59 +394,99 @@ class AppIntroStatCard extends StatelessWidget {
     required this.value,
     this.icon,
     this.accentColor = Colors.white,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 480;
-    return Container(
-      constraints: BoxConstraints(
-        minWidth: compact ? 112 : 134,
-        maxWidth: compact ? 152 : 180,
-      ),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 12 : 14,
-        vertical: compact ? 11 : 13,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (icon != null) ...[
-            Container(
-              width: compact ? 24 : 30,
-              height: compact ? 24 : 30,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: radius,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          mouseCursor: onTap != null
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          hoverColor: Colors.white.withValues(alpha: 0.08),
+          highlightColor: Colors.white.withValues(alpha: 0.12),
+          splashColor: Colors.white.withValues(alpha: 0.14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: compact ? 118 : 144,
+              maxWidth: compact ? 156 : 180,
+              minHeight: compact ? 86 : 102,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 12 : 14,
+                vertical: compact ? 11 : 13,
               ),
-              child: Icon(icon, size: compact ? 13 : 16, color: Colors.white),
-            ),
-            SizedBox(height: compact ? 8 : 12),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: compact ? 10 : 11,
-              color: Colors.white.withValues(alpha: 0.72),
-              fontWeight: FontWeight.w600,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (icon != null) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          width: compact ? 24 : 30,
+                          height: compact ? 24 : 30,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            icon,
+                            size: compact ? 13 : 16,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (onTap != null)
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: compact ? 14 : 16,
+                            color: Colors.white.withValues(alpha: 0.65),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: compact ? 8 : 12),
+                  ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 10 : 11,
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 4 : 6),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 14 : 16,
+                      color: accentColor,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          SizedBox(height: compact ? 4 : 6),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: compact ? 14 : 16,
-              color: accentColor,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
