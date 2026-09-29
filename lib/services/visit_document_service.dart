@@ -158,7 +158,7 @@ class VisitDocumentService {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Expanded(
-                  flex: 3,
+                  flex: 5,
                   child: pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
@@ -202,7 +202,7 @@ class VisitDocumentService {
                 ),
                 pw.SizedBox(width: 16),
                 pw.Expanded(
-                  flex: 2,
+                  flex: 4,
                   child: pw.Container(
                     padding: const pw.EdgeInsets.all(12),
                     decoration: pw.BoxDecoration(
@@ -224,7 +224,10 @@ class VisitDocumentService {
           _sectionTitle('Firma Bilgileri'),
           pw.Table(
             border: pw.TableBorder.all(color: PdfColors.grey600),
-            columnWidths: {0: const pw.FixedColumnWidth(100)},
+            columnWidths: {
+              0: const pw.FixedColumnWidth(100),
+              1: const pw.FlexColumnWidth(),
+            },
             children: [
               _tableTextRow('Firma Adı', customerCompany),
               _tableTextRow('Yetkili', customerContact),
@@ -236,7 +239,10 @@ class VisitDocumentService {
           _sectionTitle('Servis Bilgileri'),
           pw.Table(
             border: pw.TableBorder.all(color: PdfColors.grey600),
-            columnWidths: {0: const pw.FixedColumnWidth(100)},
+            columnWidths: {
+              0: const pw.FixedColumnWidth(100),
+              1: const pw.FlexColumnWidth(),
+            },
             children: [
               _tableTextRow(
                 'Teknisyen',
@@ -368,6 +374,7 @@ class VisitDocumentService {
       border: pw.TableBorder.all(color: PdfColors.grey600),
       columnWidths: {
         0: const pw.FixedColumnWidth(28),
+        1: const pw.FlexColumnWidth(),
         2: const pw.FixedColumnWidth(70),
       },
       children: rows,
@@ -437,7 +444,7 @@ class VisitDocumentService {
     child: pw.Row(
       children: [
         pw.SizedBox(
-          width: 72,
+          width: 78,
           child: pw.Text(
             '$label:',
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),

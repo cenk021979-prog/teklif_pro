@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:teklif_pro/services/pdf/quote_document_kind.dart';
 import 'package:teklif_pro/services/pdf/quote_pdf_style.dart';
@@ -282,6 +283,27 @@ void main() {
       for (final style in QuotePdfStyle.values) {
         expect(style.config.bodyFontSize, greaterThanOrEqualTo(7.8));
       }
+    });
+
+    test('TP-019H: üç stil ilk bakışta ayrışır', () {
+      final sade = QuotePdfStyle.sade.config;
+      final kurumsal = QuotePdfStyle.kurumsal.config;
+      final teknik = QuotePdfStyle.teknik.config;
+      // Sade: dolgu yok, zebra yok, en küçük logo.
+      expect(sade.minimal, isTrue);
+      expect(sade.alternateRowColor, isNull);
+      expect(sade.tableHeaderBg, PdfColors.white);
+      // Kurumsal: renkli başlık bandı ve iletişim alt bilgisi.
+      expect(kurumsal.headerBand, isTrue);
+      expect(kurumsal.showContactFooter, isTrue);
+      // Teknik: model kodu ayrı satırda.
+      expect(teknik.codeOnOwnLine, isTrue);
+      for (final c in [sade, kurumsal, teknik]) {
+        final flags = [c.minimal, c.headerBand, c.codeOnOwnLine];
+        expect(flags.where((f) => f), hasLength(1), reason: c.name);
+      }
+      expect(sade.logoHeight, lessThan(teknik.logoHeight));
+      expect(teknik.logoHeight, lessThan(kurumsal.logoHeight));
     });
   });
 }

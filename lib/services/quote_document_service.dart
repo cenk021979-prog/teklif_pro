@@ -71,6 +71,11 @@ class QuoteDocumentService {
       if (companyEmail.isNotEmpty) 'E-posta: $companyEmail',
     ].join('  •  ');
 
+    final companyFooterLine = [
+      companyName,
+      Branding.companyPhoneDisplay,
+      Branding.companyAddress,
+    ].where((part) => part.trim().isNotEmpty).join('  •  ');
     final customerRows = customerFields(
       quote,
       customer,
@@ -87,13 +92,39 @@ class QuoteDocumentService {
         ),
         footer: (context) => pw.Container(
           margin: const pw.EdgeInsets.only(top: 4),
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text(
-            '${kind.heading} • ${quote.quoteCode ?? '-'} • Sayfa ${context.pageNumber} / ${context.pagesCount}',
-            style: pw.TextStyle(
-              fontSize: config.smallFontSize,
-              color: PdfColors.grey700,
-            ),
+          padding: config.showContactFooter
+              ? const pw.EdgeInsets.only(top: 3)
+              : pw.EdgeInsets.zero,
+          decoration: config.showContactFooter
+              ? pw.BoxDecoration(
+                  border: pw.Border(
+                    top: pw.BorderSide(color: config.primaryColor, width: 0.8),
+                  ),
+                )
+              : null,
+          child: pw.Row(
+            children: [
+              if (config.showContactFooter)
+                pw.Expanded(
+                  child: pw.Text(
+                    companyFooterLine,
+                    maxLines: 1,
+                    style: pw.TextStyle(
+                      fontSize: config.smallFontSize,
+                      color: config.primaryColor,
+                    ),
+                  ),
+                )
+              else
+                pw.Spacer(),
+              pw.Text(
+                '${kind.heading} • ${quote.quoteCode ?? '-'} • Sayfa ${context.pageNumber} / ${context.pagesCount}',
+                style: pw.TextStyle(
+                  fontSize: config.smallFontSize,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
           ),
         ),
         build: (context) => [
@@ -179,31 +210,51 @@ class QuoteDocumentService {
     required QuoteDocumentKind kind,
     required Quote quote,
   }) {
-    final logoSize = config.compactRows ? 34.0 : 40.0;
+    final logoSize = config.logoHeight;
+    final band = config.headerBand;
+    final ink = band ? PdfColors.white : config.primaryColor;
+    // Yatay logo kırpılmadan sığdırılır (TP-019G). Bantta beyaz çip üzerinde:
+    // logo beyaz zeminli JPG olduğundan renkli zeminde kutu gibi görünmez.
+    final logoBox = pw.SizedBox(
+      width: logoSize * Branding.logoWideAspect,
+      height: logoSize,
+      child: pw.Image(logo, fit: pw.BoxFit.contain),
+    );
     return pw.Container(
       padding: pw.EdgeInsets.symmetric(
         horizontal: config.showCompanyBox ? 10 : 0,
         vertical: config.compactRows ? 6 : 8,
       ),
       decoration: pw.BoxDecoration(
-        border: config.showCompanyBox
+        color: band ? config.primaryColor : null,
+        border: band
+            ? null
+            : config.showCompanyBox
             ? pw.Border.all(
                 color: config.gridColor,
                 width: config.gridLineWidth,
               )
             : pw.Border(
-                bottom: pw.BorderSide(color: config.primaryColor, width: 1.2),
+                bottom: pw.BorderSide(
+                  color: config.primaryColor,
+                  width: config.minimal ? 0.6 : 1.2,
+                ),
               ),
       ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
-          // Yatay logo kırpılmadan sığdırılır (TP-019G).
-          pw.SizedBox(
-            width: logoSize * Branding.logoWideAspect,
-            height: logoSize,
-            child: pw.Image(logo, fit: pw.BoxFit.contain),
-          ),
+          if (band)
+            pw.Container(
+              padding: const pw.EdgeInsets.all(3),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                borderRadius: pw.BorderRadius.circular(4),
+              ),
+              child: logoBox,
+            )
+          else
+            logoBox,
           pw.SizedBox(width: 10),
           pw.Expanded(
             child: pw.Column(
@@ -214,13 +265,16 @@ class QuoteDocumentService {
                   style: pw.TextStyle(
                     fontSize: config.compactRows ? 13.5 : 14.5,
                     fontWeight: pw.FontWeight.bold,
-                    color: config.primaryColor,
+                    color: ink,
                   ),
                 ),
                 pw.SizedBox(height: 2),
                 pw.Text(
                   contactLine,
-                  style: pw.TextStyle(fontSize: config.smallFontSize + 1),
+                  style: pw.TextStyle(
+                    fontSize: config.smallFontSize + 1,
+                    color: band ? PdfColors.white : null,
+                  ),
                 ),
               ],
             ),
@@ -234,7 +288,7 @@ class QuoteDocumentService {
                 style: pw.TextStyle(
                   fontSize: config.compactRows ? 16 : 17,
                   fontWeight: pw.FontWeight.bold,
-                  color: config.primaryColor,
+                  color: ink,
                 ),
               ),
               pw.SizedBox(height: 2),
@@ -243,6 +297,7 @@ class QuoteDocumentService {
                 style: pw.TextStyle(
                   fontSize: config.bodyFontSize,
                   fontWeight: pw.FontWeight.bold,
+                  color: band ? PdfColors.white : null,
                 ),
               ),
             ],
@@ -881,8 +936,25 @@ class QuoteDocumentService {
           style: pw.TextStyle(fontSize: config.bodyFontSize),
         ),
       );
+    } else if (config.codeOnOwnLine) {
+      // Teknik: model kodu kendi satırında, vurgulu; açıklama altında tam.
+      children.add(
+        pw.Text(
+          parts.code,
+          style: pw.TextStyle(
+            fontSize: config.bodyFontSize + 0.6,
+            fontWeight: pw.FontWeight.bold,
+            color: config.primaryColor,
+          ),
+        ),
+      );
+      for (final line in parts.lines) {
+        children.add(
+          pw.Text(line, style: pw.TextStyle(fontSize: config.bodyFontSize)),
+        );
+      }
     } else {
-      // Model kodu kalın (Teknik stilde vurgu renginde), kısa adla aynı satırda.
+      // Model kodu kalın, kısa adla aynı satırda.
       children.add(
         pw.RichText(
           text: pw.TextSpan(
@@ -905,8 +977,10 @@ class QuoteDocumentService {
       );
     }
     // İlk satır yukarıda kullanıldı; kalan teknik satırlar daha sönük yazılır.
-    for (final line in parts.lines.skip(1)) {
-      children.add(pw.Text(line, style: extraStyle));
+    if (!(config.codeOnOwnLine && parts.code != '-')) {
+      for (final line in parts.lines.skip(1)) {
+        children.add(pw.Text(line, style: extraStyle));
+      }
     }
     return pw.Padding(
       padding: pw.EdgeInsets.symmetric(horizontal: 5, vertical: vPad),
@@ -1021,11 +1095,24 @@ class QuoteDocumentService {
 
     // Sayısal kolonlar içerik kadar (kırılma yok); kalan alan ürün kolonunda.
     final lastColumn = showVat ? 6 : 5;
+    final rule = pw.BorderSide(
+      color: config.gridColor,
+      width: config.gridLineWidth,
+    );
     return pw.Table(
-      border: pw.TableBorder.all(
-        color: config.gridColor,
-        width: config.gridLineWidth,
-      ),
+      border: config.minimal
+          ? pw.TableBorder(
+              top: pw.BorderSide(
+                color: config.primaryColor,
+                width: config.gridLineWidth * 2,
+              ),
+              bottom: rule,
+              horizontalInside: rule,
+            )
+          : pw.TableBorder.all(
+              color: config.gridColor,
+              width: config.gridLineWidth,
+            ),
       columnWidths: {
         0: const pw.FixedColumnWidth(24),
         1: const pw.FlexColumnWidth(),
@@ -1040,30 +1127,49 @@ class QuoteDocumentService {
   }
 
   static pw.Widget _sectionTitle(String text, QuotePdfThemeConfig config) =>
-      pw.Container(
-        width: double.infinity,
-        padding: pw.EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: config.compactRows ? 2.5 : 3,
-        ),
-        decoration: pw.BoxDecoration(
-          color: config.tableHeaderBg == const PdfColor.fromInt(0xFF1F5EA8)
-              ? const PdfColor.fromInt(0xFFECECEC)
-              : (config.alternateRowColor ??
-                    const PdfColor.fromInt(0xFFF1F5F9)),
-          border: pw.Border(
-            left: pw.BorderSide(color: config.primaryColor, width: 3),
+      config.minimal
+      ? pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.only(bottom: 1.5),
+          decoration: pw.BoxDecoration(
+            border: pw.Border(
+              bottom: pw.BorderSide(color: config.gridColor, width: 0.5),
+            ),
           ),
-        ),
-        child: pw.Text(
-          text,
-          style: pw.TextStyle(
-            fontWeight: pw.FontWeight.bold,
-            fontSize: config.headerFontSize,
-            color: PdfColors.grey900,
+          child: pw.Text(
+            text.toUpperCase(),
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: config.headerFontSize - 0.5,
+              color: config.primaryColor,
+              letterSpacing: 0.4,
+            ),
           ),
-        ),
-      );
+        )
+      : pw.Container(
+          width: double.infinity,
+          padding: pw.EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: config.compactRows ? 2.5 : 3,
+          ),
+          decoration: pw.BoxDecoration(
+            color: config.tableHeaderBg == const PdfColor.fromInt(0xFF1F5EA8)
+                ? const PdfColor.fromInt(0xFFECECEC)
+                : (config.alternateRowColor ??
+                      const PdfColor.fromInt(0xFFF1F5F9)),
+            border: pw.Border(
+              left: pw.BorderSide(color: config.primaryColor, width: 3),
+            ),
+          ),
+          child: pw.Text(
+            text,
+            style: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: config.headerFontSize,
+              color: PdfColors.grey900,
+            ),
+          ),
+        );
 
   static pw.TableRow _summaryRow(
     String label,

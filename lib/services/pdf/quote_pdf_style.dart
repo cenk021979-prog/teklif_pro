@@ -32,11 +32,11 @@ enum QuotePdfStyle {
   String get description {
     switch (this) {
       case QuotePdfStyle.sade:
-        return 'Ferah yerleşim, ince ayraçlar ve sade başlık';
+        return 'En kompakt: dolgusuz, yalnız ince yatay çizgiler, az renk';
       case QuotePdfStyle.kurumsal:
-        return 'Firma kimliği, kurumsal mavi başlık ve dengeli düzen';
+        return 'Yatay logo, renkli başlık bandı ve firma iletişim alt bilgisi';
       case QuotePdfStyle.teknik:
-        return 'Kompakt satırlar, belirgin ürün kodları ve teknik doküman düzeni';
+        return 'Model kodu ayrı satırda ve vurgulu, sık ızgaralı teknik tablo';
     }
   }
 
@@ -45,24 +45,26 @@ enum QuotePdfStyle {
       case QuotePdfStyle.sade:
         return const QuotePdfThemeConfig(
           name: 'Sade',
-          primaryColor: PdfColor.fromInt(0xFF007AFF),
-          headerBgColor: PdfColor.fromInt(0xFFF8FAFC),
+          primaryColor: PdfColor.fromInt(0xFF334155),
+          headerBgColor: PdfColors.white,
           headerTextColor: PdfColor.fromInt(0xFF0F172A),
-          tableHeaderBg: PdfColor.fromInt(0xFFF1F5F9),
-          tableHeaderTextColor: PdfColor.fromInt(0xFF1E293B),
-          gridColor: PdfColor.fromInt(0xFFE2E8F0),
-          gridLineWidth: 0.25,
-          alternateRowColor: PdfColor.fromInt(0xFFFAFAFA),
-          bodyFontSize: 8.4,
-          smallFontSize: 7.3,
-          headerFontSize: 8.5,
-          cellPadding: 4.0,
-          rowVerticalPadding: 3.0,
-          pageMargin: 30.0,
+          tableHeaderBg: PdfColors.white,
+          tableHeaderTextColor: PdfColor.fromInt(0xFF334155),
+          gridColor: PdfColor.fromInt(0xFFCBD5E1),
+          gridLineWidth: 0.3,
+          alternateRowColor: null,
+          bodyFontSize: 8.2,
+          smallFontSize: 7.2,
+          headerFontSize: 8.2,
+          cellPadding: 3.5,
+          rowVerticalPadding: 2.2,
+          pageMargin: 26.0,
           showCompanyBox: false,
           showSignatureBlock: true,
           showTaxDetails: true,
-          compactRows: false,
+          compactRows: true,
+          minimal: true,
+          logoHeight: 28,
         );
       case QuotePdfStyle.kurumsal:
         return const QuotePdfThemeConfig(
@@ -85,6 +87,9 @@ enum QuotePdfStyle {
           showSignatureBlock: true,
           showTaxDetails: true,
           compactRows: false,
+          headerBand: true,
+          showContactFooter: true,
+          logoHeight: 40,
         );
       case QuotePdfStyle.teknik:
         return const QuotePdfThemeConfig(
@@ -107,6 +112,8 @@ enum QuotePdfStyle {
           showSignatureBlock: true,
           showTaxDetails: true,
           compactRows: true,
+          codeOnOwnLine: true,
+          logoHeight: 30,
         );
     }
   }
@@ -135,6 +142,21 @@ class QuotePdfThemeConfig {
   final bool showTaxDetails;
   final bool compactRows;
 
+  /// Sade: dolgu yok, yalnız yatay ince çizgiler, düz bölüm başlıkları.
+  final bool minimal;
+
+  /// Kurumsal: başlık, vurgu renginde bant; logo beyaz çip üzerinde.
+  final bool headerBand;
+
+  /// Kurumsal: alt bilgide firma iletişim satırı.
+  final bool showContactFooter;
+
+  /// Teknik: model kodu ayrı, vurgulu satırda; açıklama altında.
+  final bool codeOnOwnLine;
+
+  /// Başlıktaki yatay logonun yüksekliği (pt).
+  final double logoHeight;
+
   const QuotePdfThemeConfig({
     required this.name,
     required this.primaryColor,
@@ -155,5 +177,10 @@ class QuotePdfThemeConfig {
     required this.showSignatureBlock,
     required this.showTaxDetails,
     required this.compactRows,
+    this.minimal = false,
+    this.headerBand = false,
+    this.showContactFooter = false,
+    this.codeOnOwnLine = false,
+    this.logoHeight = 40,
   });
 }
