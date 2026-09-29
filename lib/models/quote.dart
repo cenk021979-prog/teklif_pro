@@ -272,5 +272,6 @@ class Quote {
   }
 
   String get statusLabel => statusLabels[status] ?? status;
+  String get revisionLabel => 'R$revisionNumber';
   bool get hasExchangeRate => exchangeRate != null && exchangeRate! > 0;
 }

@@ -33,21 +33,26 @@ def test_mixed_currency_totals_native_snapshots_revision_invoice_and_rate_update
     path = f"/api/v1/quotes/{quote['id']}"
     changed = client.put(path, json={'eur_exchange_rate': 60})
     assert changed.status_code == 200, changed.text
-    assert changed.json()['total_amount'] == 42240
-    assert changed.json()['items'][1]['source_unit_price'] == 150
-    client.patch(path + '/status', json={'status': 'sent'})
-    revision = client.post(path + '/revisions').json()
+    r1 = changed.json()
+    assert r1['revision_number'] == 1
+    assert r1['total_amount'] == 42240
+    assert r1['items'][1]['source_unit_price'] == 150
+    assert client.get(path).json()['eur_exchange_rate'] == 50
+    assert client.get(path).json()['total_amount'] == 36840
+    r1_path = f"/api/v1/quotes/{r1['id']}"
+    client.patch(r1_path + '/status', json={'status': 'sent'})
+    revision = client.post(r1_path + '/revisions').json()
     assert revision['eur_exchange_rate'] == 60
     assert revision['eur_exchange_rate_source'] == 'Test sabit kur'
     assert revision['items'][1]['source_list_price'] == 200
     assert revision['items'][1]['price_currency'] == 'EUR'
-    invoice = client.post(f"/api/v1/invoices/from-quote/{quote['id']}")
+    invoice = client.post(f"/api/v1/invoices/from-quote/{r1['id']}")
     assert invoice.status_code in (200, 201), invoice.text
     assert invoice.json()['total_amount'] == 42240
     assert invoice.json()['items'][1]['total_price'] == 32400
     # A subsequent revision edit must leave the original snapshot untouched.
     client.put(f"/api/v1/quotes/{revision['id']}", json={'eur_exchange_rate': 70})
-    assert client.get(path).json()['eur_exchange_rate'] == 60
+    assert client.get(r1_path).json()['eur_exchange_rate'] == 60
 
 
 @pytest.mark.parametrize('override', [

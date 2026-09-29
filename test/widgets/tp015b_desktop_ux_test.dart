@@ -1109,5 +1109,231 @@ void main() {
         expect(find.text('Genel Toplam (TL)'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'TP-015C: QuoteFormScreen and QuoteDetailScreen isolate saved revision snapshot from live catalog/customer changes and display historical revision chain (R0 -> R3)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1440, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        QuoteDocumentService.clearVatVisibilityOverrides();
+
+        final r0 = Quote(
+          id: 100,
+          customerId: 1,
+          quoteCode: 'GUDE2609291001-R0',
+          revisionNumber: 0,
+          rootQuoteId: null,
+          parentQuoteId: null,
+          title: 'Teklif R0',
+          customerCompanyName: 'Eski Firma Snapshot A.Ş.',
+          subtotalUsd: 100,
+          subtotal: 3450,
+          vatTotalUsd: 20,
+          vatTotal: 690,
+          totalAmountUsd: 120,
+          totalAmount: 4140,
+          exchangeRate: 34.50,
+          exchangeRateDate: null,
+          exchangeRateSource: 'TCMB',
+          status: 'sent',
+          pricesIncludeVat: true,
+          showVat: true,
+          createdAt: DateTime(2026, 9, 20),
+          items: const [
+            QuoteItem(
+              id: 1,
+              productCode: 'CAM-A-01',
+              description: 'Kamera A Eski Ad',
+              quantity: 1,
+              unit: 'Adet',
+              sourceListPrice: 100,
+              sourceUnitPrice: 100,
+              unitPriceUsd: 100,
+              unitPrice: 3450,
+              vatRate: 20,
+              totalPriceUsd: 120,
+              totalPrice: 4140,
+            ),
+          ],
+        );
+
+        final r1 = Quote(
+          id: 101,
+          customerId: 1,
+          quoteCode: 'GUDE2609291001-R1',
+          revisionNumber: 1,
+          rootQuoteId: 100,
+          parentQuoteId: 100,
+          title: 'Teklif R1',
+          customerCompanyName: 'Eski Firma Snapshot A.Ş.',
+          subtotalUsd: 200,
+          subtotal: 7200,
+          vatTotalUsd: 40,
+          vatTotal: 1440,
+          totalAmountUsd: 240,
+          totalAmount: 8640,
+          exchangeRate: 36.0,
+          status: 'sent',
+          pricesIncludeVat: true,
+          showVat: false,
+          createdAt: DateTime(2026, 9, 21),
+          items: r0.items,
+        );
+
+        final r2 = Quote(
+          id: 102,
+          customerId: 1,
+          quoteCode: 'GUDE2609291001-R2',
+          revisionNumber: 2,
+          rootQuoteId: 100,
+          parentQuoteId: 101,
+          title: 'Teklif R2',
+          customerCompanyName: 'Eski Firma Snapshot A.Ş.',
+          subtotalUsd: 300,
+          subtotal: 11400,
+          vatTotalUsd: 60,
+          vatTotal: 2280,
+          totalAmountUsd: 360,
+          totalAmount: 13680,
+          exchangeRate: 38.0,
+          status: 'draft',
+          pricesIncludeVat: true,
+          showVat: false,
+          createdAt: DateTime(2026, 9, 22),
+          items: r0.items,
+        );
+
+        final quoteProvider = _StubQuoteProvider([r2, r1, r0]);
+        expect(
+          quoteProvider.revisionChainFor(r0).map((q) => q.revisionNumber),
+          [0, 1, 2],
+        );
+        expect(quoteProvider.isHistoricalRevision(r0), isTrue);
+        expect(quoteProvider.isHistoricalRevision(r2), isFalse);
+        expect(quoteProvider.nextRevisionNumberFor(r0), 3);
+
+        // Live customer and live product catalog have mutated names/codes/prices
+        final liveCustomerProvider = _StubCustomerProvider(const [
+          Customer(
+            id: 1,
+            customerCode: 'MUS-001',
+            fullName: 'Yeni Canlı Firma A.Ş.',
+          ),
+        ]);
+        final liveProductProvider = _StubProductProvider([
+          Product(
+            id: 50,
+            name: 'Kamera B Yeni Ad',
+            productType: 'inventory',
+            sku: 'CAM-A-01',
+            modelCode: 'CAM-B-NEW-MODEL',
+            unit: 'Adet',
+            servicePriceUsd: 250.0,
+            sitePriceUsd: 250.0,
+            priceCurrency: 'USD',
+            vatRate: 20,
+            trackInventory: true,
+            stockQuantity: 10,
+            reorderLevel: 2,
+            isActive: true,
+            createdAt: DateTime(2026, 9, 25),
+          ),
+        ]);
+
+        final router = GoRouter(
+          initialLocation: '/quotes/100',
+          routes: [
+            GoRoute(
+              path: '/quotes',
+              builder: (_, _) => const Scaffold(body: Text('Teklif Listesi')),
+            ),
+            GoRoute(
+              path: '/quotes/:id',
+              builder: (_, state) => QuoteDetailScreen(
+                quoteId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+            GoRoute(
+              path: '/quotes/:id/edit',
+              builder: (_, state) => QuoteFormScreen(
+                quoteId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        final auth = AuthProvider();
+        addTearDown(auth.dispose);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<CustomerProvider>.value(
+                value: liveCustomerProvider,
+              ),
+              ChangeNotifierProvider<ProductProvider>.value(
+                value: liveProductProvider,
+              ),
+              ChangeNotifierProvider<QuoteProvider>.value(value: quoteProvider),
+              ChangeNotifierProvider<InvoiceProvider>(
+                create: (_) => _StubInvoiceProvider(),
+              ),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: AppTheme.light,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. QuoteDetailScreen shows frozen customer snapshot, historical badge (R0), R3 warning, and revision history
+        expect(
+          find.textContaining('Eski Firma Snapshot A.Ş. için hazırlanan'),
+          findsOneWidget,
+        );
+        expect(find.text('R0 (Geçmiş)'), findsOneWidget);
+        expect(find.textContaining('R3 oluşturulur'), findsOneWidget);
+        expect(find.text('Revizyon Geçmişi (3)'), findsOneWidget);
+
+        // 2. Navigate to edit R0 (/quotes/100/edit)
+        router.go('/quotes/100/edit');
+        await tester.pumpAndSettle();
+
+        // Historical revision banner is shown on QuoteFormScreen
+        expect(
+          find.textContaining('Geçmiş revizyon (R0) düzenleniyor'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('R3 oluşturulur'), findsOneWidget);
+
+        // Line item still has frozen CAM-A-01 and Kamera A Eski Ad (not CAM-B-NEW-MODEL or Kamera B Yeni Ad)
+        expect(find.text('CAM-A-01'), findsOneWidget);
+        expect(find.text('CAM-B-NEW-MODEL'), findsNothing);
+        expect(find.text('Kamera A Eski Ad'), findsOneWidget);
+
+        // Submit R0 form and verify frozen customer snapshot & frozen exchange rate (34.50) are preserved
+        final saveBtn = find.text('Teklifi Güncelle');
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(quoteProvider.lastUpdatedData, isNotNull);
+        expect(
+          quoteProvider.lastUpdatedData!['customer_company_name'],
+          'Eski Firma Snapshot A.Ş.',
+        );
+        expect(quoteProvider.lastUpdatedData!['exchange_rate'], 34.50);
+        final savedItems = quoteProvider.lastUpdatedData!['items'] as List;
+        expect(savedItems.first['product_code'], 'CAM-A-01');
+        expect(savedItems.first['description'], 'Kamera A Eski Ad');
+        expect(savedItems.first['source_unit_price'], 100.0);
+      },
+    );
   });
 }
+

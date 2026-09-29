@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/api_exception.dart';
 import '../../core/app_theme.dart';
 import '../../core/browser_file_download.dart';
 import '../../core/desktop_file_saver.dart';
@@ -44,6 +43,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       if (quoteProvider.items.isEmpty) {
         await quoteProvider.load();
       }
+      await quoteProvider.loadRevisions(widget.quoteId);
       if (!mounted) return;
       if (customerProvider.items.isEmpty) {
         await customerProvider.load();
@@ -87,28 +87,8 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
         quote: quote,
         customer: customer,
       );
-    } else if (value == 'edit') {
+    } else if (value == 'edit' || value == 'revision') {
       context.push('/quotes/${quote.id}/edit');
-    } else if (value == 'revision') {
-      try {
-        final newRev = await quotes.createRevision(quote.id);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                '${newRev.quoteCode ?? 'Yeni revizyon'} oluşturuldu',
-              ),
-            ),
-          );
-          context.push('/quotes/${newRev.id}/edit');
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(parseApiError(e))));
-        }
-      }
     } else if (value == 'invoice') {
       await invoices.createFromQuote(quote.id);
       if (mounted) {
@@ -226,6 +206,9 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
     }
 
     final statusColor = AppTheme.statusColor(quote.status);
+    final revisionChain = quoteProvider.revisionChainFor(quote);
+    final isHistorical = quoteProvider.isHistoricalRevision(quote);
+    final nextRevNo = quoteProvider.nextRevisionNumberFor(quote);
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -299,11 +282,11 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
         maxWidth: 1080,
         children: [
           AppPageIntro(
-            badge: quote.quoteCode ?? 'Teklif',
+            badge: '${quote.quoteCode ?? 'Teklif'} • ${quote.revisionLabel}',
             icon: Icons.request_quote_outlined,
             title: quote.title,
             subtitle:
-                '${customer?.companyName ?? quote.customerCompanyName ?? 'Firma seçilmedi'} için hazırlanan teklif belgesi.',
+                '${quote.customerCompanyName ?? customer?.companyName ?? 'Firma seçilmedi'} için hazırlanan teklif belgesi.',
             supporting: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -316,6 +299,15 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
+                    AppIntroStatCard(
+                      label: 'Revizyon',
+                      value: isHistorical
+                          ? '${quote.revisionLabel} (Geçmiş)'
+                          : '${quote.revisionLabel} (Güncel)',
+                      accentColor: isHistorical
+                          ? const Color(0xFFD97706)
+                          : AppTheme.primary,
+                    ),
                     AppIntroStatCard(
                       label: 'Durum',
                       value: quote.statusLabel,
@@ -409,6 +401,100 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
               ],
             ),
           ),
+          if (isHistorical) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF59E0B)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.history_edu_outlined,
+                    color: Color(0xFFD97706),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Geçmiş Revizyon (${quote.revisionLabel}) görüntüleniyor. Bu kayıt donmuş ticari snapshot olarak korunmaktadır; düzenleyip değişiklik kaydettiğinizde mevcut kayıt değişmez, R$nextRevNo oluşturulur.',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (revisionChain.length > 1) ...[
+            const SizedBox(height: 20),
+            AppSectionCard(
+              icon: Icons.history_rounded,
+              title: 'Revizyon Geçmişi (${revisionChain.length})',
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final rev in revisionChain)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: rev.id == quote.id
+                            ? null
+                            : () => context.go('/quotes/${rev.id}'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: rev.id == quote.id
+                                ? AppTheme.primary.withValues(alpha: 0.1)
+                                : const Color(0xFFF8FBFD),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: rev.id == quote.id
+                                  ? AppTheme.primary
+                                  : const Color(0xFFD8E3EE),
+                              width: rev.id == quote.id ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${rev.revisionLabel} • ${rev.quoteCode ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: rev.id == quote.id
+                                      ? AppTheme.primary
+                                      : AppTheme.textDark,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_currency.format(rev.totalAmount)} ₺',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textMedium,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 20),
           AppSectionCard(
             icon: Icons.business_outlined,

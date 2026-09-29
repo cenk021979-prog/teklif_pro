@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -106,9 +106,10 @@ async def update_quote_status_endpoint(
 )
 async def create_revision_endpoint(
     id: int,
+    payload: QuoteUpdate | None = Body(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> Any:
-    return await quote_service.create_revision(session, id)
+    return await quote_service.create_revision(session, id, payload)
 
 
 @router.get(

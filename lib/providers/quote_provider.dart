@@ -10,10 +10,59 @@ class QuoteProvider extends ChangeNotifier {
   List<Quote> _items = [];
   bool _loading = false;
   String? _error;
+  Quote? _lastSavedQuote;
 
   List<Quote> get items => _items;
   bool get loading => _loading;
   String? get error => _error;
+  Quote? get lastSavedQuote => _lastSavedQuote;
+
+  List<Quote> revisionChainFor(Quote quote) {
+    final rootId = quote.rootQuoteId ?? quote.id;
+    final chain = items
+        .where((item) => item.id == rootId || item.rootQuoteId == rootId)
+        .toList()
+      ..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
+    if (chain.isEmpty) {
+      return [quote];
+    }
+    return chain;
+  }
+
+  bool isHistoricalRevision(Quote quote) {
+    final chain = revisionChainFor(quote);
+    return chain.isNotEmpty && chain.last.revisionNumber > quote.revisionNumber;
+  }
+
+  int nextRevisionNumberFor(Quote quote) {
+    final chain = revisionChainFor(quote);
+    final maxRev =
+        chain.isEmpty ? quote.revisionNumber : chain.last.revisionNumber;
+    return maxRev + 1;
+  }
+
+  Future<List<Quote>> loadRevisions(int id) async {
+    try {
+      final revs = await _service.revisions(id);
+      var changed = false;
+      for (final rev in revs) {
+        final idx = _items.indexWhere((e) => e.id == rev.id);
+        if (idx != -1) {
+          _items[idx] = rev;
+          changed = true;
+        } else {
+          _items.add(rev);
+          changed = true;
+        }
+      }
+      if (changed) {
+        notifyListeners();
+      }
+      return revs;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<void> load() async {
     _loading = true;
@@ -31,6 +80,7 @@ class QuoteProvider extends ChangeNotifier {
 
   Future<void> create(Map<String, dynamic> data) async {
     final q = await _service.create(data);
+    _lastSavedQuote = q;
     _items.insert(0, q);
     notifyListeners();
     await AppNotifications.instance.notify(
@@ -43,17 +93,31 @@ class QuoteProvider extends ChangeNotifier {
   Future<void> update(int id, Map<String, dynamic> data) async {
     final previous = _items.where((e) => e.id == id).firstOrNull;
     final q = await _service.update(id, data);
-    final idx = _items.indexWhere((e) => e.id == id);
-    if (idx != -1) _items[idx] = q;
+    _lastSavedQuote = q;
+    if (q.id == id) {
+      final idx = _items.indexWhere((e) => e.id == id);
+      if (idx != -1) _items[idx] = q;
+    } else {
+      final existingIdx = _items.indexWhere((e) => e.id == q.id);
+      if (existingIdx != -1) {
+        _items[existingIdx] = q;
+      } else {
+        _items.insert(0, q);
+      }
+    }
     notifyListeners();
     await AppNotifications.instance.notify(
       AppNotificationTopic.quoteLifecycle,
-      title: previous?.status != q.status
-          ? 'Teklif durumu güncellendi'
-          : 'Teklif güncellendi',
-      body: previous?.status != q.status
-          ? '${q.title} durumu ${q.statusLabel} oldu.'
-          : '${q.title} teklifi güncellendi.',
+      title: q.id != id
+          ? 'Yeni revizyon oluşturuldu'
+          : (previous?.status != q.status
+                ? 'Teklif durumu güncellendi'
+                : 'Teklif güncellendi'),
+      body: q.id != id
+          ? '${q.title} için ${q.quoteCode ?? q.revisionLabel} oluşturuldu.'
+          : (previous?.status != q.status
+                ? '${q.title} durumu ${q.statusLabel} oldu.'
+                : '${q.title} teklifi güncellendi.'),
     );
   }
 

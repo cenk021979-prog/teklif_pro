@@ -111,7 +111,7 @@ def test_create_quote_status_bypass_denied(test_setup):
 
 
 def test_draft_content_put(test_setup):
-    """Test C & D: Taslak durumundaki teklif doğrudan PUT ile güncellenir ve toplamlar Decimal ile yeniden hesaplanır."""
+    """Test C & D (TP-015C): Kaydedilmiş R0 teklifi PUT ile gerçek değişiklikle güncellendiğinde R0 korunur ve R1 oluşur."""
     client, _ = test_setup
     create_res = client.post(
         "/api/v1/quotes/",
@@ -136,6 +136,10 @@ def test_draft_content_put(test_setup):
     put_res = client.put(f"/api/v1/quotes/{quote_id}", json=update_payload)
     assert put_res.status_code == 200
     updated = put_res.json()
+    assert updated["id"] != quote_id
+    assert updated["revision_number"] == 1
+    assert updated["root_quote_id"] == quote_id
+    assert updated["parent_quote_id"] == quote_id
     assert updated["title"] == "Yeni Başlık"
     assert len(updated["items"]) == 2
     # 3*200 = 600, vat 120; 1*50 = 50, vat 10. Total sub: 650, vat: 130, grand: 780
@@ -143,9 +147,16 @@ def test_draft_content_put(test_setup):
     assert updated["vat_total_usd"] == 130.0
     assert updated["total_amount_usd"] == 780.0
 
+    # R0 yerinde değişmemeli
+    r0_after = client.get(f"/api/v1/quotes/{quote_id}").json()
+    assert r0_after["revision_number"] == 0
+    assert r0_after["title"] == "Eski Başlık"
+    assert len(r0_after["items"]) == 1
+    assert r0_after["subtotal_usd"] == 100.0
 
-def test_sent_put_content_blocked(test_setup):
-    """Test E: 'sent' durumundaki teklife PUT içerik değişikliği 409 Conflict döner."""
+
+def test_sent_put_content_creates_new_revision_without_mutating_sent_r0(test_setup):
+    """Test E (TP-015C): 'sent' durumundaki R0 teklifine PUT ile değişiklik gönderildiğinde R0 değişmez, R1 oluşur."""
     client, _ = test_setup
     create_res = client.post("/api/v1/quotes/", json={"customer_id": 101, "title": "Sent Test"})
     quote_id = create_res.json()["id"]
@@ -154,10 +165,18 @@ def test_sent_put_content_blocked(test_setup):
     patch_res = client.patch(f"/api/v1/quotes/{quote_id}/status", json={"status": "sent"})
     assert patch_res.status_code == 200
 
-    # PUT content attempt
-    put_res = client.put(f"/api/v1/quotes/{quote_id}", json={"title": "Değiştirilemez"})
-    assert put_res.status_code == 409
-    assert "doğrudan değiştirilemez" in put_res.json()["detail"]
+    # PUT content -> creates R1, leaves R0 untouched
+    put_res = client.put(f"/api/v1/quotes/{quote_id}", json={"title": "R1 Başlığı"})
+    assert put_res.status_code == 200
+    r1 = put_res.json()
+    assert r1["id"] != quote_id
+    assert r1["revision_number"] == 1
+    assert r1["status"] == "draft"
+    assert r1["title"] == "R1 Başlığı"
+
+    r0_after = client.get(f"/api/v1/quotes/{quote_id}").json()
+    assert r0_after["status"] == "sent"
+    assert r0_after["title"] == "Sent Test"
 
 
 def test_status_transitions(test_setup):
@@ -218,7 +237,7 @@ def test_accepted_immutability(test_setup):
 
 
 def test_draft_revision_blocked(test_setup):
-    """Test M: Taslak durumundaki tekliften revizyon açılmaya çalışılırsa 409 döner."""
+    """Test M: Taslak durumundaki tekliften değişikliksiz boş revizyon açılmaya çalışılırsa 409 döner."""
     client, _ = test_setup
     create_res = client.post("/api/v1/quotes/", json={"customer_id": 101, "title": "Draft Rev Test"})
     quote_id = create_res.json()["id"]
@@ -248,24 +267,9 @@ def test_revision_chain_flow(test_setup):
     # R0'ı gönder
     client.patch(f"/api/v1/quotes/{r0_id}/status", json={"status": "sent"})
 
-    # R0 -> R1 revizyonu aç
-    r1_res = client.post(f"/api/v1/quotes/{r0_id}/revisions")
-    assert r1_res.status_code == 201
-    r1 = r1_res.json()
-
-    assert r1["revision_number"] == 1
-    assert r1["status"] == "draft"
-    assert r1["root_quote_id"] == r0_id
-    assert r1["parent_quote_id"] == r0_id
-    assert r1["quote_code_base"] == r0["quote_code_base"]
-    assert r1["quote_code"].endswith("-R1")
-    assert len(r1["items"]) == 1
-    assert r1["items"][0]["description"] == "R0 Kalemi"
-
-    # R1 taslağını düzenle (kalem ekle)
-    r1_id = r1["id"]
-    client.put(
-        f"/api/v1/quotes/{r1_id}",
+    # R0 -> R1 gerçek değişiklikle düzenle
+    r1_res = client.put(
+        f"/api/v1/quotes/{r0_id}",
         json={
             "title": "R1 Yeni Başlık",
             "items": [
@@ -274,6 +278,17 @@ def test_revision_chain_flow(test_setup):
             ],
         },
     )
+    assert r1_res.status_code == 200
+    r1 = r1_res.json()
+    r1_id = r1["id"]
+
+    assert r1["revision_number"] == 1
+    assert r1["status"] == "draft"
+    assert r1["root_quote_id"] == r0_id
+    assert r1["parent_quote_id"] == r0_id
+    assert r1["quote_code_base"] == r0["quote_code_base"]
+    assert r1["quote_code"].endswith("-R1")
+    assert len(r1["items"]) == 2
 
     # R0'ın kalemlerinin değişmediğini doğrula
     r0_check = client.get(f"/api/v1/quotes/{r0_id}").json()
@@ -304,25 +319,47 @@ def test_revision_chain_flow(test_setup):
     assert [q["revision_number"] for q in chain] == [0, 1, 2]
 
 
-def test_no_branching_rule(test_setup):
-    """Test Q: R0 -> R1 varken tekrar R0 üzerinden revizyon açma isteği 409 ile engellenir."""
+def test_historical_revision_edit_creates_max_plus_one(test_setup):
+    """TP-015C Kural 2: R0, R1, R2 varken geçmişteki R0 açılıp değiştirilirse R0/R1/R2 korunur ve R3 (max+1) oluşur."""
     client, _ = test_setup
-    create_res = client.post("/api/v1/quotes/", json={"customer_id": 101, "title": "Branching Test"})
-    r0_id = create_res.json()["id"]
-    client.patch(f"/api/v1/quotes/{r0_id}/status", json={"status": "sent"})
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={
+            "customer_id": 101,
+            "title": "R0 Başlık",
+            "notes": "R0 Not",
+            "items": [{"product_code": "CAM-1", "description": "Kamera 1", "quantity": 2.0, "unit_price_usd": 100.0}],
+        },
+    ).json()
+    r0_id = r0["id"]
 
-    # R0 -> R1 oluştur
-    r1_res = client.post(f"/api/v1/quotes/{r0_id}/revisions")
-    assert r1_res.status_code == 201
+    # R0 -> R1
+    r1 = client.put(f"/api/v1/quotes/{r0_id}", json={"title": "R1 Başlık", "notes": "R1 Not"}).json()
+    assert r1["revision_number"] == 1
 
-    # Tekrar R0 üzerinden revizyon dene => 409
-    dup_rev = client.post(f"/api/v1/quotes/{r0_id}/revisions")
-    assert dup_rev.status_code == 409
-    assert "en son revizyonu üzerinden" in dup_rev.json()["detail"]
+    # R1 -> R2
+    r2 = client.put(f"/api/v1/quotes/{r1['id']}", json={"title": "R2 Başlık", "notes": "R2 Not"}).json()
+    assert r2["revision_number"] == 2
+
+    # Şimdi geçmişteki R0 açılıp gerçek bir değişiklik yapılarak kaydedilir -> R3 oluşmalı
+    r3_res = client.put(f"/api/v1/quotes/{r0_id}", json={"notes": "R0 üzerinden R3 Notu"})
+    assert r3_res.status_code == 200
+    r3 = r3_res.json()
+    assert r3["revision_number"] == 3
+    assert r3["quote_code"].endswith("-R3")
+    assert r3["root_quote_id"] == r0_id
+    assert r3["parent_quote_id"] == r0_id
+    assert r3["title"] == "R0 Başlık"  # R0'ın snapshot'ını temel aldı
+    assert r3["notes"] == "R0 üzerinden R3 Notu"
+
+    # R0, R1 ve R2 hiç bozulmamış olmalı
+    assert client.get(f"/api/v1/quotes/{r0_id}").json()["notes"] == "R0 Not"
+    assert client.get(f"/api/v1/quotes/{r1['id']}").json()["notes"] == "R1 Not"
+    assert client.get(f"/api/v1/quotes/{r2['id']}").json()["notes"] == "R2 Not"
 
 
-def test_archive_does_not_break_latest_rule(test_setup):
-    """Test R & AD: R0 -> R1 varken R1 arşivlense bile R0 tekrar latest sayılamaz; 409 döner."""
+def test_archive_does_not_break_max_revision_rule(test_setup):
+    """Test R & AD (TP-015C): R0 -> R1 varken R1 arşivlense bile yeni revizyon numarası max+1 (R2) olur."""
     client, _ = test_setup
     create_res = client.post("/api/v1/quotes/", json={"customer_id": 101, "title": "Archive Latest Test"})
     r0_id = create_res.json()["id"]
@@ -330,15 +367,17 @@ def test_archive_does_not_break_latest_rule(test_setup):
 
     r1_res = client.post(f"/api/v1/quotes/{r0_id}/revisions")
     r1_id = r1_res.json()["id"]
+    assert r1_res.json()["revision_number"] == 1
 
     # R1'i arşivle (soft-delete)
     del_res = client.delete(f"/api/v1/quotes/{r1_id}")
     assert del_res.status_code == 200
 
-    # R0 üzerinden revizyon iste => hâlâ 409 dönmeli!
-    r0_rev = client.post(f"/api/v1/quotes/{r0_id}/revisions")
-    assert r0_rev.status_code == 409
-    assert "en son revizyonu üzerinden" in r0_rev.json()["detail"]
+    # R0 üzerinden yeni değişiklik kaydedildiğinde R1 ile çakışmaz, R2 üretir
+    r2_res = client.put(f"/api/v1/quotes/{r0_id}", json={"title": "Arşiv Sonrası R2"})
+    assert r2_res.status_code == 200
+    assert r2_res.json()["revision_number"] == 2
+    assert r2_res.json()["quote_code"].endswith("-R2")
 
 
 def test_deterministic_daily_counter(test_setup):
@@ -366,7 +405,7 @@ def test_customer_snapshot_preservation(test_setup):
         "customer_contact_name": "Mehmet Cenk",
         "customer_phone": "+905550001122",
         "customer_address": "İstanbul, Türkiye",
-        "customer_email": "cenk@gudeteknoloji.com.tr",
+        "customer_email": "cenk@gude.com",
         "customer_tax_number": "1234567890",
         "customer_tax_office": "Kadıköy",
         "items": [],
@@ -471,3 +510,230 @@ def test_revision_collision_unique_constraint(test_setup):
                 await session.commit()
 
     asyncio.run(force_duplicate())
+
+
+def test_tp015c_noop_save_does_not_create_revision(test_setup):
+    """TP-015C Kural 3: Gerçek değişiklik yoksa (boşluk, None vs '', sayı formatı farkları dahil) yeni revision oluşmaz."""
+    client, _ = test_setup
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={
+            "customer_id": 101,
+            "title": "No-Op Teklif",
+            "description": None,
+            "notes": "",
+            "exchange_rate": 35.5,
+            "show_vat": True,
+            "items": [
+                {
+                    "product_code": "DS-2CD1023G2-I",
+                    "description": "2MP IP Bullet Kamera",
+                    "quantity": 4,
+                    "unit": "Adet",
+                    "unit_price_usd": 100,
+                    "discount_rate": 0,
+                    "vat_rate": 20,
+                }
+            ],
+        },
+    ).json()
+    r0_id = r0["id"]
+
+    # 1. Boş / aynı değerlerle PUT (None vs "", 100 vs 100.0000, source_list_price=100.0)
+    noop_res = client.put(
+        f"/api/v1/quotes/{r0_id}",
+        json={
+            "customer_id": 101,
+            "title": "  No-Op Teklif  ",
+            "description": "   ",
+            "notes": None,
+            "exchange_rate": "35.500000",
+            "show_vat": True,
+            "issued_at": r0["created_at"],
+            "exchange_rate_date": r0["created_at"],
+            "items": [
+                {
+                    "product_code": "DS-2CD1023G2-I",
+                    "description": "2MP IP Bullet Kamera  ",
+                    "quantity": "4.0000",
+                    "unit": "Adet",
+                    "price_currency": "USD",
+                    "source_list_price": 100.0,
+                    "source_unit_price": 100.0,
+                    "discount_rate": 0.0,
+                    "vat_rate": 20.0,
+                }
+            ],
+        },
+    )
+    assert noop_res.status_code == 200
+    after_noop = noop_res.json()
+    assert after_noop["id"] == r0_id
+    assert after_noop["revision_number"] == 0
+
+    chain = client.get(f"/api/v1/quotes/{r0_id}/revisions").json()
+    assert len(chain) == 1
+    assert chain[0]["revision_number"] == 0
+
+
+def test_tp015c_double_click_retry_does_not_jump_r1_to_r2(test_setup):
+    """TP-015C Kural 3: R0 -> R1 değişikliği çift tıklama / retry ile tekrar gönderildiğinde R2'ye sıçramaz."""
+    client, _ = test_setup
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={
+            "customer_id": 101,
+            "title": "Çift Tık Testi",
+            "exchange_rate": 35.0,
+            "items": [
+                {"product_code": "CAM-1", "description": "Kamera", "quantity": 2, "unit_price_usd": 100}
+            ],
+        },
+    ).json()
+    r0_id = r0["id"]
+
+    edit_payload = {
+        "title": "Çift Tık Testi",
+        "exchange_rate": 35.0,
+        "items": [
+            {"product_code": "CAM-1", "description": "Kamera", "quantity": 5, "unit_price_usd": 100}
+        ],
+    }
+
+    # İlk kayıt -> R1 oluşur
+    first_save = client.put(f"/api/v1/quotes/{r0_id}", json=edit_payload).json()
+    assert first_save["revision_number"] == 1
+    r1_id = first_save["id"]
+
+    # Aynı R0 üzerinde ikinci (retry / çift tık) kayıt -> R1 döner, R2 oluşmaz
+    second_save_on_r0 = client.put(f"/api/v1/quotes/{r0_id}", json=edit_payload).json()
+    assert second_save_on_r0["id"] == r1_id
+    assert second_save_on_r0["revision_number"] == 1
+
+    # R1 üzerinde aynı payload ile kayıt -> R1 döner, R2 oluşmaz
+    save_on_r1 = client.put(f"/api/v1/quotes/{r1_id}", json=edit_payload).json()
+    assert save_on_r1["id"] == r1_id
+    assert save_on_r1["revision_number"] == 1
+
+    chain = client.get(f"/api/v1/quotes/{r0_id}/revisions").json()
+    assert [q["revision_number"] for q in chain] == [0, 1]
+
+
+def test_tp015c_catalog_and_customer_changes_do_not_affect_r0_snapshot(test_setup):
+    """TP-015C Kural 5, 6: Katalog ürün adı/fiyatı ve müşteri kartı değişse bile eski R0 snapshot'ı değişmez."""
+    client, _ = test_setup
+    cust = client.post(
+        "/api/v1/customers/",
+        json={
+            "company_name": "Eski Müşteri A.Ş.",
+            "contact_name": "Ali Veli",
+            "phone": "05320000000",
+            "address": "Eski Adres",
+        },
+    ).json()
+    prod = client.post(
+        "/api/v1/products",
+        json={
+            "name": "Kamera A",
+            "sku": "CAM-A-01",
+            "list_price": 100.0,
+            "currency": "USD",
+            "vat_rate": 20.0,
+        },
+    ).json()
+
+    # Müşteri snapshot alanları açıkça gönderilmese bile DB'den o anki müşteri kartından dondurulur
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={
+            "customer_id": cust["id"],
+            "title": "Katalog İzolasyon Testi",
+            "exchange_rate": 34.0,
+            "items": [
+                {
+                    "product_code": prod["sku"],
+                    "description": prod["name"],
+                    "quantity": 1,
+                    "unit_price_usd": 100.0,
+                    "vat_rate": 20.0,
+                }
+            ],
+        },
+    ).json()
+    r0_id = r0["id"]
+    assert r0["customer_company_name"] == "Eski Müşteri A.Ş."
+
+    # Canlı müşteri ve canlı ürün kataloğunu güncelle: Kamera A (100) -> Kamera B (200)
+    client.put(f"/api/v1/customers/{cust['id']}", json={"company_name": "Yeni Müşteri A.Ş."})
+    client.put(
+        f"/api/v1/products/{prod['id']}",
+        json={"name": "Kamera B", "sku": "CAM-B-02", "list_price": 200.0},
+    )
+
+    # R0 tekrar okunduğunda canlı katalogdan veya canlı müşteriden etkilenmemeli
+    r0_reloaded = client.get(f"/api/v1/quotes/{r0_id}").json()
+    assert r0_reloaded["customer_company_name"] == "Eski Müşteri A.Ş."
+    assert r0_reloaded["items"][0]["product_code"] == "CAM-A-01"
+    assert r0_reloaded["items"][0]["description"] == "Kamera A"
+    assert r0_reloaded["items"][0]["unit_price_usd"] == 100.0
+    assert r0_reloaded["total_amount_usd"] == 120.0
+
+
+def test_tp015c_exchange_rate_vat_and_show_vat_isolated_per_revision(test_setup):
+    """TP-015C Kural 7: Kur, KDV oranı ve show_vat tercihi her revizyonda bağımsız saklanır."""
+    client, _ = test_setup
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={
+            "customer_id": 101,
+            "title": "Kur ve KDV Snapshot",
+            "exchange_rate": 34.0,
+            "show_vat": True,
+            "items": [
+                {"product_code": "NVR-1", "description": "8 Kanal NVR", "quantity": 1, "unit_price_usd": 200.0, "vat_rate": 20.0}
+            ],
+        },
+    ).json()
+    r0_id = r0["id"]
+
+    # R0 üzerinde kur 36.0 ve show_vat=False yapılarak kaydedilir -> R1 oluşur
+    r1 = client.put(
+        f"/api/v1/quotes/{r0_id}",
+        json={"exchange_rate": 36.0, "show_vat": False},
+    ).json()
+    assert r1["revision_number"] == 1
+    assert r1["exchange_rate"] == 36.0
+    assert r1["show_vat"] is False
+    assert r1["total_amount"] == 240.0 * 36.0
+
+    # R0 hala 34.0 kur ve show_vat=True korumalı
+    r0_after = client.get(f"/api/v1/quotes/{r0_id}").json()
+    assert r0_after["exchange_rate"] == 34.0
+    assert r0_after["show_vat"] is True
+    assert r0_after["total_amount"] == 240.0 * 34.0
+
+
+def test_tp015c_item_reorder_creates_new_revision(test_setup):
+    """TP-015C Kural 3: Kalem satır sırası değişimi gerçek değişikliktir ve yeni revizyon üretir."""
+    client, _ = test_setup
+    item_a = {"product_code": "A", "description": "Kalem A", "quantity": 1, "unit_price_usd": 50.0, "vat_rate": 20.0}
+    item_b = {"product_code": "B", "description": "Kalem B", "quantity": 1, "unit_price_usd": 80.0, "vat_rate": 20.0}
+
+    r0 = client.post(
+        "/api/v1/quotes/",
+        json={"customer_id": 101, "title": "Sıralama Testi", "exchange_rate": 35.0, "items": [item_a, item_b]},
+    ).json()
+    r0_id = r0["id"]
+
+    # Sıralamayı [item_b, item_a] yap -> R1 oluşmalı
+    r1 = client.put(
+        f"/api/v1/quotes/{r0_id}",
+        json={"items": [item_b, item_a]},
+    ).json()
+    assert r1["revision_number"] == 1
+    assert [it["product_code"] for it in r1["items"]] == ["B", "A"]
+
+    # R0 kendi sıralamasını [A, B] korumalı
+    r0_after = client.get(f"/api/v1/quotes/{r0_id}").json()
+    assert [it["product_code"] for it in r0_after["items"]] == ["A", "B"]
+

@@ -124,6 +124,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         if (quoteProvider.items.isEmpty) {
           await quoteProvider.load();
         }
+        await quoteProvider.loadRevisions(widget.quoteId!);
         if (!mounted) return;
 
         final quote = quoteProvider.items
@@ -131,6 +132,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
             .firstOrNull;
         if (quote != null) {
           _bindQuote(quote, productProvider.items);
+          if (!quote.hasExchangeRate) {
+            await _loadExchangeRate();
+          }
         } else {
           await _loadExchangeRate();
         }
@@ -155,21 +159,21 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       _validUntil = quote.validUntil;
       _pricesIncludeVat = quote.pricesIncludeVat;
       _showVatInSummary = quote.showVat;
-      if (quote.hasExchangeRate && quote.exchangeRateDate != null) {
+      if (quote.hasExchangeRate) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: quote.baseCurrency,
           quoteCurrency: quote.displayCurrency,
           rate: quote.exchangeRate!,
-          rateDate: quote.exchangeRateDate!,
+          rateDate: quote.exchangeRateDate ?? quote.createdAt,
           source: quote.exchangeRateSource ?? 'TCMB',
         );
       }
-      if (quote.eurExchangeRate != null && quote.eurExchangeRateDate != null) {
+      if (quote.eurExchangeRate != null && quote.eurExchangeRate! > 0) {
         _eurExchangeRate = ExchangeRateSnapshot(
           baseCurrency: 'EUR',
           quoteCurrency: 'TRY',
           rate: quote.eurExchangeRate!,
-          rateDate: quote.eurExchangeRateDate!,
+          rateDate: quote.eurExchangeRateDate ?? quote.createdAt,
           source: quote.eurExchangeRateSource ?? 'Kayıtlı kur',
         );
       }
@@ -188,9 +192,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               item.productCode,
               item.description,
             );
-            final displayCode =
-                matchedProduct?.presentationCode ??
-                (formattedCode == '-' ? '' : formattedCode);
+            final displayCode = formattedCode == '-' ? '' : formattedCode;
             return _ItemRow(
               currency: item.priceCurrency,
               codeCtrl: TextEditingController(text: displayCode),
@@ -531,6 +533,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     });
   }
 
+  bool get _isSameCustomerAsLoaded =>
+      _loadedQuote != null && _customerId == _loadedQuote!.customerId;
+
   Quote _buildDraftQuote(Customer? customer) {
     final calculation = _calculation;
     final items = calculation.items
@@ -542,12 +547,32 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       customerId: _customerId ?? 0,
       serviceRequestId: _loadedQuote?.serviceRequestId,
       quoteCode: _loadedQuote?.quoteCode,
+      revisionNumber: _loadedQuote?.revisionNumber ?? 0,
+      rootQuoteId: _loadedQuote?.rootQuoteId,
+      parentQuoteId: _loadedQuote?.parentQuoteId,
       title: _titleCtrl.text.trim(),
       description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
-      customerCompanyName: customer?.companyName,
-      customerContactName: customer?.contactName,
-      customerPhone: customer?.phone,
-      customerAddress: customer?.address,
+      customerCompanyName: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerCompanyName ?? customer?.companyName)
+          : customer?.companyName,
+      customerContactName: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerContactName ?? customer?.contactName)
+          : customer?.contactName,
+      customerPhone: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerPhone ?? customer?.phone)
+          : customer?.phone,
+      customerAddress: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerAddress ?? customer?.address)
+          : customer?.address,
+      customerEmail: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerEmail ?? customer?.email)
+          : customer?.email,
+      customerTaxNumber: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerTaxNumber ?? customer?.taxNumber)
+          : customer?.taxNumber,
+      customerTaxOffice: _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerTaxOffice ?? customer?.taxOffice)
+          : customer?.taxOffice,
       subtotalUsd: _subtotalUsd,
       subtotal: _subtotalTry,
       vatTotalUsd: _vatTotalUsd,
@@ -624,7 +649,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       return;
     }
 
-    QuoteDocumentService.setQuoteVatVisibility(quote.id, _showVatInSummary);
+    if (!_isEdit) {
+      QuoteDocumentService.setQuoteVatVisibility(quote.id, _showVatInSummary);
+    }
     try {
       await QuoteUiActions.printQuote(
         context,
@@ -661,13 +688,27 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     setState(() => _saving = true);
     final data = {
       'customer_id': _customerId,
-      'customer_company_name': selectedCust?.companyName,
-      'customer_contact_name': selectedCust?.contactName,
-      'customer_phone': selectedCust?.phone,
-      'customer_address': selectedCust?.address,
-      'customer_email': selectedCust?.email,
-      'customer_tax_number': selectedCust?.taxNumber,
-      'customer_tax_office': selectedCust?.taxOffice,
+      'customer_company_name': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerCompanyName ?? selectedCust?.companyName)
+          : selectedCust?.companyName,
+      'customer_contact_name': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerContactName ?? selectedCust?.contactName)
+          : selectedCust?.contactName,
+      'customer_phone': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerPhone ?? selectedCust?.phone)
+          : selectedCust?.phone,
+      'customer_address': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerAddress ?? selectedCust?.address)
+          : selectedCust?.address,
+      'customer_email': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerEmail ?? selectedCust?.email)
+          : selectedCust?.email,
+      'customer_tax_number': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerTaxNumber ?? selectedCust?.taxNumber)
+          : selectedCust?.taxNumber,
+      'customer_tax_office': _isSameCustomerAsLoaded
+          ? (_loadedQuote!.customerTaxOffice ?? selectedCust?.taxOffice)
+          : selectedCust?.taxOffice,
       'title': _titleCtrl.text.trim(),
       'description': _descCtrl.text.trim().isEmpty
           ? null
@@ -716,13 +757,15 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       final provider = context.read<QuoteProvider>();
       if (_isEdit) {
         await provider.update(widget.quoteId!, data);
+        final savedId = provider.lastSavedQuote?.id ?? widget.quoteId!;
         QuoteDocumentService.setQuoteVatVisibility(
-          widget.quoteId!,
+          savedId,
           _showVatInSummary,
         );
       } else {
         await provider.create(data);
-        final createdId = provider.items.firstOrNull?.id;
+        final createdId =
+            provider.lastSavedQuote?.id ?? provider.items.firstOrNull?.id;
         if (createdId != null) {
           QuoteDocumentService.setQuoteVatVisibility(
             createdId,
@@ -751,11 +794,16 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   Widget build(BuildContext context) {
     final customerProvider = context.watch<CustomerProvider>();
     final productProvider = context.watch<ProductProvider>();
+    final quoteProvider = context.watch<QuoteProvider>();
     final customers = customerProvider.items;
     final products = productProvider.items
         .where((item) => item.isActive)
         .toList();
     final selectedCustomer = _selectedCustomer(customers);
+    final isHistoricalRevision =
+        _loadedQuote != null && quoteProvider.isHistoricalRevision(_loadedQuote!);
+    final nextRevisionNumber =
+        _loadedQuote != null ? quoteProvider.nextRevisionNumberFor(_loadedQuote!) : 1;
 
     if (customerProvider.loading && customers.isEmpty) {
       return Scaffold(
@@ -819,7 +867,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                 maxWidth: 1720,
                 children: [
                   AppPageIntro(
-                    badge: _loadedQuote?.quoteCode ?? 'Teklif Belgesi',
+                    badge: _loadedQuote != null
+                        ? '${_loadedQuote!.quoteCode ?? 'Teklif'} • ${_loadedQuote!.revisionLabel}'
+                        : 'Teklif Belgesi',
                     icon: Icons.request_quote_outlined,
                     title: _isEdit
                         ? 'Teklif belgesini güncelleyin'
@@ -848,6 +898,48 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       ],
                     ),
                   ),
+                  if (_isEdit && _loadedQuote != null) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isHistoricalRevision
+                            ? const Color(0xFFFFFBEB)
+                            : const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isHistoricalRevision
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFF38BDF8),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isHistoricalRevision
+                                ? Icons.history_edu_outlined
+                                : Icons.verified_outlined,
+                            color: isHistoricalRevision
+                                ? const Color(0xFFD97706)
+                                : const Color(0xFF0284C7),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              isHistoricalRevision
+                                  ? 'Geçmiş revizyon (${_loadedQuote!.revisionLabel}) düzenleniyor. Mevcut kayıt yerinde değiştirilmez; gerçek bir değişiklik kaydettiğinizde R$nextRevisionNumber oluşturulur.'
+                                  : 'Mevcut kayıt (${_loadedQuote!.revisionLabel}) korunur. Gerçek bir değişiklik kaydettiğinizde R$nextRevisionNumber oluşturulur; değişiklik yoksa yeni revizyon açılmaz.',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   AppSectionCard(
                     icon: Icons.currency_exchange_outlined,
