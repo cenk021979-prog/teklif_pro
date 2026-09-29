@@ -737,3 +737,110 @@ def test_tp015c_item_reorder_creates_new_revision(test_setup):
     r0_after = client.get(f"/api/v1/quotes/{r0_id}").json()
     assert [it["product_code"] for it in r0_after["items"]] == ["A", "B"]
 
+
+def _fetch_family_chain(session_factory, root_id):
+    """Aile zincirini bağımsız bir oturumda okur (detached Quote listesi; items yüklü)."""
+    from app.services import quote_service
+
+    async def _read():
+        async with session_factory() as session:
+            return await quote_service._fetch_family_chain_desc(session, root_id)
+
+    return asyncio.run(_read())
+
+
+def _install_racing_family_read(monkeypatch, stale_chain):
+    """
+    Eşzamanlı iki PUT'u deterministik simüle eder: update_quote'un İLK aile okuması,
+    rakip isteğin R1'i commit etmesinden ÖNCEki (yalnız R0'lı) durumu görür. Böylece istek
+    R1 eklemeye çalışır ve gerçek DB unique constraint'i IntegrityError üretir.
+    IntegrityError sonrasındaki tekrar okuma gerçek (güncel) DB durumunu döner.
+    Dönüş: çağrı sayacı (2 = ilk okuma + IntegrityError sonrası tekrar okuma).
+    """
+    from app.services import quote_service
+
+    real_fetch = quote_service._fetch_family_chain_desc
+    calls = {"n": 0}
+
+    async def racing_fetch(session, chain_root_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return list(stale_chain)
+        return await real_fetch(session, chain_root_id)
+
+    monkeypatch.setattr(quote_service, "_fetch_family_chain_desc", racing_fetch)
+    return calls
+
+
+def _race_r0_payload():
+    return {
+        "customer_id": 101,
+        "title": "Yarış Testi",
+        "exchange_rate": 35.0,
+        "items": [{"product_code": "CAM-1", "description": "Kamera", "quantity": 2, "unit_price_usd": 100}],
+    }
+
+
+def _race_edit_payload(quantity):
+    return {
+        "title": "Yarış Testi",
+        "exchange_rate": 35.0,
+        "items": [{"product_code": "CAM-1", "description": "Kamera", "quantity": quantity, "unit_price_usd": 100}],
+    }
+
+
+def test_tp015c1_concurrent_duplicate_save_is_idempotent(test_setup, monkeypatch):
+    """TP-015C.1: Aynı R0 + aynı hedefle iki eşzamanlı PUT -> tek R1; ikinci istek IntegrityError sonrası mevcut R1'i döner (409 yok, R2 yok)."""
+    client, session_factory = test_setup
+    r0 = client.post("/api/v1/quotes/", json=_race_r0_payload()).json()
+    r0_id = r0["id"]
+
+    # İki istek de aile okumasını R1 oluşmadan ÖNCE yapmış (latest=R0 görüyor)
+    stale_chain = _fetch_family_chain(session_factory, r0_id)
+    assert [q.revision_number for q in stale_chain] == [0]
+
+    # İstek A: R0 -> R1 oluşturur
+    first = client.put(f"/api/v1/quotes/{r0_id}", json=_race_edit_payload(5))
+    assert first.status_code == 200
+    r1 = first.json()
+    assert r1["revision_number"] == 1
+
+    # İstek B: aynı hedef; latest=R0 sanıp R1 ekler -> unique constraint -> IntegrityError -> rollback -> tekrar oku
+    calls = _install_racing_family_read(monkeypatch, stale_chain)
+    second = client.put(f"/api/v1/quotes/{r0_id}", json=_race_edit_payload(5))
+    assert calls["n"] == 2, "IntegrityError -> rollback -> yeniden okuma yolu çalışmadı"
+    assert second.status_code == 200
+    assert second.json()["id"] == r1["id"]
+    assert second.json()["revision_number"] == 1
+
+    # Tek R1, R2 yok; R0 dokunulmamış
+    chain = client.get(f"/api/v1/quotes/{r0_id}/revisions").json()
+    assert [q["revision_number"] for q in chain] == [0, 1]
+    r0_after = client.get(f"/api/v1/quotes/{r0_id}").json()
+    assert r0_after["items"][0]["quantity"] == 2
+
+
+def test_tp015c1_concurrent_different_target_keeps_conflict(test_setup, monkeypatch):
+    """TP-015C.1: Eşzamanlı yarışta ikinci isteğin hedefi oluşan R1'den FARKLIYSA gerçek 409 korunur; R2 oluşmaz, R1 bozulmaz."""
+    client, session_factory = test_setup
+    r0 = client.post("/api/v1/quotes/", json=_race_r0_payload()).json()
+    r0_id = r0["id"]
+
+    stale_chain = _fetch_family_chain(session_factory, r0_id)
+
+    # İstek A: R1 (quantity=5)
+    first = client.put(f"/api/v1/quotes/{r0_id}", json=_race_edit_payload(5))
+    assert first.status_code == 200
+    r1_id = first.json()["id"]
+
+    # İstek B: farklı hedef (quantity=9) -> IntegrityError -> tekrar okuma -> fingerprint farklı -> 409
+    calls = _install_racing_family_read(monkeypatch, stale_chain)
+    second = client.put(f"/api/v1/quotes/{r0_id}", json=_race_edit_payload(9))
+    assert calls["n"] == 2, "IntegrityError -> rollback -> yeniden okuma yolu çalışmadı"
+    assert second.status_code == 409
+    assert "çakışma" in second.json()["detail"]
+
+    chain = client.get(f"/api/v1/quotes/{r0_id}/revisions").json()
+    assert [q["revision_number"] for q in chain] == [0, 1]
+    r1_after = client.get(f"/api/v1/quotes/{r1_id}").json()
+    assert r1_after["items"][0]["quantity"] == 5

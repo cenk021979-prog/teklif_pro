@@ -19,7 +19,8 @@ class QuoteExcelService {
         ? quote.quoteCode!.trim()
         : 'TEKLIF_${quote.id}';
     final rawCustomer =
-        customer?.companyName ?? quote.customerCompanyName ?? 'Musteri';
+        preferSnapshotText(quote.customerCompanyName, customer?.companyName) ??
+        'Musteri';
     final cleanCustomer = rawCustomer
         .replaceAll(RegExp(r'[^\w\d\-_\s]', unicode: true), '')
         .trim()
@@ -106,9 +107,11 @@ class QuoteExcelService {
 
     // Row 3: Customer & Quote Header Row 1
     final customerCompany =
-        customer?.companyName ?? quote.customerCompanyName ?? '-';
+        preferSnapshotText(quote.customerCompanyName, customer?.companyName) ??
+        '-';
     final customerContact =
-        customer?.contactName ?? quote.customerContactName ?? '-';
+        preferSnapshotText(quote.customerContactName, customer?.contactName) ??
+        '-';
     final quoteCode = quote.quoteCode ?? '-';
 
     buffer.writeln('  <row r="$rowIdx">');
@@ -122,8 +125,10 @@ class QuoteExcelService {
     rowIdx++;
 
     // Row 4: Phone, Email, Date
-    final customerPhone = customer?.phone ?? quote.customerPhone ?? '-';
-    final customerEmail = customer?.email ?? quote.customerEmail ?? '-';
+    final customerPhone =
+        preferSnapshotText(quote.customerPhone, customer?.phone) ?? '-';
+    final customerEmail =
+        preferSnapshotText(quote.customerEmail, customer?.email) ?? '-';
     final quoteDate = _formatDate(quote.issuedAt ?? quote.createdAt);
 
     buffer.writeln('  <row r="$rowIdx">');
@@ -137,7 +142,8 @@ class QuoteExcelService {
     rowIdx++;
 
     // Row 5: Address, FX rates
-    final customerAddress = customer?.address ?? quote.customerAddress ?? '-';
+    final customerAddress =
+        preferSnapshotText(quote.customerAddress, customer?.address) ?? '-';
     final usdRate = quote.hasExchangeRate
         ? quote.exchangeRate!.toStringAsFixed(2)
         : '-';

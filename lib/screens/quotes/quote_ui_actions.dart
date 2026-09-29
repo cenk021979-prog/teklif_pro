@@ -44,7 +44,9 @@ class QuoteUiActions {
     required Quote quote,
     required Customer? customer,
   }) async {
-    final emailCtrl = TextEditingController(text: customer?.email ?? '');
+    final emailCtrl = TextEditingController(
+      text: preferSnapshotText(quote.customerEmail, customer?.email) ?? '',
+    );
     final subjectCtrl = TextEditingController(
       text: 'Teklif ${quote.quoteCode ?? quote.id} - ${quote.title}',
     );

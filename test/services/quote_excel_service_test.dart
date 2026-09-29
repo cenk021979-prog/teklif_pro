@@ -16,17 +16,17 @@ void main() {
     await initializeDateFormatting('tr_TR');
   });
 
-  Quote createMultiCurrencyQuote() {
+  Quote createMultiCurrencyQuote({bool legacySnapshot = false}) {
     return Quote(
       id: 101,
       customerId: 12,
       quoteCode: 'TK260921-01',
       title: 'Kamera ve Yangın Sistemi Teklifi',
-      customerCompanyName: 'Hedef Bilişim A.Ş.',
-      customerContactName: 'Ahmet Yılmaz',
-      customerPhone: '0555 111 22 33',
-      customerEmail: 'ahmet@hedef.com',
-      customerAddress: 'Kadıköy, İstanbul',
+      customerCompanyName: legacySnapshot ? null : 'Hedef Bilişim A.Ş.',
+      customerContactName: legacySnapshot ? '' : 'Ahmet Yılmaz',
+      customerPhone: legacySnapshot ? '   ' : '0555 111 22 33',
+      customerEmail: legacySnapshot ? null : 'ahmet@hedef.com',
+      customerAddress: legacySnapshot ? null : 'Kadıköy, İstanbul',
       subtotalUsd: 1500,
       subtotal: 57000,
       vatTotalUsd: 300,
@@ -181,6 +181,78 @@ void main() {
     // Verify conditions & terms
     expect(sheetContent, contains('Montaj ve devreye alma dahildir.'));
     expect(sheetContent, contains('30 gün vadeli'));
+  });
+
+  // TP-015C.1: R0 kaydedildikten sonra Customer kartı değişmiş senaryosu.
+  const editedCustomer = Customer(
+    id: 12,
+    fullName: 'Yeni Unvan Teknoloji Ltd.',
+    contactName: 'Zeynep Kaya',
+    phone: '0532 999 88 77',
+    email: 'yeni@unvan.com',
+    address: 'Ankara, Çankaya',
+  );
+
+  String sheetXmlOf(Quote quote, Customer? customer) {
+    final bytes = QuoteExcelService.buildQuoteXlsx(
+      quote: quote,
+      customer: customer,
+      user: testUser,
+    );
+    final archive = ZipDecoder().decodeBytes(bytes);
+    return utf8.decode(
+      archive.findFile('xl/worksheets/sheet1.xml')!.content as List<int>,
+    );
+  }
+
+  test('kaydedilmiş revizyon Excel çıktısı canlı müşteri kartı değişse de snapshot değerlerini kullanır', () {
+    final xml = sheetXmlOf(createMultiCurrencyQuote(), editedCustomer);
+
+    expect(xml, contains('Hedef Bilişim A.Ş.'));
+    expect(xml, contains('Ahmet Yılmaz'));
+    expect(xml, contains('0555 111 22 33'));
+    expect(xml, contains('ahmet@hedef.com'));
+    expect(xml, contains('Kadıköy, İstanbul'));
+
+    expect(xml, isNot(contains('Yeni Unvan')));
+    expect(xml, isNot(contains('Zeynep Kaya')));
+    expect(xml, isNot(contains('0532 999 88 77')));
+    expect(xml, isNot(contains('yeni@unvan.com')));
+    expect(xml, isNot(contains('Çankaya')));
+  });
+
+  test('safeFileName canlı müşteri unvanı değişse de snapshot unvanını kullanır', () {
+    final name = QuoteExcelService.safeFileName(
+      createMultiCurrencyQuote(),
+      editedCustomer,
+    );
+
+    expect(name, contains('Hedef_Biliim_A'));
+    expect(name, isNot(contains('Yeni_Unvan')));
+  });
+
+  test('snapshot alanları boş/null legacy teklifte canlı müşteri fallback çalışır', () {
+    final legacy = createMultiCurrencyQuote(legacySnapshot: true);
+    final xml = sheetXmlOf(legacy, editedCustomer);
+
+    expect(xml, contains('Yeni Unvan Teknoloji Ltd.'));
+    expect(xml, contains('Zeynep Kaya'));
+    expect(xml, contains('0532 999 88 77'));
+    expect(xml, contains('yeni@unvan.com'));
+    expect(xml, contains('Ankara, Çankaya'));
+    expect(xml, isNot(contains('Hedef Bilişim')));
+
+    expect(
+      QuoteExcelService.safeFileName(legacy, editedCustomer),
+      contains('Yeni_Unvan'),
+    );
+  });
+
+  test('snapshot boş ve canlı müşteri yoksa alanlar "-" ile gösterilir', () {
+    final xml = sheetXmlOf(createMultiCurrencyQuote(legacySnapshot: true), null);
+
+    expect(xml, isNot(contains('Hedef Bilişim')));
+    expect(xml, contains('>-<'));
   });
 }
 

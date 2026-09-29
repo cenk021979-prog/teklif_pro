@@ -1,3 +1,11 @@
+/// Kaydedilmiş teklif snapshot değeri doluysa onu döndürür; yalnız snapshot
+/// boşsa (legacy teklif) canlı müşteri kartındaki değere düşer.
+String? preferSnapshotText(String? snapshot, String? live) {
+  if (snapshot != null && snapshot.trim().isNotEmpty) return snapshot;
+  if (live != null && live.trim().isNotEmpty) return live;
+  return null;
+}
+
 class QuoteItem {
   final int? id;
   final String? productCode;

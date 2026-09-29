@@ -486,6 +486,7 @@ async def _fetch_family_chain_desc(session: AsyncSession, chain_root_id: int) ->
         select(Quote)
         .where(or_(Quote.id == chain_root_id, Quote.root_quote_id == chain_root_id))
         .order_by(Quote.revision_number.desc())
+        .execution_options(populate_existing=True)
     )
     chain_res = await session.execute(chain_stmt)
     return list(chain_res.scalars().all())
@@ -814,6 +815,14 @@ async def update_quote(
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
+        chain_after = await _fetch_family_chain_desc(session, chain_root_id)
+        if chain_after:
+            latest_after = chain_after[0]
+            latest_after_fp = compute_snapshot_fingerprint(
+                quote_to_snapshot_dict(latest_after)
+            )
+            if target_fp == latest_after_fp:
+                return latest_after
         logger.error(f"Revision creation collision on update_quote: {exc}")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
