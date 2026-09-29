@@ -15,6 +15,7 @@ import 'pdf/quote_pdf_style.dart';
 class QuoteDocumentService {
   static final DateFormat _dateFormat = DateFormat('dd.MM.yyyy', 'tr_TR');
   static final NumberFormat _currency = NumberFormat('#,##0.00', 'tr_TR');
+  static final NumberFormat _quantity = NumberFormat('#,##0.##', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
   static pw.ThemeData? _loadedTheme;
   static final Map<int, bool> _quoteShowVatOverrides = {};
@@ -78,26 +79,19 @@ class QuoteDocumentService {
     final companyContact = user?.fullName ?? 'Firma Yetkilisi';
     final companyPhone = user?.phone ?? '';
     final companyEmail = user?.email ?? '';
+    final contactLine = [
+      companyContact,
+      if (companyPhone.isNotEmpty) 'Tel: $companyPhone',
+      if (companyEmail.isNotEmpty) 'E-posta: $companyEmail',
+    ].join('  •  ');
 
-    final customerCompany =
-        quote.customerCompanyName ?? customer?.companyName ?? '-';
-    final customerContact =
-        quote.customerContactName ?? customer?.contactName ?? '-';
-    final customerPhone = quote.customerPhone ?? customer?.phone ?? '-';
-    final customerAddress = quote.customerAddress ?? customer?.address ?? '-';
-
-    final taxOffice = quote.customerTaxOffice ?? customer?.taxOffice;
-    final taxNumber = quote.customerTaxNumber ?? customer?.taxNumber;
-    final customerEmail = quote.customerEmail ?? customer?.email;
-
-    final taxDetails = <String>[];
-    if (taxOffice != null && taxOffice.trim().isNotEmpty) {
-      taxDetails.add('VD: ${taxOffice.trim()}');
-    }
-    if (taxNumber != null && taxNumber.trim().isNotEmpty) {
-      taxDetails.add('VN: ${taxNumber.trim()}');
-    }
-    final taxText = taxDetails.join(' - ');
+    final customerRows = customerFields(
+      quote,
+      customer,
+      showTaxDetails: config.showTaxDetails,
+    );
+    final conditions = conditionTexts(quote, showVat: showVat);
+    final gap = config.compactRows ? 6.0 : 8.0;
 
     document.addPage(
       pw.MultiPage(
@@ -106,7 +100,7 @@ class QuoteDocumentService {
           margin: pw.EdgeInsets.all(config.pageMargin),
         ),
         footer: (context) => pw.Container(
-          margin: const pw.EdgeInsets.only(top: 8),
+          margin: const pw.EdgeInsets.only(top: 4),
           alignment: pw.Alignment.centerRight,
           child: pw.Text(
             '${kind.heading} • ${quote.quoteCode ?? '-'} • Sayfa ${context.pageNumber} / ${context.pagesCount}',
@@ -117,297 +111,447 @@ class QuoteDocumentService {
           ),
         ),
         build: (context) => [
-          pw.Text(
-            kind.heading,
-            style: pw.TextStyle(
-              fontSize: 20,
-              fontWeight: pw.FontWeight.bold,
-              color: config.primaryColor,
-            ),
+          _buildHeader(
+            config: config,
+            logo: logoImage,
+            companyName: companyName,
+            contactLine: contactLine,
+            kind: kind,
+            quote: quote,
           ),
-          pw.SizedBox(height: 6),
+          pw.SizedBox(height: gap - 2),
           pw.Text(
             sectionTitle ?? quote.title,
-            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
           ),
           if (sectionTitle != null)
-            pw.Text(quote.title, style: pw.TextStyle(fontSize: 10)),
-          pw.SizedBox(height: 10),
+            pw.Text(quote.title, style: pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+          _buildMetaStrip(quote, config),
+          pw.SizedBox(height: gap),
+          _sectionTitle('Müşteri Bilgileri', config),
+          _buildCustomerBlock(customerRows, config),
+          pw.SizedBox(height: gap),
+          _buildItemsTable(quote.items, config, showVat: showVat),
+          pw.SizedBox(height: gap),
+          ..._buildFooterBlocks(
+            quote: quote,
+            config: config,
+            showVat: showVat,
+            conditions: conditions,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Müşteri bloğu alanları: kaydedilmiş teklif snapshot'ı önce, yalnız boşsa
+  /// (legacy) canlı müşteri kartı. Excel ve e-posta ile aynı kural.
+  static List<({String label, String value})> customerFields(
+    Quote quote,
+    Customer? customer, {
+    bool showTaxDetails = true,
+  }) {
+    String pick(String? snapshot, String? live) =>
+        preferSnapshotText(snapshot, live)?.trim() ?? '-';
+    final email = preferSnapshotText(quote.customerEmail, customer?.email);
+    final taxOffice = preferSnapshotText(
+      quote.customerTaxOffice,
+      customer?.taxOffice,
+    );
+    final taxNumber = preferSnapshotText(
+      quote.customerTaxNumber,
+      customer?.taxNumber,
+    );
+    final taxText = [
+      if (taxOffice != null) 'VD: ${taxOffice.trim()}',
+      if (taxNumber != null) 'VN: ${taxNumber.trim()}',
+    ].join(' - ');
+    return [
+      (
+        label: 'Firma Adı',
+        value: pick(quote.customerCompanyName, customer?.companyName),
+      ),
+      (
+        label: 'Yetkili',
+        value: pick(quote.customerContactName, customer?.contactName),
+      ),
+      (label: 'Telefon', value: pick(quote.customerPhone, customer?.phone)),
+      if (email != null && email.trim().isNotEmpty)
+        (label: 'E-posta', value: email.trim()),
+      if (showTaxDetails && taxText.isNotEmpty)
+        (label: 'Vergi Bilgisi', value: taxText),
+      (label: 'Adres', value: pick(quote.customerAddress, customer?.address)),
+    ];
+  }
+
+  static pw.Widget _buildHeader({
+    required QuotePdfThemeConfig config,
+    required pw.MemoryImage logo,
+    required String companyName,
+    required String contactLine,
+    required QuoteDocumentKind kind,
+    required Quote quote,
+  }) {
+    final logoSize = config.compactRows ? 34.0 : 40.0;
+    return pw.Container(
+      padding: pw.EdgeInsets.symmetric(
+        horizontal: config.showCompanyBox ? 10 : 0,
+        vertical: config.compactRows ? 6 : 8,
+      ),
+      decoration: pw.BoxDecoration(
+        border: config.showCompanyBox
+            ? pw.Border.all(
+                color: config.gridColor,
+                width: config.gridLineWidth,
+              )
+            : pw.Border(
+                bottom: pw.BorderSide(color: config.primaryColor, width: 1.2),
+              ),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
           pw.Container(
-            padding: pw.EdgeInsets.all(config.compactRows ? 12 : 16),
-            decoration: pw.BoxDecoration(
-              border: config.showCompanyBox
-                  ? pw.Border.all(
-                      color: config.gridColor,
-                      width: config.gridLineWidth,
-                    )
-                  : pw.Border(
-                      bottom: pw.BorderSide(
-                        color: config.gridColor,
-                        width: 1.0,
-                      ),
-                    ),
+            width: logoSize,
+            height: logoSize,
+            child: pw.ClipRRect(
+              horizontalRadius: 6,
+              verticalRadius: 6,
+              child: pw.Image(logo, fit: pw.BoxFit.cover),
             ),
-            child: pw.Row(
+          ),
+          pw.SizedBox(width: 10),
+          pw.Expanded(
+            child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Expanded(
-                  flex: 3,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Row(
-                        crossAxisAlignment: pw.CrossAxisAlignment.center,
-                        children: [
-                          pw.Container(
-                            width: config.compactRows ? 48 : 56,
-                            height: config.compactRows ? 48 : 56,
-                            decoration: pw.BoxDecoration(
-                              borderRadius: pw.BorderRadius.circular(8),
-                            ),
-                            child: pw.ClipRRect(
-                              horizontalRadius: 8,
-                              verticalRadius: 8,
-                              child: pw.Image(logoImage, fit: pw.BoxFit.cover),
-                            ),
-                          ),
-                          pw.SizedBox(width: 12),
-                          pw.Expanded(
-                            child: pw.Column(
-                              crossAxisAlignment: pw.CrossAxisAlignment.start,
-                              children: [
-                                pw.Text(
-                                  companyName,
-                                  style: pw.TextStyle(
-                                    fontSize: config.compactRows ? 16 : 17,
-                                    fontWeight: pw.FontWeight.bold,
-                                    color: config.primaryColor,
-                                  ),
-                                ),
-                                pw.SizedBox(height: 3),
-                                pw.Text(
-                                  companyContact,
-                                  style: pw.TextStyle(
-                                    fontSize: config.smallFontSize + 1.5,
-                                  ),
-                                ),
-                                if (companyPhone.isNotEmpty)
-                                  pw.Text(
-                                    'Tel: $companyPhone',
-                                    style: pw.TextStyle(
-                                      fontSize: config.smallFontSize + 1.5,
-                                    ),
-                                  ),
-                                if (companyEmail.isNotEmpty)
-                                  pw.Text(
-                                    'E-posta: $companyEmail',
-                                    style: pw.TextStyle(
-                                      fontSize: config.smallFontSize + 1.5,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                pw.Text(
+                  companyName,
+                  style: pw.TextStyle(
+                    fontSize: config.compactRows ? 13.5 : 14.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: config.primaryColor,
                   ),
                 ),
-                pw.SizedBox(width: 14),
-                pw.Expanded(
-                  flex: 2,
-                  child: pw.Container(
-                    padding: pw.EdgeInsets.all(config.compactRows ? 8 : 10),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(
-                        color: config.gridColor,
-                        width: config.gridLineWidth,
-                      ),
-                      color: config.showCompanyBox
-                          ? null
-                          : config.headerBgColor,
-                    ),
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        _infoRow(
-                          'Tarih',
-                          _formatDate(quote.issuedAt ?? quote.createdAt),
-                          config,
-                        ),
-                        _infoRow(
-                          kind == QuoteDocumentKind.proforma
-                              ? 'Kaynak Teklif'
-                              : 'Teklif No',
-                          quote.quoteCode ?? '-',
-                          config,
-                          boldValue: true,
-                        ),
-                        _infoRow(
-                          'USD/TRY',
-                          quote.hasExchangeRate
-                              ? _currency.format(quote.exchangeRate!)
-                              : '-',
-                          config,
-                        ),
-                        _infoRow(
-                          'Kur Tarihi',
-                          quote.exchangeRateDate == null
-                              ? '-'
-                              : _formatDate(quote.exchangeRateDate!),
-                          config,
-                        ),
-                        if (quote.eurExchangeRate != null) ...[
-                          _infoRow(
-                            'EUR/TRY',
-                            _currency.format(quote.eurExchangeRate!),
-                            config,
-                          ),
-                          _infoRow(
-                            'EUR kur tarihi',
-                            quote.eurExchangeRateDate == null
-                                ? '-'
-                                : _formatDate(quote.eurExchangeRateDate!),
-                            config,
-                          ),
-                        ],
-                        _infoRow(
-                          'Geçerlilik',
-                          quote.validUntil == null
-                              ? '-'
-                              : _formatDate(quote.validUntil!),
-                          config,
-                        ),
-                      ],
-                    ),
-                  ),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  contactLine,
+                  style: pw.TextStyle(fontSize: config.smallFontSize + 1),
                 ),
               ],
             ),
           ),
-          pw.SizedBox(height: config.compactRows ? 10 : 14),
-          _sectionTitle('Müşteri Bilgileri', config),
-          pw.Table(
-            border: pw.TableBorder.all(
-              color: config.gridColor,
-              width: config.gridLineWidth,
-            ),
-            columnWidths: {0: const pw.FixedColumnWidth(95)},
+          pw.SizedBox(width: 10),
+          pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              _tableTextRow('Firma Adı', customerCompany, config),
-              _tableTextRow('Yetkili', customerContact, config),
-              _tableTextRow('Telefon', customerPhone, config),
-              if (customerEmail != null && customerEmail.trim().isNotEmpty)
-                _tableTextRow('E-posta', customerEmail.trim(), config),
-              _tableTextRow('Adres', customerAddress, config),
-              if (config.showTaxDetails && taxText.isNotEmpty)
-                _tableTextRow('Vergi Bilgisi', taxText, config),
-            ],
-          ),
-          pw.SizedBox(height: config.compactRows ? 10 : 14),
-          _buildItemsTable(quote.items, config, showVat: showVat),
-          pw.SizedBox(height: config.compactRows ? 10 : 14),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(
-                flex: 3,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    _sectionTitle('Açıklamalar ve Koşullar', config),
-                    pw.Container(
-                      width: double.infinity,
-                      padding: pw.EdgeInsets.all(config.compactRows ? 8 : 12),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(
-                          color: config.gridColor,
-                          width: config.gridLineWidth,
-                        ),
-                      ),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          for (final lineText in conditionTexts(
-                            quote,
-                            showVat: showVat,
-                          ))
-                            _conditionLine(lineText, config),
-                        ],
-                      ),
-                    ),
-                  ],
+              pw.Text(
+                kind.heading,
+                style: pw.TextStyle(
+                  fontSize: config.compactRows ? 16 : 17,
+                  fontWeight: pw.FontWeight.bold,
+                  color: config.primaryColor,
                 ),
               ),
-              pw.SizedBox(width: 14),
-              pw.Expanded(
-                flex: 2,
-                // Intrinsic column widths can sum a fraction above the flex
-                // allocation. Clamp the outer box without scaling its content.
-                child: pw.LimitedBox(
-                  child: pw.Table(
-                    border: pw.TableBorder.all(
-                      color: config.gridColor,
-                      width: config.gridLineWidth,
-                    ),
-                    children: [
-                      if (quote.hasForeignCurrency)
-                        for (final entry in quote.nativeTotals.entries)
-                          _summaryRow(
-                            showVat
-                                ? '${entry.key} kalemleri (KDV dahil)'
-                                : '${entry.key} kalemleri',
-                            entry.value,
-                            config,
-                            currency: entry.key,
-                          ),
-                      if (showVat) ...[
-                        _summaryRow(
-                          'Ara Toplam (USD karşılığı)',
-                          quote.subtotalUsd,
-                          config,
-                          currency: 'USD',
-                        ),
-                        _summaryRow('Ara Toplam (TL)', quote.subtotal, config),
-                        _summaryRow(
-                          'KDV (USD karşılığı)',
-                          quote.vatTotalUsd,
-                          config,
-                          currency: 'USD',
-                        ),
-                        _summaryRow('Toplam KDV (TL)', quote.vatTotal, config),
-                      ],
-                      _summaryRow(
-                        'Genel Toplam (USD karşılığı)',
-                        quote.totalAmountUsd,
-                        config,
-                        currency: 'USD',
-                      ),
-                      _summaryRow(
-                        'Genel Toplam (TL)',
-                        quote.totalAmount,
-                        config,
-                        highlighted: true,
-                      ),
-                    ],
+              pw.SizedBox(height: 2),
+              pw.Text(
+                '${kind == QuoteDocumentKind.proforma ? 'Kaynak Teklif' : 'Teklif No'}: ${quote.quoteCode ?? '-'}',
+                style: pw.TextStyle(
+                  fontSize: config.bodyFontSize,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Tarih / geçerlilik / kur bilgileri tek şeritte (eskiden 5–7 satırlık kutu).
+  static pw.Widget _buildMetaStrip(Quote quote, QuotePdfThemeConfig config) {
+    String rate(double value, DateTime? date) =>
+        '${_currency.format(value)}${date == null ? '' : ' (${_formatDate(date)})'}';
+    final items = <(String, String)>[
+      ('Tarih', _formatDate(quote.issuedAt ?? quote.createdAt)),
+      (
+        'Geçerlilik',
+        quote.validUntil == null ? '-' : _formatDate(quote.validUntil!),
+      ),
+      (
+        'USD/TRY',
+        quote.hasExchangeRate
+            ? rate(quote.exchangeRate!, quote.exchangeRateDate)
+            : '-',
+      ),
+      if (quote.eurExchangeRate != null)
+        ('EUR/TRY', rate(quote.eurExchangeRate!, quote.eurExchangeRateDate)),
+    ];
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: pw.BoxDecoration(
+        color: config.alternateRowColor ?? const PdfColor.fromInt(0xFFF8FAFC),
+        border: pw.Border.all(
+          color: config.gridColor,
+          width: config.gridLineWidth,
+        ),
+      ),
+      child: pw.Wrap(
+        spacing: 18,
+        runSpacing: 2,
+        children: [
+          for (final (label, value) in items)
+            pw.RichText(
+              text: pw.TextSpan(
+                style: pw.TextStyle(fontSize: config.bodyFontSize),
+                children: [
+                  pw.TextSpan(
+                    text: '$label: ',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                   ),
-                ),
+                  pw.TextSpan(text: value),
+                ],
               ),
-            ],
-          ),
-          if (config.showSignatureBlock) ...[
-            pw.SizedBox(height: config.compactRows ? 18 : 26),
-            pw.Row(
-              children: [
-                pw.Expanded(child: _signatureBlock('Firma Yetkilisi', config)),
-                pw.SizedBox(width: 36),
-                pw.Expanded(child: _signatureBlock('Müşteri Onayı', config)),
-              ],
             ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _keyValue(
+    ({String label, String value}) field,
+    QuotePdfThemeConfig config,
+  ) => pw.RichText(
+    text: pw.TextSpan(
+      style: pw.TextStyle(fontSize: config.bodyFontSize),
+      children: [
+        pw.TextSpan(
+          text: '${field.label}: ',
+          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+        ),
+        pw.TextSpan(text: field.value),
+      ],
+    ),
+  );
+
+  /// İki kolonlu müşteri bloğu; adres tam genişlikte son satırda.
+  static pw.Widget _buildCustomerBlock(
+    List<({String label, String value})> fields,
+    QuotePdfThemeConfig config,
+  ) {
+    final paired = fields.where((f) => f.label != 'Adres').toList();
+    final address = fields.where((f) => f.label == 'Adres').toList();
+    final rows = <pw.Widget>[
+      for (var i = 0; i < paired.length; i += 2)
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Expanded(child: _keyValue(paired[i], config)),
+            pw.SizedBox(width: 10),
+            pw.Expanded(
+              child: i + 1 < paired.length
+                  ? _keyValue(paired[i + 1], config)
+                  : pw.SizedBox(),
+            ),
+          ],
+        ),
+      for (final f in address) _keyValue(f, config),
+    ];
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(
+          color: config.gridColor,
+          width: config.gridLineWidth,
+        ),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) pw.SizedBox(height: 2.5),
+            rows[i],
           ],
         ],
       ),
     );
+  }
+
+  /// Kısa koşul cümlelerini bir arada tutulan gruplara ayırır (her biri ayrı
+  /// paragraf yerine yan yana akar); uzun cümle tek başına bir grup olur.
+  static List<List<String>> packConditionLines(
+    List<String> lines, {
+    int shortLimit = 52,
+  }) {
+    final groups = <List<String>>[];
+    var run = <String>[];
+    void flush() {
+      if (run.isNotEmpty) {
+        groups.add(run);
+        run = <String>[];
+      }
+    }
+
+    for (final line in lines) {
+      if (line.trim().isEmpty) continue;
+      if (line.length <= shortLimit) {
+        run.add(line.trim());
+      } else {
+        flush();
+        groups.add([line.trim()]);
+      }
+    }
+    flush();
+    return groups;
+  }
+
+  static pw.Widget _totalsBlock(
+    Quote quote,
+    QuotePdfThemeConfig config,
+    bool showVat, {
+    double width = 236,
+  }) => pw.SizedBox(
+    width: width,
+    child: pw.Table(
+      border: pw.TableBorder.all(
+        color: config.gridColor,
+        width: config.gridLineWidth,
+      ),
+      columnWidths: const {
+        0: pw.FlexColumnWidth(),
+        1: pw.IntrinsicColumnWidth(),
+      },
+      children: [
+        for (final e in _summaryEntries(quote, showVat))
+          _summaryRow(
+            e.label,
+            e.value,
+            config,
+            currency: e.currency,
+            highlighted: e.highlighted,
+          ),
+      ],
+    ),
+  );
+
+  static pw.Widget _conditionParagraph(
+    List<String> group,
+    QuotePdfThemeConfig config,
+  ) {
+    final style = pw.TextStyle(fontSize: config.bodyFontSize);
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      child: group.length == 1
+          ? pw.Text(group.first, style: style)
+          : pw.Wrap(
+              spacing: 14,
+              runSpacing: 1.5,
+              children: [for (final text in group) pw.Text(text, style: style)],
+            ),
+    );
+  }
+
+  /// Açıklamalar + toplamlar + imza. Kısa koşullarda yan yana tek blok
+  /// (parçalanmaz); uzun koşullarda toplamlar tek blok, koşullar satır satır
+  /// sayfaya akar ve imza son paragrafla birlikte kalır.
+  static List<pw.Widget> _buildFooterBlocks({
+    required Quote quote,
+    required QuotePdfThemeConfig config,
+    required bool showVat,
+    required List<String> conditions,
+  }) {
+    final packed = packConditionLines(conditions);
+    final totalChars = packed.fold<int>(
+      0,
+      (sum, group) => sum + group.fold<int>(0, (n, t) => n + t.length),
+    );
+    final stacked = totalChars > 650 || packed.length > 8;
+    final signature = config.showSignatureBlock
+        ? pw.Padding(
+            padding: pw.EdgeInsets.only(top: config.compactRows ? 12 : 16),
+            child: pw.Row(
+              children: [
+                pw.Expanded(child: _signatureBlock('Firma Yetkilisi', config)),
+                pw.SizedBox(width: 30),
+                pw.Expanded(child: _signatureBlock('Müşteri Onayı', config)),
+              ],
+            ),
+          )
+        : null;
+
+    if (!stacked) {
+      return [
+        // Container: MultiPage bu bloğu sayfalar arasında bölmez (Column bölerdi).
+        pw.Container(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        _sectionTitle('Açıklamalar ve Koşullar', config),
+                        pw.Container(
+                          width: double.infinity,
+                          padding: const pw.EdgeInsets.fromLTRB(8, 5, 8, 2),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(
+                              color: config.gridColor,
+                              width: config.gridLineWidth,
+                            ),
+                          ),
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              for (final p in packed)
+                                _conditionParagraph(p, config),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 12),
+                  _totalsBlock(quote, config, showVat),
+                ],
+              ),
+              ?signature,
+            ],
+          ),
+        ),
+      ];
+    }
+
+    final lastIndex = packed.length - 1;
+    return [
+      pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: _totalsBlock(quote, config, showVat),
+      ),
+      pw.SizedBox(height: 8),
+      _sectionTitle('Açıklamalar ve Koşullar', config),
+      pw.SizedBox(height: 3),
+      for (var i = 0; i < lastIndex; i++)
+        _conditionParagraph(packed[i], config),
+      if (packed.isNotEmpty)
+        pw.Container(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              _conditionParagraph(packed[lastIndex], config),
+              ?signature,
+            ],
+          ),
+        )
+      else
+        ?signature,
+    ];
   }
 
   static Future<Uint8List> buildProjectPdf({
@@ -589,33 +733,71 @@ class QuoteDocumentService {
 
   static List<String> itemTableHeaders({bool showVat = true}) => [
     'No',
-    'Kod',
-    'Ürün / Hizmet Adı',
+    'Ürün / Hizmet',
     'Miktar',
-    'Birim',
     'Birim Fiyat',
     'Birim TL',
     if (showVat) 'KDV',
     'Toplam TL',
   ];
 
-  static List<String> summaryRowLabels(Quote quote, {bool? showVat}) {
-    final effectiveShowVat = showVat ?? shouldShowVat(quote);
-    return [
-      if (quote.hasForeignCurrency)
-        for (final entry in quote.nativeTotals.entries)
-          effectiveShowVat
+  /// Toplamlar bloğunun tek kaynağı: hem PDF satırlarını hem de
+  /// [summaryRowLabels] sözleşmesini besler.
+  static List<({String label, double value, String currency, bool highlighted})>
+  _summaryEntries(Quote quote, bool showVat) => [
+    if (quote.hasForeignCurrency)
+      for (final entry in quote.nativeTotals.entries)
+        (
+          label: showVat
               ? '${entry.key} kalemleri (KDV dahil)'
               : '${entry.key} kalemleri',
-      if (effectiveShowVat) ...[
-        'Ara Toplam (USD karşılığı)',
-        'Ara Toplam (TL)',
-        'KDV (USD karşılığı)',
-        'Toplam KDV (TL)',
-      ],
-      'Genel Toplam (USD karşılığı)',
-      'Genel Toplam (TL)',
-    ];
+          value: entry.value,
+          currency: entry.key,
+          highlighted: false,
+        ),
+    if (showVat) ...[
+      (
+        label: 'Ara Toplam (USD karşılığı)',
+        value: quote.subtotalUsd,
+        currency: 'USD',
+        highlighted: false,
+      ),
+      (
+        label: 'Ara Toplam (TL)',
+        value: quote.subtotal,
+        currency: 'TRY',
+        highlighted: false,
+      ),
+      (
+        label: 'KDV (USD karşılığı)',
+        value: quote.vatTotalUsd,
+        currency: 'USD',
+        highlighted: false,
+      ),
+      (
+        label: 'Toplam KDV (TL)',
+        value: quote.vatTotal,
+        currency: 'TRY',
+        highlighted: false,
+      ),
+    ],
+    (
+      label: 'Genel Toplam (USD karşılığı)',
+      value: quote.totalAmountUsd,
+      currency: 'USD',
+      highlighted: false,
+    ),
+    (
+      label: 'Genel Toplam (TL)',
+      value: quote.totalAmount,
+      currency: 'TRY',
+      highlighted: true,
+    ),
+  ];
+
+  static List<String> summaryRowLabels(Quote quote, {bool? showVat}) {
+    final effectiveShowVat = showVat ?? shouldShowVat(quote);
+    return [for (final e in _summaryEntries(quote, effectiveShowVat)) e.label];
   }
 
   static List<String> conditionTexts(Quote quote, {bool? showVat}) {
@@ -663,18 +845,143 @@ class QuoteDocumentService {
     }();
   }
 
+  /// Ürün hücresinin içeriği: model kodu + açıklama satırları. Kod, açıklamanın
+  /// ilk satırıyla aynıysa tekrar edilmez.
+  static ({String code, List<String> lines}) productCellParts(
+    String? productCode,
+    String description,
+  ) {
+    final code = formatProductCode(productCode, description);
+    final formatted = formatDescription(description);
+    final lines = formatted == '-' ? <String>[] : formatted.split('\n');
+    if (code != '-' &&
+        lines.isNotEmpty &&
+        _normalizeForDedup(lines.first) == _normalizeForDedup(code)) {
+      lines.removeAt(0);
+    }
+    return (code: code, lines: lines);
+  }
+
+  static pw.Widget _productCell(QuoteItem item, QuotePdfThemeConfig config) {
+    final parts = productCellParts(item.productCode, item.description);
+    final vPad = config.rowVerticalPadding;
+    final extraStyle = pw.TextStyle(
+      fontSize: config.bodyFontSize - 0.4,
+      color: PdfColors.grey800,
+    );
+    final children = <pw.Widget>[];
+    if (parts.code == '-' && parts.lines.isEmpty) {
+      children.add(
+        pw.Text('-', style: pw.TextStyle(fontSize: config.bodyFontSize)),
+      );
+    } else if (parts.code == '-') {
+      children.add(
+        pw.Text(
+          parts.lines.first,
+          style: pw.TextStyle(fontSize: config.bodyFontSize),
+        ),
+      );
+    } else {
+      // Model kodu kalın (Teknik stilde vurgu renginde), kısa adla aynı satırda.
+      children.add(
+        pw.RichText(
+          text: pw.TextSpan(
+            style: pw.TextStyle(fontSize: config.bodyFontSize),
+            children: [
+              pw.TextSpan(
+                text: parts.code,
+                style: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  color: config.compactRows
+                      ? config.primaryColor
+                      : PdfColors.black,
+                ),
+              ),
+              if (parts.lines.isNotEmpty)
+                pw.TextSpan(text: '  ${parts.lines.first}'),
+            ],
+          ),
+        ),
+      );
+    }
+    // İlk satır yukarıda kullanıldı; kalan teknik satırlar daha sönük yazılır.
+    for (final line in parts.lines.skip(1)) {
+      children.add(pw.Text(line, style: extraStyle));
+    }
+    return pw.Padding(
+      padding: pw.EdgeInsets.symmetric(horizontal: 5, vertical: vPad),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: children,
+      ),
+    );
+  }
+
+  static pw.Widget _numCell(
+    String text,
+    QuotePdfThemeConfig config, {
+    pw.TextAlign align = pw.TextAlign.right,
+    bool bold = false,
+  }) => pw.Padding(
+    padding: pw.EdgeInsets.symmetric(
+      horizontal: 5,
+      vertical: config.rowVerticalPadding,
+    ),
+    child: pw.Text(
+      text,
+      textAlign: align,
+      softWrap: false,
+      style: pw.TextStyle(
+        fontSize: config.bodyFontSize,
+        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
+
+  static pw.Widget _itemHeaderCell(
+    String text,
+    QuotePdfThemeConfig config, {
+    pw.TextAlign align = pw.TextAlign.right,
+  }) => pw.Padding(
+    padding: pw.EdgeInsets.symmetric(
+      horizontal: 5,
+      vertical: config.rowVerticalPadding + 1.5,
+    ),
+    child: pw.Text(
+      text,
+      textAlign: align,
+      softWrap: false,
+      style: pw.TextStyle(
+        color: config.tableHeaderTextColor,
+        fontSize: config.headerFontSize,
+        fontWeight: pw.FontWeight.bold,
+      ),
+    ),
+  );
+
   static pw.Widget _buildItemsTable(
     List<QuoteItem> items,
     QuotePdfThemeConfig config, {
     bool showVat = true,
   }) {
     final headers = itemTableHeaders(showVat: showVat);
+    // No / Ürün sola-ortaya, sayısal kolonlar sağa hizalı.
+    final headerAligns = <pw.TextAlign>[
+      pw.TextAlign.center,
+      pw.TextAlign.left,
+      pw.TextAlign.right,
+      pw.TextAlign.right,
+      pw.TextAlign.right,
+      if (showVat) pw.TextAlign.center,
+      pw.TextAlign.right,
+    ];
     final rows = <pw.TableRow>[
       pw.TableRow(
         repeat: true,
         decoration: pw.BoxDecoration(color: config.tableHeaderBg),
         children: [
-          for (final header in headers) _headerCell(header, config),
+          for (var c = 0; c < headers.length; c++)
+            _itemHeaderCell(headers[c], config, align: headerAligns[c]),
         ],
       ),
     ];
@@ -686,71 +993,48 @@ class QuoteDocumentService {
           decoration: (i.isOdd && config.alternateRowColor != null)
               ? pw.BoxDecoration(color: config.alternateRowColor!)
               : null,
+          verticalAlignment: pw.TableCellVerticalAlignment.middle,
           children: [
-            _cell('${i + 1}', config, align: pw.TextAlign.center),
-            _cell(
-              formatProductCode(item.productCode, item.description),
-              config,
-              align: pw.TextAlign.center,
-            ),
-            _cell(formatDescription(item.description), config),
-            _cell(
-              _currency.format(item.quantity),
-              config,
-              align: pw.TextAlign.center,
-            ),
-            _cell(item.unit, config, align: pw.TextAlign.center),
-            _cell(
+            _numCell('${i + 1}', config, align: pw.TextAlign.center),
+            _productCell(item, config),
+            _numCell('${_quantity.format(item.quantity)} ${item.unit}', config),
+            _numCell(
               '${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
               config,
-              align: pw.TextAlign.right,
             ),
-            _cell(
-              '${_currency.format(item.unitPrice)} ₺',
-              config,
-              align: pw.TextAlign.right,
-            ),
+            _numCell('${_currency.format(item.unitPrice)} ₺', config),
             if (showVat)
-              _cell(
+              _numCell(
                 '%${item.vatRate.toStringAsFixed(0)}',
                 config,
                 align: pw.TextAlign.center,
               ),
-            _cell(
+            _numCell(
               '${_currency.format(item.totalPrice)} ₺',
               config,
-              align: pw.TextAlign.right,
+              bold: true,
             ),
           ],
         ),
       );
     }
 
+    // Sayısal kolonlar içerik kadar (kırılma yok); kalan alan ürün kolonunda.
+    final lastColumn = showVat ? 6 : 5;
     return pw.Table(
       border: pw.TableBorder.all(
         color: config.gridColor,
         width: config.gridLineWidth,
       ),
-      columnWidths: showVat
-          ? {
-              0: const pw.FixedColumnWidth(22),
-              1: const pw.FixedColumnWidth(52),
-              3: const pw.FixedColumnWidth(44),
-              4: const pw.FixedColumnWidth(38),
-              5: const pw.FixedColumnWidth(56),
-              6: const pw.FixedColumnWidth(50),
-              7: const pw.FixedColumnWidth(36),
-              8: const pw.FixedColumnWidth(66),
-            }
-          : {
-              0: const pw.FixedColumnWidth(22),
-              1: const pw.FixedColumnWidth(52),
-              3: const pw.FixedColumnWidth(44),
-              4: const pw.FixedColumnWidth(38),
-              5: const pw.FixedColumnWidth(56),
-              6: const pw.FixedColumnWidth(50),
-              7: const pw.FixedColumnWidth(66),
-            },
+      columnWidths: {
+        0: const pw.FixedColumnWidth(24),
+        1: const pw.FlexColumnWidth(),
+        2: const pw.IntrinsicColumnWidth(),
+        3: const pw.IntrinsicColumnWidth(),
+        4: const pw.IntrinsicColumnWidth(),
+        if (showVat) 5: const pw.IntrinsicColumnWidth(),
+        lastColumn: const pw.IntrinsicColumnWidth(),
+      },
       children: rows,
     );
   }
@@ -760,7 +1044,7 @@ class QuoteDocumentService {
         width: double.infinity,
         padding: pw.EdgeInsets.symmetric(
           horizontal: 8,
-          vertical: config.compactRows ? 4 : 5,
+          vertical: config.compactRows ? 2.5 : 3,
         ),
         decoration: pw.BoxDecoration(
           color: config.tableHeaderBg == const PdfColor.fromInt(0xFF1F5EA8)
@@ -781,40 +1065,46 @@ class QuoteDocumentService {
         ),
       );
 
-  static pw.TableRow _tableTextRow(
-    String label,
-    String value,
-    QuotePdfThemeConfig config,
-  ) => pw.TableRow(
-    children: [_cell(label, config, bold: true), _cell(value, config)],
-  );
-
   static pw.TableRow _summaryRow(
     String label,
     double value,
     QuotePdfThemeConfig config, {
     bool highlighted = false,
     String currency = 'TRY',
-  }) => pw.TableRow(
-    decoration: highlighted
-        ? pw.BoxDecoration(color: config.primaryColor)
-        : null,
-    children: [
-      _cell(
-        label,
-        config,
-        bold: true,
-        textColor: highlighted ? PdfColors.white : PdfColors.black,
+  }) {
+    final color = highlighted ? PdfColors.white : PdfColors.black;
+    final size = highlighted ? config.bodyFontSize + 1.2 : config.bodyFontSize;
+    pw.Widget cell(String text, pw.TextAlign align) => pw.Padding(
+      padding: pw.EdgeInsets.symmetric(
+        horizontal: 5,
+        vertical: highlighted
+            ? config.rowVerticalPadding + 1.2
+            : config.rowVerticalPadding,
       ),
-      _cell(
-        '${_currency.format(value)} ${currency == 'TRY' ? '₺' : currency}',
-        config,
-        align: pw.TextAlign.right,
-        bold: true,
-        textColor: highlighted ? PdfColors.white : PdfColors.black,
+      child: pw.Text(
+        text,
+        textAlign: align,
+        softWrap: false,
+        style: pw.TextStyle(
+          fontSize: size,
+          fontWeight: pw.FontWeight.bold,
+          color: color,
+        ),
       ),
-    ],
-  );
+    );
+    return pw.TableRow(
+      decoration: highlighted
+          ? pw.BoxDecoration(color: config.primaryColor)
+          : null,
+      children: [
+        cell(label, pw.TextAlign.left),
+        cell(
+          '${_currency.format(value)} ${currency == 'TRY' ? '₺' : currency}',
+          pw.TextAlign.right,
+        ),
+      ],
+    );
+  }
 
   static pw.Widget _signatureBlock(String title, QuotePdfThemeConfig config) =>
       pw.Column(
@@ -827,12 +1117,12 @@ class QuoteDocumentService {
               fontSize: config.headerFontSize,
             ),
           ),
-          pw.SizedBox(height: config.compactRows ? 20 : 26),
+          pw.SizedBox(height: config.compactRows ? 16 : 20),
           pw.Container(
             height: 1,
             decoration: pw.BoxDecoration(color: config.gridColor),
           ),
-          pw.SizedBox(height: 3),
+          pw.SizedBox(height: 2),
           pw.Text(
             'İmza / Kaşe',
             style: pw.TextStyle(
@@ -842,47 +1132,6 @@ class QuoteDocumentService {
           ),
         ],
       );
-
-  static pw.Widget _conditionLine(String value, QuotePdfThemeConfig config) =>
-      pw.Padding(
-        padding: pw.EdgeInsets.only(bottom: config.compactRows ? 4 : 5),
-        child: pw.Text(
-          value,
-          style: pw.TextStyle(fontSize: config.bodyFontSize),
-        ),
-      );
-
-  static pw.Widget _infoRow(
-    String label,
-    String value,
-    QuotePdfThemeConfig config, {
-    bool boldValue = false,
-  }) => pw.Padding(
-    padding: pw.EdgeInsets.only(bottom: config.compactRows ? 3 : 5),
-    child: pw.Row(
-      children: [
-        pw.SizedBox(
-          width: 54,
-          child: pw.Text(
-            '$label:',
-            style: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold,
-              fontSize: config.bodyFontSize,
-            ),
-          ),
-        ),
-        pw.Expanded(
-          child: pw.Text(
-            value,
-            style: pw.TextStyle(
-              fontSize: config.bodyFontSize,
-              fontWeight: boldValue ? pw.FontWeight.bold : pw.FontWeight.normal,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
 
   static pw.Widget _headerCell(String text, QuotePdfThemeConfig config) =>
       pw.Padding(
@@ -979,8 +1228,9 @@ class QuoteDocumentService {
     for (final line in lines) {
       final norm = _normalizeForDedup(line);
       if (norm.isEmpty) continue;
-      final alreadyExists =
-          deduped.any((existing) => _normalizeForDedup(existing) == norm);
+      final alreadyExists = deduped.any(
+        (existing) => _normalizeForDedup(existing) == norm,
+      );
       if (!alreadyExists) {
         deduped.add(line);
       }

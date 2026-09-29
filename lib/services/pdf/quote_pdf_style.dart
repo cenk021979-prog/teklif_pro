@@ -57,7 +57,8 @@ enum QuotePdfStyle {
           smallFontSize: 7.3,
           headerFontSize: 8.5,
           cellPadding: 4.0,
-          pageMargin: 32.0,
+          rowVerticalPadding: 3.0,
+          pageMargin: 30.0,
           showCompanyBox: false,
           showSignatureBlock: true,
           showTaxDetails: true,
@@ -78,7 +79,8 @@ enum QuotePdfStyle {
           smallFontSize: 7.5,
           headerFontSize: 9.0,
           cellPadding: 4.0,
-          pageMargin: 28.0,
+          rowVerticalPadding: 2.8,
+          pageMargin: 26.0,
           showCompanyBox: true,
           showSignatureBlock: true,
           showTaxDetails: true,
@@ -99,6 +101,7 @@ enum QuotePdfStyle {
           smallFontSize: 6.8,
           headerFontSize: 8.2,
           cellPadding: 2.8,
+          rowVerticalPadding: 2.0,
           pageMargin: 24.0,
           showCompanyBox: true,
           showSignatureBlock: true,
@@ -123,6 +126,9 @@ class QuotePdfThemeConfig {
   final double smallFontSize;
   final double headerFontSize;
   final double cellPadding;
+
+  /// Kalem tablosu satırlarının dikey iç boşluğu (genel [cellPadding]'den ayrı).
+  final double rowVerticalPadding;
   final double pageMargin;
   final bool showCompanyBox;
   final bool showSignatureBlock;
@@ -143,6 +149,7 @@ class QuotePdfThemeConfig {
     required this.smallFontSize,
     required this.headerFontSize,
     required this.cellPadding,
+    required this.rowVerticalPadding,
     required this.pageMargin,
     required this.showCompanyBox,
     required this.showSignatureBlock,
