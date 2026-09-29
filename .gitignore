@@ -54,3 +54,6 @@ backend/tools/main_dart_js.txt
 
 # Local deployment script containing credentials
 /deploy.ps1
+
+# Local backups (TP-019K): data copies must never be committed
+/backups/
