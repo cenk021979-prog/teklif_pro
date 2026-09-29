@@ -496,70 +496,6 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
               ),
             ),
           ],
-          if (revisionChain.length > 1) ...[
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.history_rounded,
-              title: 'Revizyon Geçmişi (${revisionChain.length})',
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final rev in revisionChain)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: rev.id == quote.id
-                            ? null
-                            : () => context.go('/quotes/${rev.id}'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: rev.id == quote.id
-                                ? AppTheme.primary.withValues(alpha: 0.1)
-                                : const Color(0xFFF8FBFD),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: rev.id == quote.id
-                                  ? AppTheme.primary
-                                  : const Color(0xFFD8E3EE),
-                              width: rev.id == quote.id ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${rev.revisionLabel} • ${rev.quoteCode ?? ''}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: rev.id == quote.id
-                                      ? AppTheme.primary
-                                      : AppTheme.textDark,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${_currency.format(rev.customerTotal)} ₺',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textMedium,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ],
           const SizedBox(height: 20),
           AppSectionCard(
             icon: Icons.business_outlined,
@@ -723,6 +659,71 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                 _InfoLine('Teklif Açıklaması', quote.description),
                 _InfoLine('Koşullar', quote.termsAndConditions),
                 _InfoLine('Notlar', quote.notes),
+              ],
+            ),
+          ],
+          // TP-019F: geçmiş revizyonlar ikincil bilgi; sayfanın sonunda.
+          if (revisionChain.length > 1) ...[
+            const SizedBox(height: 20),
+            AppSectionCard(
+              icon: Icons.history_rounded,
+              title: 'Revizyon Geçmişi (${revisionChain.length})',
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final rev in revisionChain)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: rev.id == quote.id
+                            ? null
+                            : () => context.go('/quotes/${rev.id}'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: rev.id == quote.id
+                                ? AppTheme.primary.withValues(alpha: 0.1)
+                                : const Color(0xFFF8FBFD),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: rev.id == quote.id
+                                  ? AppTheme.primary
+                                  : const Color(0xFFD8E3EE),
+                              width: rev.id == quote.id ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${rev.revisionLabel} • ${rev.quoteCode ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: rev.id == quote.id
+                                      ? AppTheme.primary
+                                      : AppTheme.textDark,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_currency.format(rev.customerTotal)} ₺',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textMedium,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ],

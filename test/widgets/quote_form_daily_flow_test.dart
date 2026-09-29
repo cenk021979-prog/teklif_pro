@@ -811,4 +811,30 @@ void main() {
       },
     );
   });
+
+  group('TP-019F yerleşim', () {
+    testWidgets('koşullar tek kartta ve kalemlerin altında', (tester) async {
+      await pumpForm(tester);
+      expect(find.text('Koşullar ve Notlar'), findsOneWidget);
+      expect(find.text('Kapsam ve Ticari Koşullar'), findsNothing);
+      expect(find.text('Ek Koşullar ve Notlar'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Teklif Kalemleri')).dy,
+        lessThan(tester.getTopLeft(find.text('Koşullar ve Notlar')).dy),
+      );
+      for (final label in [
+        'Teklif Açıklaması',
+        'Teslimat Süresi',
+        'Ödeme Koşulları',
+        'Açıklamalar ve Koşullar',
+        'Ek Notlar',
+      ]) {
+        expect(
+          find.widgetWithText(TextFormField, label),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+    });
+  });
 }

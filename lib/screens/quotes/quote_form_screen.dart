@@ -1050,42 +1050,29 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                             ? 'Zorunlu alan'
                             : null,
                       ),
-                      if (selectedCustomer != null)
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF5F8FB),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xFFD8E3EE)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                selectedCustomer.companyName,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                [
-                                  if ((selectedCustomer.contactName ?? '')
-                                      .isNotEmpty)
-                                    selectedCustomer.contactName!,
-                                  if ((selectedCustomer.phone ?? '').isNotEmpty)
-                                    selectedCustomer.phone!,
-                                  if ((selectedCustomer.address ?? '')
-                                      .isNotEmpty)
-                                    selectedCustomer.address!,
-                                ].join('  •  '),
-                                style: const TextStyle(
-                                  color: Color(0xFF607085),
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
+                      // TP-019F: seçili firmanın iletişimi tek satır; kalemlerden
+                      // önce ayrı bir kutu kadar yer kaplamaz.
+                      if (selectedCustomer != null &&
+                          [
+                            selectedCustomer.contactName,
+                            selectedCustomer.phone,
+                            selectedCustomer.address,
+                          ].any((v) => (v ?? '').isNotEmpty))
+                        Text(
+                          [
+                            if ((selectedCustomer.contactName ?? '').isNotEmpty)
+                              selectedCustomer.contactName!,
+                            if ((selectedCustomer.phone ?? '').isNotEmpty)
+                              selectedCustomer.phone!,
+                            if ((selectedCustomer.address ?? '').isNotEmpty)
+                              selectedCustomer.address!,
+                          ].join('  •  '),
+                          key: const ValueKey('quote_customer_contact_line'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF607085),
                           ),
                         ),
                     ],
@@ -1217,15 +1204,16 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
+                  // TP-019F: kapsam, ticari koşullar ve notlar tek kartta;
+                  // alanlar boşken kısa, yazdıkça uzar.
                   AppSectionCard(
                     icon: Icons.assignment_outlined,
-                    title: 'Kapsam ve Ticari Koşullar',
-                    description:
-                        'Teklif açıklaması, teslimat süresi ve ödeme koşulları belgeyle birlikte kur snapshot notuna da eklenir.',
+                    title: 'Koşullar ve Notlar',
                     children: [
                       TextFormField(
                         controller: _descCtrl,
-                        maxLines: 3,
+                        minLines: 1,
+                        maxLines: 4,
                         decoration: const InputDecoration(
                           labelText: 'Teklif Açıklaması',
                           alignLabelWithHint: true,
@@ -1252,18 +1240,10 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  AppSectionCard(
-                    icon: Icons.gavel_outlined,
-                    title: 'Ek Koşullar ve Notlar',
-                    description:
-                        'Belgenin alt bölümünde yer alan açıklama ve koşul maddeleri burada tutulur.',
-                    children: [
                       TextFormField(
                         controller: _termsCtrl,
-                        maxLines: 5,
+                        minLines: 2,
+                        maxLines: 8,
                         decoration: const InputDecoration(
                           labelText: 'Açıklamalar ve Koşullar',
                           alignLabelWithHint: true,
@@ -1272,6 +1252,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       ),
                       TextFormField(
                         controller: _notesCtrl,
+                        minLines: 1,
                         maxLines: 4,
                         decoration: const InputDecoration(
                           labelText: 'Ek Notlar',
