@@ -206,7 +206,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   runSpacing: 10,
                   children: [
                     AppIntroStatCard(
-                      label: 'Toplam TL',
+                      label: 'Ödenecek Servis Bedeli',
                       value: pricing.formattedGrandTotalTl,
                     ),
                     AppIntroStatCard(
@@ -299,7 +299,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                     value: visit.technicianName ?? '-',
                   ),
                   _InfoPanel(
-                    label: 'Toplam TL',
+                    label: 'Ödenecek Servis Bedeli',
                     value: pricing.formattedGrandTotalTl,
                   ),
                   _InfoPanel(label: 'KDV Oranı', value: vatRateDisplay),
@@ -365,9 +365,18 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     _SummaryRow('KDV (TL)', pricing.formattedVatTotalTl),
+                    const SizedBox(height: 8),
+                    _SummaryRow('Ara Toplam', pricing.formattedSubtotalTl),
+                    if (pricing.hasRoundingAdjustment) ...[
+                      const SizedBox(height: 8),
+                      _SummaryRow(
+                        'Yuvarlama',
+                        pricing.formattedRoundingDeltaTl,
+                      ),
+                    ],
                     const Divider(height: 24),
                     _SummaryRow(
-                      'Genel Toplam (TL)',
+                      'Ödenecek Servis Bedeli',
                       pricing.formattedGrandTotalTl,
                       highlighted: true,
                     ),

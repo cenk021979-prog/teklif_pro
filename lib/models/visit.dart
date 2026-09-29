@@ -17,6 +17,17 @@ String formatCustomerTl(num amount, {String symbol = 'TL'}) {
   return '${_customerTlFormat.format(rounded)} $symbol';
 }
 
+/// Formats a signed customer-facing TL adjustment without kuruş (e.g. `-23 TL`, `+20 TL`).
+String formatSignedCustomerTl(int deltaAmount, {String symbol = 'TL'}) {
+  if (deltaAmount > 0) {
+    return '+${_customerTlFormat.format(deltaAmount)} $symbol';
+  }
+  if (deltaAmount < 0) {
+    return '-${_customerTlFormat.format(deltaAmount.abs())} $symbol';
+  }
+  return '0 $symbol';
+}
+
 class ServiceVisitCustomerItemPricing {
   final String? productCode;
   final String materialName;
@@ -48,6 +59,8 @@ class ServiceVisitCustomerPricing {
   final int materialTotalTl;
   final int laborAmountTl;
   final int vatTotalTl;
+  final int subtotalTl;
+  final int roundingDeltaTl;
   final int grandTotalTl;
 
   const ServiceVisitCustomerPricing({
@@ -55,12 +68,19 @@ class ServiceVisitCustomerPricing {
     required this.materialTotalTl,
     required this.laborAmountTl,
     required this.vatTotalTl,
+    required this.subtotalTl,
+    required this.roundingDeltaTl,
     required this.grandTotalTl,
   });
+
+  bool get hasRoundingAdjustment => roundingDeltaTl != 0;
 
   String get formattedMaterialTotalTl => formatCustomerTl(materialTotalTl);
   String get formattedLaborAmountTl => formatCustomerTl(laborAmountTl);
   String get formattedVatTotalTl => formatCustomerTl(vatTotalTl);
+  String get formattedSubtotalTl => formatCustomerTl(subtotalTl);
+  String get formattedRoundingDeltaTl =>
+      formatSignedCustomerTl(roundingDeltaTl);
   String get formattedGrandTotalTl => formatCustomerTl(grandTotalTl);
 
   factory ServiceVisitCustomerPricing.fromVisit(ServiceVisit visit) {
@@ -83,6 +103,7 @@ class ServiceVisitCustomerPricing {
     return ServiceVisitCustomerPricing.fromComponents(
       items: visit.items,
       exchangeRate: rate,
+      vatRate: visit.vatRate,
       rawMaterialTry: rawMaterialTry,
       rawLaborTry: rawLaborTry,
       rawVatTry: rawVatTry,
@@ -93,27 +114,20 @@ class ServiceVisitCustomerPricing {
   factory ServiceVisitCustomerPricing.fromComponents({
     required List<ServiceVisitItem> items,
     required double exchangeRate,
+    double vatRate = 0,
     required double rawMaterialTry,
     required double rawLaborTry,
     required double rawVatTry,
     required double rawGrandTry,
   }) {
-    final grandTotalTl = roundToNearest50TL(rawGrandTry);
     final customerItems = <ServiceVisitCustomerItemPricing>[];
 
     for (final item in items) {
       final rawUnitTry = item.unitPrice > 0
           ? item.unitPrice
           : (exchangeRate > 0 ? item.unitPriceUsd * exchangeRate : 0.0);
-      final rawTotalTry = item.totalPrice > 0
-          ? item.totalPrice
-          : (exchangeRate > 0
-                ? item.totalPriceUsd * exchangeRate
-                : rawUnitTry * item.quantity);
       final unitTl = rawUnitTry.round();
-      final totalTl = item.quantity == item.quantity.roundToDouble()
-          ? (unitTl * item.quantity.round())
-          : rawTotalTry.round();
+      final totalTl = (item.quantity * unitTl).round();
       customerItems.add(
         ServiceVisitCustomerItemPricing(
           productCode: item.productCode,
@@ -125,52 +139,29 @@ class ServiceVisitCustomerPricing {
       );
     }
 
-    var materialTl = customerItems.isNotEmpty
+    final materialTl = customerItems.isNotEmpty
         ? customerItems.fold<int>(0, (sum, item) => sum + item.totalPriceTl)
         : rawMaterialTry.round();
-    var laborTl = rawLaborTry.round();
-    var vatTl = rawVatTry.round();
+    final laborTl = rawLaborTry.round();
+    final baseBeforeVatTl = materialTl + laborTl;
+    final vatTl = (vatRate > 0 && baseBeforeVatTl > 0)
+        ? ((baseBeforeVatTl * vatRate) / 100.0).round()
+        : rawVatTry.round();
 
-    final delta = grandTotalTl - (materialTl + laborTl + vatTl);
-    if (delta != 0) {
-      if (laborTl > 0 && laborTl + delta >= 0) {
-        laborTl += delta;
-      } else if (vatTl > 0 && vatTl + delta >= 0) {
-        vatTl += delta;
-      } else if (customerItems.isNotEmpty) {
-        final lastIndex = customerItems.length - 1;
-        final last = customerItems[lastIndex];
-        final adjustedTotalTl = (last.totalPriceTl + delta).clamp(
-          0,
-          1 << 30,
-        );
-        final isWholeQty =
-            last.quantity > 0 && last.quantity == last.quantity.roundToDouble();
-        final qtyInt = isWholeQty ? last.quantity.round() : 1;
-        final adjustedUnitTl = isWholeQty && adjustedTotalTl % qtyInt == 0
-            ? adjustedTotalTl ~/ qtyInt
-            : last.unitPriceTl;
-        customerItems[lastIndex] = ServiceVisitCustomerItemPricing(
-          productCode: last.productCode,
-          materialName: last.materialName,
-          quantity: last.quantity,
-          unitPriceTl: adjustedUnitTl,
-          totalPriceTl: adjustedTotalTl,
-        );
-        materialTl = customerItems.fold<int>(
-          0,
-          (sum, item) => sum + item.totalPriceTl,
-        );
-      } else {
-        materialTl = (materialTl + delta).clamp(0, 1 << 30);
-      }
-    }
+    final computedSubtotalTl = materialTl + laborTl + vatTl;
+    final subtotalTl = computedSubtotalTl > 0
+        ? computedSubtotalTl
+        : rawGrandTry.round();
+    final grandTotalTl = roundToNearest50TL(subtotalTl);
+    final roundingDeltaTl = grandTotalTl - subtotalTl;
 
     return ServiceVisitCustomerPricing(
       items: List.unmodifiable(customerItems),
       materialTotalTl: materialTl,
       laborAmountTl: laborTl,
       vatTotalTl: vatTl,
+      subtotalTl: subtotalTl,
+      roundingDeltaTl: roundingDeltaTl,
       grandTotalTl: grandTotalTl,
     );
   }

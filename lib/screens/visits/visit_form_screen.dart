@@ -820,8 +820,8 @@ class _MaterialCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rowTry = row.totalPriceTry(exchangeRate);
-    final rowCustomerTl = roundToNearest50TL(rowTry);
+    final rowUnitTl = (row.unitPriceUsd * exchangeRate).round();
+    final rowLineTl = (row.quantity * rowUnitTl).round();
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -887,7 +887,7 @@ class _MaterialCard extends StatelessWidget {
                   ),
                   child: Text(
                     exchangeRate > 0
-                        ? 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD  •  Kur: ${fmt.format(exchangeRate)}  •  Müşteri: ${formatCustomerTl(rowCustomerTl)}'
+                        ? 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD  •  Kur: ${fmt.format(exchangeRate)}  •  Satır: ${formatCustomerTl(rowLineTl)}'
                         : 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD',
                     style: const TextStyle(
                       color: Color(0xFF1F5EA8),
@@ -1036,7 +1036,9 @@ class _VisitSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final customerTotalTl = roundToNearest50TL(grandTotalTry);
+    final subtotalTl = grandTotalTry.round();
+    final customerTotalTl = roundToNearest50TL(subtotalTl);
+    final roundingDeltaTl = customerTotalTl - subtotalTl;
     final internalPricing = ServiceVisitInternalPricing(
       sourceUsd: grandTotalUsd,
       exchangeRate: exchangeRate > 0 ? exchangeRate : null,
@@ -1070,12 +1072,36 @@ class _VisitSummaryCard extends StatelessWidget {
           _row('Genel Toplam (USD)', grandTotalUsd, currency: 'USD'),
           const SizedBox(height: 8),
           _row('Hesaplanan Ham Toplam (TL)', grandTotalTry),
+          if (roundingDeltaTl != 0) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Yuvarlama',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF5A6B7F),
+                    ),
+                  ),
+                ),
+                Text(
+                  formatSignedCustomerTl(roundingDeltaTl),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF17304C),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const Divider(height: 24),
           Row(
             children: [
               const Expanded(
                 child: Text(
-                  'Müşteri Servis Tutarı (TL)',
+                  'Ödenecek Servis Bedeli',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF17304C),

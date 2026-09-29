@@ -47,7 +47,10 @@ class VisitDocumentService {
       ('Malzeme (TL)', pricing.formattedMaterialTotalTl),
       ('İşçilik (TL)', pricing.formattedLaborAmountTl),
       ('KDV (TL)', pricing.formattedVatTotalTl),
-      ('Genel Toplam (TL)', pricing.formattedGrandTotalTl),
+      ('Ara Toplam', pricing.formattedSubtotalTl),
+      if (pricing.hasRoundingAdjustment)
+        ('Yuvarlama', pricing.formattedRoundingDeltaTl),
+      ('Ödenecek Servis Bedeli', pricing.formattedGrandTotalTl),
     ];
   }
 
@@ -299,20 +302,12 @@ class VisitDocumentService {
                 child: pw.Table(
                   border: pw.TableBorder.all(color: PdfColors.grey600),
                   children: [
-                    _summaryRow(
-                      'Malzeme (TL)',
-                      pricing.formattedMaterialTotalTl,
-                    ),
-                    _summaryRow(
-                      'İşçilik (TL)',
-                      pricing.formattedLaborAmountTl,
-                    ),
-                    _summaryRow('KDV (TL)', pricing.formattedVatTotalTl),
-                    _summaryRow(
-                      'Genel Toplam (TL)',
-                      pricing.formattedGrandTotalTl,
-                      highlighted: true,
-                    ),
+                    for (final row in summaryRows(visit))
+                      _summaryRow(
+                        row.$1,
+                        row.$2,
+                        highlighted: row.$1 == 'Ödenecek Servis Bedeli',
+                      ),
                   ],
                 ),
               ),
