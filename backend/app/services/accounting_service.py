@@ -13,7 +13,7 @@ from app.schemas.accounting import (
     IncomingInvoiceCreate, PaymentCreate,
 )
 from app.schemas.operations import VisitResponse
-from app.services.operations_service import customer_for, get_record, money, save
+from app.services.operations_service import customer_for, get_record, save
 
 
 async def list_services(session: AsyncSession):
@@ -44,18 +44,15 @@ async def approve_service(session: AsyncSession, visit_id: int, payload: Approva
         raise HTTPException(404, "Servis bulunamadı.")
     if visit.status != "completed":
         raise HTTPException(409, "Yalnız tamamlanan servis muhasebeye onaylanabilir.")
+    # TP-019D: servisin tek gerçek bedeli müşteri belgesindeki final TL
+    # tutarıdır; cariye başka para birimi veya ham tutar yazılmaz.
+    if payload.currency != "TRY":
+        raise HTTPException(422, "Servis cari kaydı yalnız TL final servis bedeliyle yapılır.")
     amount = Decimal(0)
     if visit.charge_type == "paid":
-        if payload.currency == "USD":
-            amount = visit.grand_total_usd
-        elif payload.currency == "TRY":
-            if not visit.exchange_rate or visit.exchange_rate <= 0:
-                raise HTTPException(409, "TRY onayı için serviste kayıtlı geçerli USD/TRY kuru bulunmalıdır.")
-            amount = visit.grand_total
-        else:
-            if not payload.eur_per_usd or not payload.conversion_note:
-                raise HTTPException(422, "EUR onayı için 1 USD karşılığı EUR oranı ve kur kaynağı/tarihi açıklaması gereklidir.")
-            amount = money(visit.grand_total_usd * payload.eur_per_usd)
+        if not visit.exchange_rate or visit.exchange_rate <= 0:
+            raise HTTPException(409, "Servis bedeli için serviste kayıtlı geçerli USD/TRY kuru bulunmalıdır.")
+        amount = visit.grand_total
     record = AccountingApproval(
         visit_id=visit.id, customer_id=visit.customer_id,
         customer_name=visit.customer_company_name or f"Müşteri #{visit.customer_id}",

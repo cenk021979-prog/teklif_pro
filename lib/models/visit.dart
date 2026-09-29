@@ -100,7 +100,7 @@ class ServiceVisitCustomerPricing {
               ? visit.grandTotalUsd * rate
               : (rawMaterialTry + rawLaborTry + rawVatTry));
 
-    return ServiceVisitCustomerPricing.fromComponents(
+    final computed = ServiceVisitCustomerPricing.fromComponents(
       items: visit.items,
       exchangeRate: rate,
       vatRate: visit.vatRate,
@@ -109,6 +109,25 @@ class ServiceVisitCustomerPricing {
       rawVatTry: rawVatTry,
       rawGrandTry: rawGrandTry,
     );
+
+    // TP-019D: backend grand_total artık 50 TL'ye yuvarlanmış final servis
+    // bedelidir (tek gerçek; cari de bunu kullanır). Kayıtlı servislerde o
+    // sayı esas alınır. 50'nin katı olmayan değer eski ham kayıttır; onda
+    // yerel hesap kullanılır (migration 0014 bunları da final'e çeker).
+    final stored = visit.grandTotal;
+    if (stored > 0 && stored == stored.roundToDouble() && stored % 50 == 0) {
+      final finalTl = stored.round();
+      return ServiceVisitCustomerPricing(
+        items: computed.items,
+        materialTotalTl: computed.materialTotalTl,
+        laborAmountTl: computed.laborAmountTl,
+        vatTotalTl: computed.vatTotalTl,
+        subtotalTl: computed.subtotalTl,
+        roundingDeltaTl: finalTl - computed.subtotalTl,
+        grandTotalTl: finalTl,
+      );
+    }
+    return computed;
   }
 
   factory ServiceVisitCustomerPricing.fromComponents({
@@ -412,6 +431,15 @@ class ServiceVisit {
 
   ServiceVisitCustomerPricing get customerPricing =>
       ServiceVisitCustomerPricing.fromVisit(this);
+
+  /// Yalnız "Ücretli" servis müşteriden tahsil edilir; cari de aynı kuralı
+  /// uygular (garanti/ücretsiz/bakım/sözleşme → 0 TL).
+  bool get isChargeable => chargeType == 'paid';
+
+  /// Müşteri belgesinde ve caride görünen tek servis bedeli (TL, final).
+  int get payableTotalTl => isChargeable ? customerPricing.grandTotalTl : 0;
+
+  String get formattedPayableTotalTl => formatCustomerTl(payableTotalTl);
 
   ServiceVisitInternalPricing get internalPricing {
     final pricing = customerPricing;

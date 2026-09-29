@@ -249,7 +249,7 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                 _StatusBadge(label: visit.statusLabel, color: color),
                                 const SizedBox(height: 10),
                                 Text(
-                                  visit.customerPricing.formattedGrandTotalTl,
+                                  visit.formattedPayableTotalTl,
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,

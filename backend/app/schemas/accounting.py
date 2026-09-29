@@ -16,7 +16,8 @@ class Payload(BaseModel):
 
 
 class ApprovalCreate(Payload):
-    currency: Currency = "USD"
+    # TP-019D: servis cari kaydı yalnız TL final servis bedeliyle yapılır.
+    currency: Currency = "TRY"
     eur_per_usd: Rate | None = None
     conversion_note: str | None = Field(default=None, max_length=1000)
 

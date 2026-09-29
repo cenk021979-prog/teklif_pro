@@ -8,6 +8,7 @@ import '../../models/customer.dart';
 import '../../models/visit.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
+import '../../services/visit_document_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
@@ -132,9 +133,6 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
     }
 
     final pricing = visit.customerPricing;
-    final vatRateDisplay = visit.vatRate == visit.vatRate.roundToDouble()
-        ? '%${visit.vatRate.round()}'
-        : '%${visit.vatRate}';
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -203,8 +201,8 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   runSpacing: 10,
                   children: [
                     AppIntroStatCard(
-                      label: 'Ödenecek Servis Bedeli',
-                      value: pricing.formattedGrandTotalTl,
+                      label: 'Servis Bedeli',
+                      value: visit.formattedPayableTotalTl,
                     ),
                     AppIntroStatCard(
                       label: 'Ücret Durumu',
@@ -295,20 +293,16 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                     label: 'Teknik Personel',
                     value: visit.technicianName ?? '-',
                   ),
-                  _InfoPanel(
-                    label: 'Ödenecek Servis Bedeli',
-                    value: pricing.formattedGrandTotalTl,
-                  ),
-                  _InfoPanel(label: 'KDV Oranı', value: vatRateDisplay),
                 ],
               ),
               _DetailLine('Şikayet / Talep', visit.complaint),
+              _DetailLine('Yapılan İşlem', visit.technicianNotes),
             ],
           ),
           const SizedBox(height: 20),
           AppSectionCard(
             icon: Icons.inventory_2_outlined,
-            title: 'Malzeme Kalemleri',
+            title: 'Malzeme ve Hizmet',
             children: [
               for (final item in pricing.items)
                 Container(
@@ -330,16 +324,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          _MiniPill('Kod ${item.productCode ?? '-'}'),
-                          _MiniPill('Adet ${item.formattedQuantity}'),
-                          _MiniPill('Birim ${item.formattedUnitPriceTl}'),
-                          _MiniPill('Toplam ${item.formattedTotalPriceTl}'),
-                        ],
-                      ),
+                      _MiniPill('Miktar ${item.formattedQuantity}'),
                     ],
                   ),
                 ),
@@ -350,28 +335,25 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _SummaryRow(
-                      'Malzeme (TL)',
-                      pricing.formattedMaterialTotalTl,
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow('İşçilik (TL)', pricing.formattedLaborAmountTl),
-                    const SizedBox(height: 8),
-                    _SummaryRow('KDV (TL)', pricing.formattedVatTotalTl),
-                    const SizedBox(height: 8),
-                    _SummaryRow('Ara Toplam', pricing.formattedSubtotalTl),
-                    if (pricing.hasRoundingAdjustment) ...[
-                      const SizedBox(height: 8),
-                      _SummaryRow(
-                        'Yuvarlama',
-                        pricing.formattedRoundingDeltaTl,
+                    // İç bilgi: hesaplanan tutar. Müşteri belgesinde yok.
+                    Text(
+                      visit.isChargeable
+                          ? 'Hesaplanan ${pricing.formattedSubtotalTl} · '
+                                'final 50 TL\'ye yuvarlanır'
+                          : '${visit.chargeTypeLabel} · ücretlendirilmez',
+                      key: const ValueKey('visit_detail_internal'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textMedium,
                       ),
-                    ],
-                    const Divider(height: 24),
+                    ),
+                    const Divider(height: 20),
                     _SummaryRow(
-                      'Ödenecek Servis Bedeli',
-                      pricing.formattedGrandTotalTl,
+                      VisitDocumentService.totalLabel,
+                      visit.formattedPayableTotalTl,
                       highlighted: true,
                     ),
                   ],
@@ -379,16 +361,12 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
               ),
             ],
           ),
-          if ((visit.notes ?? '').isNotEmpty ||
-              (visit.technicianNotes ?? '').isNotEmpty) ...[
+          if ((visit.notes ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: 20),
             AppSectionCard(
               icon: Icons.notes_outlined,
               title: 'Notlar',
-              children: [
-                _DetailLine('Müşteri Notları', visit.notes),
-                _DetailLine('Teknisyen Notları', visit.technicianNotes),
-              ],
+              children: [_DetailLine('Müşteri Notu', visit.notes)],
             ),
           ],
         ],

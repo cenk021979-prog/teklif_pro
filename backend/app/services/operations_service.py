@@ -17,6 +17,7 @@ from app.schemas.operations import (
     InvoiceCreate, InvoiceUpdate, ServiceRequestCreate, ServiceRequestUpdate,
     VisitCreate, VisitUpdate,
 )
+from app.services.service_pricing import final_service_total_tl
 
 
 def money(value: Decimal) -> Decimal:
@@ -138,7 +139,17 @@ def calculate_visit(record: ServiceVisit, item_data: list[dict] | None = None):
     record.vat_total_usd = money(subtotal * record.vat_rate / Decimal(100))
     record.vat_total = money(record.vat_total_usd * rate)
     record.grand_total_usd = money(subtotal + record.vat_total_usd)
-    record.grand_total = money(record.grand_total_usd * rate)
+    # TP-019D: grand_total = müşteriye ve cariye giden tek servis bedeli
+    # (50 TL'ye yuvarlanmış final TL). Ham TL karşılığı saklanmaz.
+    record.grand_total = Decimal(final_service_total_tl(
+        items=record.items,
+        exchange_rate=rate,
+        vat_rate=record.vat_rate,
+        raw_material_try=record.material_total,
+        raw_labor_try=record.labor_amount,
+        raw_vat_try=record.vat_total,
+        raw_grand_try=record.grand_total_usd * rate,
+    ))
 
 
 async def create_visit(session: AsyncSession, payload: VisitCreate):

@@ -149,7 +149,7 @@ void main() {
 
           final exactRows = VisitDocumentService.summaryRows(exactVisit);
           expect(exactRows.any((r) => r.$1 == 'Yuvarlama'), isFalse);
-          expect(exactRows.last.$1, 'Ödenecek Servis Bedeli');
+          expect(exactRows.last.$1, 'Toplam Servis Bedeli');
           expect(exactRows.last.$2, '300 TL');
 
           // 3 x 291 TL = 873 TL -> Ara Toplam 873 TL, Yuvarlama -23 TL, Ödenecek 850 TL
@@ -203,14 +203,8 @@ void main() {
           final matRows = VisitDocumentService.summaryRows(materialOnlyVisit);
           expect(
             matRows.map((r) => '${r.$1}: ${r.$2}').toList(),
-            equals([
-              'Malzeme (TL): 873 TL',
-              'İşçilik (TL): 0 TL',
-              'KDV (TL): 0 TL',
-              'Ara Toplam: 873 TL',
-              'Yuvarlama: -23 TL',
-              'Ödenecek Servis Bedeli: 850 TL',
-            ]),
+            // TP-019D: müşteri belgesinde yalnız final servis bedeli.
+            equals(['Toplam Servis Bedeli: 850 TL']),
           );
         },
       );
@@ -465,13 +459,29 @@ void main() {
           expect(customerTexts.contains('TCMB'), isFalse);
           expect(customerTexts.contains('Kur Tarihi'), isFalse);
           expect(customerTexts.contains(',00'), isFalse);
-          expect(customerTexts.contains('1.900 TL'), isTrue);
-          expect(customerTexts.contains('3.800 TL'), isTrue);
-          expect(customerTexts.contains('1.140 TL'), isTrue);
-          expect(customerTexts.contains('988 TL'), isTrue);
-          expect(customerTexts.contains('5.928 TL'), isTrue);
-          expect(customerTexts.contains('+22 TL'), isTrue);
+          // TP-019D: kod, birim/satır tutarı, ara toplam, KDV ve yuvarlama
+          // müşteri belgesinde yok; yalnız final servis bedeli.
+          for (final hidden in [
+            'PRD-001',
+            '1.900 TL',
+            '3.800 TL',
+            '1.140 TL',
+            '988 TL',
+            '5.928 TL',
+            '+22 TL',
+            'Yuvarlama',
+            'Ara Toplam',
+            'KDV (TL)',
+            'Birim TL',
+            'Toplam TL',
+            'Kod',
+          ]) {
+            expect(customerTexts.contains(hidden), isFalse, reason: hidden);
+          }
+          expect(customerTexts.contains('Toplam Servis Bedeli'), isTrue);
           expect(customerTexts.contains('5.950 TL'), isTrue);
+          expect(customerTexts.contains('Filtre temizlendi.'), isTrue);
+          expect(customerTexts.contains('KDV dahildir'), isTrue);
 
           final bytes = await VisitDocumentService.buildVisitPdf(
             visit: visit,
@@ -577,11 +587,13 @@ void main() {
               .toList();
           final joined = renderedTexts.join(' | ');
 
-          expect(joined.contains('291 TL'), isTrue);
-          expect(joined.contains('873 TL'), isTrue);
-          expect(joined.contains('Yuvarlama'), isTrue);
-          expect(joined.contains('-23 TL'), isTrue);
+          // TP-019D: yuvarlama satırı ve kalem TL tutarları yok; tek final.
+          expect(joined.contains('291 TL'), isFalse);
+          expect(joined.contains('Yuvarlama'), isFalse);
+          expect(joined.contains('-23 TL'), isFalse);
+          expect(joined.contains('Hesaplanan 873 TL'), isTrue);
           expect(joined.contains('850 TL'), isTrue);
+          expect(joined.contains('SRV-01'), isFalse);
           expect(joined.contains('USD'), isFalse);
           expect(joined.contains(r'$'), isFalse);
           expect(joined.contains('USD/TRY'), isFalse);

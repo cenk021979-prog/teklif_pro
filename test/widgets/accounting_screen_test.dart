@@ -32,7 +32,7 @@ void main() {
                 'customer_name': 'Test Firma',
                 'charge_type': 'paid',
                 'grand_total_usd': 120.0,
-                'grand_total': 4560.0,
+                'grand_total': 4550.0,
                 'has_exchange_rate': true,
                 'completed_date': '2026-09-27T10:00:00Z',
                 'approval': approvedVisitId == 42
@@ -43,8 +43,8 @@ void main() {
                         'customer_name': 'Test Firma',
                         'service_code': 'SRV260927-000042',
                         'charge_type': 'paid',
-                        'currency': 'USD',
-                        'amount': 120.0,
+                        'currency': 'TRY',
+                        'amount': 4550.0,
                         'created_at': '2026-09-27T10:05:00Z',
                       }
                     : null,
@@ -89,12 +89,16 @@ void main() {
 
       // 1. Service approval flow
       expect(find.textContaining('SRV260927-000042'), findsOneWidget);
+      expect(find.textContaining('4.550 TL'), findsOneWidget);
+      expect(find.textContaining('USD'), findsNothing);
       await tester.tap(find.text('Muhasebeye Onayla'));
       await tester.pumpAndSettle();
+      expect(find.text('Para birimi'), findsNothing);
       await tester.tap(find.text('Onayla'));
       await tester.pumpAndSettle();
       expect(approvedVisitId, 42);
-      expect(approvalPayload!['currency'], 'USD');
+      // TP-019D: servis cariye yalnız TL final bedelle yazılır.
+      expect(approvalPayload!['currency'], 'TRY');
       expect(find.textContaining('Onaylandı'), findsOneWidget);
 
       // 2. Payment flow

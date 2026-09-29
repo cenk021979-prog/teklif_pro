@@ -15,14 +15,14 @@ class VisitDocumentService {
   );
   static Future<pw.ThemeData>? _themeFuture;
 
+  /// TP-019D: müşteri belgesinde kod, birim ve satır tutarı yoktur.
   static List<String> itemTableHeaders() => const [
     'No',
-    'Kod',
     'Malzeme / Hizmet',
     'Miktar',
-    'Birim TL',
-    'Toplam TL',
   ];
+
+  static const totalLabel = 'Toplam Servis Bedeli';
 
   static List<(String, String)> headerInfoRows(ServiceVisit visit) => [
     ('Form Tarihi', _formatDateTime(visit.scheduledDate)),
@@ -35,24 +35,23 @@ class VisitDocumentService {
   ];
 
   static List<String> conditionLines(ServiceVisit visit) => [
-    'Servis ve malzeme bedelleri Türk Lirası (TL) cinsindendir.',
+    if (!visit.isChargeable)
+      '${visit.chargeTypeLabel} kapsamında ücretlendirilmez.'
+    else if (visit.vatRate > 0)
+      'Servis bedeli Türk Lirası (TL) cinsindendir, KDV dahildir.'
+    else
+      'Servis bedeli Türk Lirası (TL) cinsindendir.',
     if ((visit.notes ?? '').trim().isNotEmpty) visit.notes!.trim(),
-    if ((visit.technicianNotes ?? '').trim().isNotEmpty)
-      'Teknisyen notu: ${visit.technicianNotes!.trim()}',
   ];
 
-  static List<(String, String)> summaryRows(ServiceVisit visit) {
-    final pricing = visit.customerPricing;
-    return [
-      ('Malzeme (TL)', pricing.formattedMaterialTotalTl),
-      ('İşçilik (TL)', pricing.formattedLaborAmountTl),
-      ('KDV (TL)', pricing.formattedVatTotalTl),
-      ('Ara Toplam', pricing.formattedSubtotalTl),
-      if (pricing.hasRoundingAdjustment)
-        ('Yuvarlama', pricing.formattedRoundingDeltaTl),
-      ('Ödenecek Servis Bedeli', pricing.formattedGrandTotalTl),
-    ];
-  }
+  /// Müşteriye giden tek tutar: final servis bedeli. Ara toplam, KDV,
+  /// yuvarlama ve kalem tutarları iç hesaptır; belgeye çıkmaz.
+  static List<(String, String)> summaryRows(ServiceVisit visit) => [
+    (totalLabel, visit.formattedPayableTotalTl),
+  ];
+
+  static String _orDash(String? value) =>
+      (value ?? '').trim().isEmpty ? '-' : value!.trim();
 
   static List<String> collectDocumentVisibleStrings({
     required ServiceVisit visit,
@@ -97,20 +96,19 @@ class VisitDocumentService {
       'Gerçekleşen',
       visit.actualDate == null ? '-' : _formatDateTime(visit.actualDate!),
       'Şikayet / Talep',
-      (visit.complaint ?? '').trim().isEmpty ? '-' : visit.complaint!.trim(),
+      _orDash(visit.complaint),
+      'Yapılan İşlem',
+      _orDash(visit.technicianNotes),
       ...itemTableHeaders(),
       if (pricing.items.isEmpty)
         'Malzeme kalemi bulunmuyor'
       else
         for (var i = 0; i < pricing.items.length; i++) ...[
           '${i + 1}',
-          pricing.items[i].productCode ?? '-',
           pricing.items[i].materialName,
           pricing.items[i].formattedQuantity,
-          pricing.items[i].formattedUnitPriceTl,
-          pricing.items[i].formattedTotalPriceTl,
         ],
-      'Açıklamalar ve Notlar',
+      'Notlar',
       ...conditionLines(visit),
       for (final row in summaryRows(visit)) ...[row.$1, row.$2],
       'Servis Personeli',
@@ -259,12 +257,8 @@ class VisitDocumentService {
                     ? '-'
                     : _formatDateTime(visit.actualDate!),
               ),
-              _tableTextRow(
-                'Şikayet / Talep',
-                (visit.complaint ?? '').trim().isEmpty
-                    ? '-'
-                    : visit.complaint!.trim(),
-              ),
+              _tableTextRow('Şikayet / Talep', _orDash(visit.complaint)),
+              _tableTextRow('Yapılan İşlem', _orDash(visit.technicianNotes)),
             ],
           ),
           pw.SizedBox(height: 14),
@@ -278,7 +272,7 @@ class VisitDocumentService {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    _sectionTitle('Açıklamalar ve Notlar'),
+                    _sectionTitle('Notlar'),
                     pw.Container(
                       width: double.infinity,
                       padding: const pw.EdgeInsets.all(12),
@@ -306,7 +300,7 @@ class VisitDocumentService {
                       _summaryRow(
                         row.$1,
                         row.$2,
-                        highlighted: row.$1 == 'Ödenecek Servis Bedeli',
+                        highlighted: row.$1 == totalLabel,
                       ),
                   ],
                 ),
@@ -358,11 +352,8 @@ class VisitDocumentService {
         pw.TableRow(
           children: [
             _cell('${i + 1}', align: pw.TextAlign.center),
-            _cell(item.productCode ?? '-', align: pw.TextAlign.center),
             _cell(item.materialName),
             _cell(item.formattedQuantity, align: pw.TextAlign.center),
-            _cell(item.formattedUnitPriceTl, align: pw.TextAlign.right),
-            _cell(item.formattedTotalPriceTl, align: pw.TextAlign.right),
           ],
         ),
       );
@@ -373,11 +364,8 @@ class VisitDocumentService {
         pw.TableRow(
           children: [
             _cell('-', align: pw.TextAlign.center),
-            _cell('-', align: pw.TextAlign.center),
             _cell('Malzeme kalemi bulunmuyor'),
             _cell('-', align: pw.TextAlign.center),
-            _cell('-', align: pw.TextAlign.right),
-            _cell('-', align: pw.TextAlign.right),
           ],
         ),
       );
@@ -387,10 +375,7 @@ class VisitDocumentService {
       border: pw.TableBorder.all(color: PdfColors.grey600),
       columnWidths: {
         0: const pw.FixedColumnWidth(28),
-        1: const pw.FixedColumnWidth(64),
-        3: const pw.FixedColumnWidth(54),
-        4: const pw.FixedColumnWidth(76),
-        5: const pw.FixedColumnWidth(80),
+        2: const pw.FixedColumnWidth(70),
       },
       children: rows,
     );

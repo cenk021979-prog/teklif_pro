@@ -207,7 +207,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             Text(
-                              '${ServiceVisit.chargeTypeLabels[s['charge_type']] ?? s['charge_type']} · ${_money.format(s['grand_total_usd'])} USD',
+                              '${ServiceVisit.chargeTypeLabels[s['charge_type']] ?? s['charge_type']} · ${s['charge_type'] == 'paid' ? formatCustomerTl(s['grand_total'] as num) : '0 TL'}',
                             ),
                             if (s['approval'] != null)
                               Text(
@@ -408,15 +408,9 @@ class _AccountingFormState extends State<_AccountingForm> {
           'idempotency_key': _key,
         });
       } else if (widget.mode == 'approval') {
+        // TP-019D: servis cariye yalnız TL final servis bedeliyle yazılır.
         await widget.service.approve(widget.record!['visit_id'], {
-          'currency': _currency,
-          if (_currency == 'EUR' &&
-              widget.record!['charge_type'] == 'paid') ...{
-            'eur_per_usd': double.parse(
-              _value('eur_per_usd').replaceAll(',', '.'),
-            ),
-            'conversion_note': _value('conversion_note'),
-          },
+          'currency': 'TRY',
         });
       } else {
         await widget.service.saveIncoming({
@@ -488,14 +482,17 @@ class _AccountingFormState extends State<_AccountingForm> {
                 ),
                 _text('due_date', 'Vade tarihi', date: true),
               ],
-              DropdownButtonFormField<String>(
-                initialValue: _currency,
-                decoration: const InputDecoration(labelText: 'Para birimi'),
-                items: ['USD', 'TRY', 'EUR']
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: _busy ? null : (v) => setState(() => _currency = v!),
-              ),
+              if (widget.mode != 'approval')
+                DropdownButtonFormField<String>(
+                  initialValue: _currency,
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
+                  items: ['USD', 'TRY', 'EUR']
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() => _currency = v!),
+                ),
               if (widget.mode != 'approval') ...[
                 _text('amount', 'Tutar', required: true, number: true),
                 _text(widget.mode == 'invoice' ? 'notes' : 'note', 'Açıklama'),
@@ -511,24 +508,10 @@ class _AccountingFormState extends State<_AccountingForm> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Text(
                     widget.record!['charge_type'] == 'paid'
-                        ? 'Servis tutarı seçtiğiniz para birimiyle cari borç olarak kaydedilir. Onaydan sonra servis formu değiştirilemez.'
+                        ? 'Servis bedeli (${formatCustomerTl(widget.record!['grand_total'] as num)}) müşteri belgesindeki tutarla aynı şekilde TL cari borç olarak kaydedilir. Onaydan sonra servis formu değiştirilemez.'
                         : 'Bu servis ücretsiz olarak kayda alınır; cari borç oluşturulmaz.',
                   ),
                 ),
-                if (_currency == 'EUR' &&
-                    widget.record!['charge_type'] == 'paid') ...[
-                  _text(
-                    'eur_per_usd',
-                    '1 USD karşılığı EUR',
-                    number: true,
-                    required: true,
-                  ),
-                  _text(
-                    'conversion_note',
-                    'Kur kaynağı ve tarihi',
-                    required: true,
-                  ),
-                ],
               ],
               if (_error != null)
                 Text(
