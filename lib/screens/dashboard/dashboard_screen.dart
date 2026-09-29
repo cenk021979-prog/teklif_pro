@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/branding.dart';
 import '../../models/customer.dart';
 import '../../models/quote.dart';
 import '../../models/visit.dart';
@@ -224,13 +225,29 @@ class _HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final who = (name ?? '').trim();
-    return Text(
-      who.isEmpty ? greeting : '$greeting, $who',
-      style: const TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w800,
-        color: AppTheme.textDark,
-      ),
+    return Row(
+      children: [
+        Image.asset(
+          Branding.logoWideAsset,
+          key: const ValueKey('home_logo'),
+          height: 40,
+          width: 40 * Branding.logoWideAspect,
+          fit: BoxFit.contain,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            who.isEmpty ? greeting : '$greeting, $who',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textDark,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

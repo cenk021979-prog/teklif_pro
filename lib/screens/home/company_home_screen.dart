@@ -1080,18 +1080,15 @@ class _CompanyMark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: large ? 54 : 44,
           height: large ? 54 : 44,
+          width: (large ? 54 : 44) * Branding.logoWideAspect,
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppTheme.border),
           ),
           padding: const EdgeInsets.all(3),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: Image.asset(Branding.logoAsset, fit: BoxFit.cover),
-          ),
+          child: Image.asset(Branding.logoWideAsset, fit: BoxFit.contain),
         ),
         const SizedBox(width: 12),
         Column(

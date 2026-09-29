@@ -73,6 +73,7 @@ flutter:
 
   assets:
     - assets/branding/gude_logo.png
+    - assets/branding/gude_logo_wide.jpg
 
   fonts:
     - family: NotoSans

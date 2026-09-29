@@ -123,7 +123,7 @@ class VisitDocumentService {
     required User? user,
   }) async {
     final document = pw.Document();
-    final logoBytes = await rootBundle.load(Branding.logoAsset);
+    final logoBytes = await rootBundle.load(Branding.logoWideAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
     final theme = await _loadTheme();
     final pricing = visit.customerPricing;
@@ -162,17 +162,10 @@ class VisitDocumentService {
                   child: pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Container(
-                        width: 58,
-                        height: 58,
-                        decoration: pw.BoxDecoration(
-                          borderRadius: pw.BorderRadius.circular(10),
-                        ),
-                        child: pw.ClipRRect(
-                          horizontalRadius: 10,
-                          verticalRadius: 10,
-                          child: pw.Image(logoImage, fit: pw.BoxFit.cover),
-                        ),
+                      pw.SizedBox(
+                        width: 54 * Branding.logoWideAspect,
+                        height: 54,
+                        child: pw.Image(logoImage, fit: pw.BoxFit.contain),
                       ),
                       pw.SizedBox(width: 12),
                       pw.Expanded(

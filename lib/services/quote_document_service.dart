@@ -54,7 +54,7 @@ class QuoteDocumentService {
     String? sectionTitle,
     bool showVat = true,
   }) async {
-    final logoBytes = await rootBundle.load(Branding.logoAsset);
+    final logoBytes = await rootBundle.load(Branding.logoWideAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
     final theme = await _loadTheme();
     final config = style.config;
@@ -198,14 +198,11 @@ class QuoteDocumentService {
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
-          pw.Container(
-            width: logoSize,
+          // Yatay logo kırpılmadan sığdırılır (TP-019G).
+          pw.SizedBox(
+            width: logoSize * Branding.logoWideAspect,
             height: logoSize,
-            child: pw.ClipRRect(
-              horizontalRadius: 6,
-              verticalRadius: 6,
-              child: pw.Image(logo, fit: pw.BoxFit.cover),
-            ),
+            child: pw.Image(logo, fit: pw.BoxFit.contain),
           ),
           pw.SizedBox(width: 10),
           pw.Expanded(

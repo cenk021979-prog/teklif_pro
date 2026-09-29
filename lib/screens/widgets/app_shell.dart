@@ -1163,19 +1163,16 @@ class _AuthIntro extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Yatay logo beyaz zeminli; beyaz kart üzerinde kırpılmadan.
           Container(
-            width: logoSize,
             height: logoSize,
+            width: logoSize * Branding.logoWideAspect,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
             ),
             padding: const EdgeInsets.all(6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.asset(Branding.logoAsset, fit: BoxFit.cover),
-            ),
+            child: Image.asset(Branding.logoWideAsset, fit: BoxFit.contain),
           ),
           const SizedBox(height: 22),
           Text(

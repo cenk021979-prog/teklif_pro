@@ -1,6 +1,6 @@
 {
-    "name": "teklif_pro",
-    "short_name": "teklif_pro",
+    "name": "Teklif Pro",
+    "short_name": "Teklif Pro",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
