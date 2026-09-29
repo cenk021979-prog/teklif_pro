@@ -258,7 +258,7 @@ void main() {
 
   group('TP-015B Desktop UX & Acceptance Tests', () {
     testWidgets(
-      'Home top 4 status cards are clickable across full card and Hızlı Başlangıç is simplified',
+      'TP-019B panel: eylemler üstte, son teklifler ortada, canlı sayılar altta',
       (tester) async {
         tester.view.physicalSize = const Size(1440, 1000);
         tester.view.devicePixelRatio = 1.0;
@@ -266,50 +266,29 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         String currentLocation = '/';
+        GoRoute page(String path) => GoRoute(
+          path: path,
+          builder: (_, _) {
+            currentLocation = path;
+            return Scaffold(body: Text('PAGE $path'));
+          },
+        );
         final router = GoRouter(
           initialLocation: '/',
           routes: [
             GoRoute(path: '/', builder: (_, _) => const DashboardScreen()),
+            page('/products'),
+            page('/customers'),
+            page('/quotes'),
+            page('/quotes/new'),
+            page('/visits/new'),
+            page('/customers/new'),
+            page('/products/new'),
             GoRoute(
-              path: '/products',
-              builder: (_, _) {
-                currentLocation = '/products';
-                return const Scaffold(body: Text('PAGE_PRODUCTS'));
-              },
-            ),
-            GoRoute(
-              path: '/customers',
-              builder: (_, _) {
-                currentLocation = '/customers';
-                return const Scaffold(body: Text('PAGE_CUSTOMERS'));
-              },
-            ),
-            GoRoute(
-              path: '/service-requests',
-              builder: (_, _) {
-                currentLocation = '/service-requests';
-                return const Scaffold(body: Text('PAGE_SERVICE_REQUESTS'));
-              },
-            ),
-            GoRoute(
-              path: '/quotes',
-              builder: (_, _) {
-                currentLocation = '/quotes';
-                return const Scaffold(body: Text('PAGE_QUOTES'));
-              },
-            ),
-            GoRoute(
-              path: '/quotes/new',
-              builder: (_, _) {
-                currentLocation = '/quotes/new';
-                return const Scaffold(body: Text('PAGE_QUOTES_NEW'));
-              },
-            ),
-            GoRoute(
-              path: '/visits/new',
-              builder: (_, _) {
-                currentLocation = '/visits/new';
-                return const Scaffold(body: Text('PAGE_VISITS_NEW'));
+              path: '/quotes/:id',
+              builder: (_, s) {
+                currentLocation = '/quotes/${s.pathParameters['id']}';
+                return const Scaffold(body: Text('PAGE_QUOTE_DETAIL'));
               },
             ),
           ],
@@ -318,6 +297,39 @@ void main() {
 
         final auth = AuthProvider();
         addTearDown(auth.dispose);
+        Product product(int id) => Product(
+          id: id,
+          name: 'Ürün $id',
+          sku: 'SKU-$id',
+          productType: 'inventory',
+          unit: 'Adet',
+          servicePriceUsd: 1,
+          sitePriceUsd: 1,
+          priceCurrency: 'USD',
+          vatRate: 20,
+          trackInventory: false,
+          stockQuantity: 0,
+          reorderLevel: 0,
+          isActive: true,
+          createdAt: DateTime(2026),
+        );
+        final quote = Quote(
+          id: 42,
+          customerId: 1,
+          quoteCode: 'TK-042',
+          title: 'Kamera Sistemi',
+          customerCompanyName: 'Anka Yapı',
+          subtotalUsd: 0,
+          subtotal: 0,
+          vatTotalUsd: 0,
+          vatTotal: 0,
+          totalAmountUsd: 0,
+          totalAmount: 0,
+          status: 'sent',
+          pricesIncludeVat: false,
+          createdAt: DateTime(2026, 9, 29),
+          items: const [],
+        );
 
         await tester.pumpWidget(
           MultiProvider(
@@ -326,17 +338,18 @@ void main() {
               ChangeNotifierProvider<CustomerProvider>(
                 create: (_) => _StubCustomerProvider(),
               ),
+              ChangeNotifierProvider<ProductProvider>(
+                create: (_) =>
+                    _StubProductProvider([product(1), product(2), product(3)]),
+              ),
               ChangeNotifierProvider<ServiceRequestProvider>(
                 create: (_) => _StubServiceRequestProvider(),
               ),
               ChangeNotifierProvider<QuoteProvider>(
-                create: (_) => _StubQuoteProvider(),
+                create: (_) => _StubQuoteProvider([quote]),
               ),
               ChangeNotifierProvider<VisitProvider>(
                 create: (_) => _StubVisitProvider(),
-              ),
-              ChangeNotifierProvider<InvoiceProvider>(
-                create: (_) => _StubInvoiceProvider(),
               ),
             ],
             child: MaterialApp.router(
@@ -347,60 +360,77 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Hızlı Başlangıç sadeleştirme: Şirket Ekle kaldırıldı, Ürün Kataloğu tekrarı kaldırıldı
-        expect(find.text('Şirket Ekle'), findsNothing);
-        expect(find.text('Ürün Kataloğu'), findsOneWidget);
-        expect(find.text('Teklif Hazırla'), findsWidgets);
-        expect(find.text('Servis Formu Hazırla'), findsWidgets);
-
-        // Top 4 status cards have equal height and full-card InkWell
-        final statProducts = find.byKey(const ValueKey('home_stat_products'));
-        final statCustomers = find.byKey(const ValueKey('home_stat_customers'));
-        final statRequests = find.byKey(
-          const ValueKey('home_stat_service_requests'),
+        // Yarım/boş bölümler ve koda gömülü sayılar yok.
+        for (final gone in [
+          'Hızlı Eylemler',
+          'Finansal Görünüm',
+          'Operasyon Özeti',
+          'Fatura Kes',
+          'Son Servis Talepleri',
+        ]) {
+          expect(find.text(gone), findsNothing, reason: gone);
+        }
+        expect(find.textContaining('648'), findsNothing);
+        // Servis talebi yokken "Açık Talep" sayacı çizilmez.
+        expect(
+          find.byKey(const ValueKey('home_stat_service_requests')),
+          findsNothing,
         );
-        final statQuotes = find.byKey(
-          const ValueKey('home_stat_pending_quotes'),
+        // Ziyaret yokken "Bu Haftaki Servisler" kartı çizilmez.
+        expect(find.byKey(const ValueKey('home_active_visits')), findsNothing);
+
+        // Hiyerarşi: eylemler → son teklifler → sayaçlar.
+        final quoteAction = find.byKey(const ValueKey('home_action_quote'));
+        final recent = find.byKey(const ValueKey('home_recent_quotes'));
+        final stats = find.byKey(const ValueKey('home_stat_products'));
+        expect(tester.getTopLeft(quoteAction).dy, lessThan(200));
+        expect(
+          tester.getTopLeft(quoteAction).dy,
+          lessThan(tester.getTopLeft(recent).dy),
         );
+        expect(
+          tester.getTopLeft(recent).dy,
+          lessThan(tester.getTopLeft(stats).dy),
+        );
+        for (final key in [
+          'home_action_visit',
+          'home_action_customer',
+          'home_action_product',
+        ]) {
+          expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+        }
 
-        expect(statProducts, findsOneWidget);
-        expect(statCustomers, findsOneWidget);
-        expect(statRequests, findsOneWidget);
-        expect(statQuotes, findsOneWidget);
+        // Canlı sayı: stub katalogda 3 aktif ürün.
+        expect(
+          find.descendant(of: stats, matching: find.text('3')),
+          findsOneWidget,
+        );
+        expect(find.text('Kamera Sistemi'), findsOneWidget);
+        expect(find.text('TK-042 · Anka Yapı'), findsOneWidget);
 
-        final h1 = tester.getSize(statProducts).height;
-        expect(tester.getSize(statCustomers).height, closeTo(h1, 0.1));
-        expect(tester.getSize(statRequests).height, closeTo(h1, 0.1));
-        expect(tester.getSize(statQuotes).height, closeTo(h1, 0.1));
-
-        // 1. Ürün Kataloğu -> /products
-        await tester.tap(statProducts);
+        // Program aç → tek tık → teklif formu.
+        await tester.tap(quoteAction);
         await tester.pumpAndSettle();
-        expect(currentLocation, '/products');
+        expect(currentLocation, '/quotes/new');
 
         router.go('/');
         await tester.pumpAndSettle();
-
-        // 2. Müşteri -> /customers
-        await tester.tap(statCustomers);
+        await tester.tap(find.text('Kamera Sistemi'));
         await tester.pumpAndSettle();
-        expect(currentLocation, '/customers');
+        expect(currentLocation, '/quotes/42');
 
-        router.go('/');
-        await tester.pumpAndSettle();
-
-        // 3. Aktif Talep -> /service-requests
-        await tester.tap(statRequests);
-        await tester.pumpAndSettle();
-        expect(currentLocation, '/service-requests');
-
-        router.go('/');
-        await tester.pumpAndSettle();
-
-        // 4. Bekleyen Teklif -> /quotes
-        await tester.tap(statQuotes);
-        await tester.pumpAndSettle();
-        expect(currentLocation, '/quotes');
+        for (final (key, route) in [
+          ('home_stat_products', '/products'),
+          ('home_stat_customers', '/customers'),
+          ('home_stat_pending_quotes', '/quotes'),
+          ('home_action_visit', '/visits/new'),
+        ]) {
+          router.go('/');
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+          expect(currentLocation, route, reason: key);
+        }
       },
     );
 

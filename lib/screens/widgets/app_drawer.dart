@@ -75,12 +75,6 @@ class AppDrawer extends StatelessWidget {
                   route: '/panel',
                   currentRoute: currentRoute,
                 ),
-                _DrawerItem(
-                  icon: Icons.public_outlined,
-                  label: 'Kurumsal Site',
-                  route: '/',
-                  currentRoute: currentRoute,
-                ),
                 const _DrawerDivider(label: 'İŞ YÖNETİMİ'),
                 _DrawerItem(
                   icon: Icons.inventory_2_outlined,

@@ -31,21 +31,24 @@ import '../screens/projects/projects_screen.dart';
 import '../screens/accounting/accounting_screen.dart';
 import '../screens/quotes/quote_comparison_screen.dart';
 
+/// Oturuma göre yönlendirme. Oturum açıksa tanıtım sayfası ve giriş
+/// ekranları atlanır: program açılır → panel → tek tık ile teklif.
+String? appRedirect({required bool loggedIn, required String location}) {
+  final onAuth = location == '/login' || location == '/register';
+  final isPublic = location == '/' || onAuth;
+
+  if (!loggedIn && !isPublic) return '/login';
+  if (loggedIn && (onAuth || location == '/')) return '/panel';
+  return null;
+}
+
 GoRouter buildRouter(BuildContext context) {
   final auth = Provider.of<AuthProvider>(context, listen: false);
 
   return GoRouter(
     initialLocation: '/',
-    redirect: (ctx, state) {
-      final loggedIn = auth.isLoggedIn;
-      final location = state.matchedLocation;
-      final onAuth = location == '/login' || location == '/register';
-      final isPublic = location == '/' || onAuth;
-
-      if (!loggedIn && !isPublic) return '/login';
-      if (loggedIn && onAuth) return '/panel';
-      return null;
-    },
+    redirect: (ctx, state) =>
+        appRedirect(loggedIn: auth.isLoggedIn, location: state.matchedLocation),
     refreshListenable: auth,
     routes: [
       GoRoute(path: '/', builder: (_, _) => const CompanyHomeScreen()),
