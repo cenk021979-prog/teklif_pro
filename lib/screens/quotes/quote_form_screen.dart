@@ -377,7 +377,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         _items.removeLast().dispose();
       }
       for (final item in draft.items) {
-        final rawCode = item.product?.presentationCode ?? item.productCode ?? '';
+        final rawCode =
+            item.product?.presentationCode ?? item.productCode ?? '';
         final cleanCode = QuoteDocumentService.formatProductCode(
           rawCode,
           item.description,
@@ -758,10 +759,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       if (_isEdit) {
         await provider.update(widget.quoteId!, data);
         final savedId = provider.lastSavedQuote?.id ?? widget.quoteId!;
-        QuoteDocumentService.setQuoteVatVisibility(
-          savedId,
-          _showVatInSummary,
-        );
+        QuoteDocumentService.setQuoteVatVisibility(savedId, _showVatInSummary);
       } else {
         await provider.create(data);
         final createdId =
@@ -801,9 +799,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         .toList();
     final selectedCustomer = _selectedCustomer(customers);
     final isHistoricalRevision =
-        _loadedQuote != null && quoteProvider.isHistoricalRevision(_loadedQuote!);
-    final nextRevisionNumber =
-        _loadedQuote != null ? quoteProvider.nextRevisionNumberFor(_loadedQuote!) : 1;
+        _loadedQuote != null &&
+        quoteProvider.isHistoricalRevision(_loadedQuote!);
+    final nextRevisionNumber = _loadedQuote != null
+        ? quoteProvider.nextRevisionNumberFor(_loadedQuote!)
+        : 1;
 
     if (customerProvider.loading && customers.isEmpty) {
       return Scaffold(
@@ -1119,284 +1119,295 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                                   : null,
                             ),
                           ),
-                    AppDatePickerField(
-                      label: 'Teklif Tarihi',
-                      icon: Icons.calendar_today_outlined,
-                      value: DateFormat('dd.MM.yyyy').format(_issuedAt),
-                      onTap: _pickIssueDate,
-                    ),
-                    AppDatePickerField(
-                      label: 'Geçerlilik',
-                      icon: Icons.event_available_outlined,
-                      value: _validUntil == null
-                          ? null
-                          : DateFormat('dd.MM.yyyy').format(_validUntil!),
-                      onTap: _pickValidUntilDate,
-                      placeholder: 'Tarih seçin',
-                    ),
-                  ],
-                ),
-                AdaptiveFieldRow(
-                  maxColumns: 2,
-                  minItemWidth: 260,
-                  children: [
-                    TextFormField(
-                      controller: _titleCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Teklif Basligi',
-                        prefixIcon: Icon(Icons.title_outlined),
+                          AppDatePickerField(
+                            label: 'Teklif Tarihi',
+                            icon: Icons.calendar_today_outlined,
+                            value: DateFormat('dd.MM.yyyy').format(_issuedAt),
+                            onTap: _pickIssueDate,
+                          ),
+                          AppDatePickerField(
+                            label: 'Geçerlilik',
+                            icon: Icons.event_available_outlined,
+                            value: _validUntil == null
+                                ? null
+                                : DateFormat('dd.MM.yyyy').format(_validUntil!),
+                            onTap: _pickValidUntilDate,
+                            placeholder: 'Tarih seçin',
+                          ),
+                        ],
                       ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Zorunlu alan'
-                          : null,
-                    ),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey(_status),
-                      initialValue: _status,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Durum',
-                        prefixIcon: Icon(Icons.flag_outlined),
+                      AdaptiveFieldRow(
+                        maxColumns: 2,
+                        minItemWidth: 260,
+                        children: [
+                          TextFormField(
+                            controller: _titleCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Teklif Basligi',
+                              prefixIcon: Icon(Icons.title_outlined),
+                            ),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Zorunlu alan'
+                                : null,
+                          ),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(_status),
+                            initialValue: _status,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Durum',
+                              prefixIcon: Icon(Icons.flag_outlined),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'draft',
+                                child: Text('Taslak'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'sent',
+                                child: Text('Gönderildi'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'accepted',
+                                child: Text('Kabul Edildi'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'rejected',
+                                child: Text('Reddedildi'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'expired',
+                                child: Text('Süresi Doldu'),
+                              ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _status = value!),
+                          ),
+                        ],
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'draft', child: Text('Taslak')),
-                        DropdownMenuItem(
-                          value: 'sent',
-                          child: Text('Gönderildi'),
+                      if (selectedCustomer != null)
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5F8FB),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFD8E3EE)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                selectedCustomer.companyName,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if ((selectedCustomer.contactName ?? '')
+                                      .isNotEmpty)
+                                    selectedCustomer.contactName!,
+                                  if ((selectedCustomer.phone ?? '').isNotEmpty)
+                                    selectedCustomer.phone!,
+                                  if ((selectedCustomer.address ?? '')
+                                      .isNotEmpty)
+                                    selectedCustomer.address!,
+                                ].join('  •  '),
+                                style: const TextStyle(
+                                  color: Color(0xFF607085),
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'accepted',
-                          child: Text('Kabul Edildi'),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  AppSectionCard(
+                    icon: Icons.assignment_outlined,
+                    title: 'Kapsam ve Ticari Kosullar',
+                    description:
+                        'Teklif açıklaması, teslimat süresi ve ödeme koşulları belgeyle birlikte kur snapshot notuna da eklenir.',
+                    children: [
+                      TextFormField(
+                        controller: _descCtrl,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Teklif Açıklaması',
+                          alignLabelWithHint: true,
+                          prefixIcon: Icon(Icons.notes_outlined),
                         ),
-                        DropdownMenuItem(
-                          value: 'rejected',
-                          child: Text('Reddedildi'),
+                      ),
+                      AdaptiveFieldRow(
+                        maxColumns: 2,
+                        minItemWidth: 260,
+                        children: [
+                          TextFormField(
+                            controller: _deliveryCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Teslimat Süresi',
+                              prefixIcon: Icon(Icons.local_shipping_outlined),
+                            ),
+                          ),
+                          TextFormField(
+                            controller: _paymentCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Ödeme Koşulları',
+                              prefixIcon: Icon(Icons.payments_outlined),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SwitchListTile.adaptive(
+                        key: const ValueKey('quote_prices_include_vat_switch'),
+                        value: _pricesIncludeVat,
+                        onChanged: (value) =>
+                            setState(() => _pricesIncludeVat = value),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Fiyatlara KDV dahildir'),
+                        subtitle: const Text(
+                          'Çıktı belgesindeki koşul satırına otomatik olarak yansıtılır.',
                         ),
-                        DropdownMenuItem(
-                          value: 'expired',
-                          child: Text('Süresi Doldu'),
+                      ),
+                      SwitchListTile.adaptive(
+                        key: const ValueKey('quote_show_vat_switch'),
+                        value: _showVatInSummary,
+                        onChanged: (value) {
+                          setState(() {
+                            _showVatInSummary = value;
+                            QuoteDocumentService.setQuoteVatVisibility(
+                              widget.quoteId,
+                              value,
+                            );
+                          });
+                        },
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'KDV satırını özette ve çıktıda göster',
                         ),
-                      ],
-                      onChanged: (value) => setState(() => _status = value!),
-                    ),
-                  ],
-                ),
-                if (selectedCustomer != null)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF5F8FB),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFD8E3EE)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                        subtitle: const Text(
+                          'Kapalı olduğunda form özetinde ve PDF çıktısında ayrı KDV satırları gizlenir.',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  AppSectionCard(
+                    icon: Icons.view_list_outlined,
+                    title: 'Teklif Kalemleri',
+                    description:
+                        'Kalem fiyatını kendi para biriminde ve KDV hariç girin. Para birimini değiştirmek tutarı dönüştürmez.',
+                    trailing: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        Text(
-                          selectedCustomer.companyName,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        FilledButton.tonalIcon(
+                          onPressed: _openQuickQuote,
+                          icon: const Icon(Icons.auto_fix_high, size: 18),
+                          label: const Text('Hızlı Teklif'),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if ((selectedCustomer.contactName ?? '').isNotEmpty)
-                              selectedCustomer.contactName!,
-                            if ((selectedCustomer.phone ?? '').isNotEmpty)
-                              selectedCustomer.phone!,
-                            if ((selectedCustomer.address ?? '').isNotEmpty)
-                              selectedCustomer.address!,
-                          ].join('  •  '),
-                          style: const TextStyle(
-                            color: Color(0xFF607085),
-                            height: 1.4,
+                        TextButton.icon(
+                          onPressed: _openTemplates,
+                          icon: const Icon(Icons.folder_open),
+                          label: const Text('Şablondan Ekle'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _saveTemplate,
+                          icon: const Icon(Icons.bookmark_add_outlined),
+                          label: const Text('Şablon Kaydet'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _bulkDiscount,
+                          icon: const Icon(Icons.percent, size: 18),
+                          label: const Text('Toplu İskonto'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _openQuickProductDialog(),
+                          icon: const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 18,
                           ),
+                          label: const Text('Yeni Ürün'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _addItem,
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Kalem Ekle'),
                         ),
                       ],
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.assignment_outlined,
-              title: 'Kapsam ve Ticari Kosullar',
-              description:
-                  'Teklif açıklaması, teslimat süresi ve ödeme koşulları belgeyle birlikte kur snapshot notuna da eklenir.',
-              children: [
-                TextFormField(
-                  controller: _descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Teklif Açıklaması',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.notes_outlined),
-                  ),
-                ),
-                AdaptiveFieldRow(
-                  maxColumns: 2,
-                  minItemWidth: 260,
-                  children: [
-                    TextFormField(
-                      controller: _deliveryCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Teslimat Süresi',
-                        prefixIcon: Icon(Icons.local_shipping_outlined),
+                    children: [
+                      for (final entry in _items.asMap().entries)
+                        _QuoteItemCard(
+                          key: ObjectKey(entry.value),
+                          row: entry.value,
+                          products: products,
+                          canDelete: _items.length > 1,
+                          fmt: _fmt,
+                          exchangeRate: _rowRate(entry.value),
+                          onDelete: () => _removeItem(entry.key),
+                          onMoveUp: entry.key > 0
+                              ? () => _moveItem(entry.key, -1)
+                              : null,
+                          onMoveDown: entry.key < _items.length - 1
+                              ? () => _moveItem(entry.key, 1)
+                              : null,
+                          onChanged: () => setState(() {}),
+                          onQuickCreate: () =>
+                              _openQuickProductDialog(targetRow: entry.value),
+                          onProductSelected: (productId) => _applyProductToRow(
+                            entry.value,
+                            products
+                                .where((item) => item.id == productId)
+                                .firstOrNull,
+                          ),
+                        ),
+                      _SummaryPanel(
+                        fmt: _fmt,
+                        nativeTotals: _buildDraftQuote(null).nativeTotals,
+                        subtotalUsd: _subtotalUsd,
+                        subtotalTry: _subtotalTry,
+                        vatTotalUsd: _vatTotalUsd,
+                        vatTotalTry: _vatTotalTry,
+                        grandTotalUsd: _grandTotalUsd,
+                        grandTotalTry: _grandTotalTry,
+                        showVat: _showVatInSummary,
+                        pricesIncludeVat: _pricesIncludeVat,
                       ),
-                    ),
-                    TextFormField(
-                      controller: _paymentCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Ödeme Koşulları',
-                        prefixIcon: Icon(Icons.payments_outlined),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  AppSectionCard(
+                    icon: Icons.gavel_outlined,
+                    title: 'Ek Kosullar ve Notlar',
+                    description:
+                        'Belgenin alt bölümünde yer alan açıklama ve koşul maddeleri burada tutulur.',
+                    children: [
+                      TextFormField(
+                        controller: _termsCtrl,
+                        maxLines: 5,
+                        decoration: const InputDecoration(
+                          labelText: 'Açıklamalar ve Koşullar',
+                          alignLabelWithHint: true,
+                          prefixIcon: Icon(Icons.rule_folder_outlined),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                SwitchListTile.adaptive(
-                  key: const ValueKey('quote_prices_include_vat_switch'),
-                  value: _pricesIncludeVat,
-                  onChanged: (value) =>
-                      setState(() => _pricesIncludeVat = value),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Fiyatlara KDV dahildir'),
-                  subtitle: const Text(
-                    'Çıktı belgesindeki koşul satırına otomatik olarak yansıtılır.',
+                      TextFormField(
+                        controller: _notesCtrl,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Ek Notlar',
+                          alignLabelWithHint: true,
+                          prefixIcon: Icon(Icons.sticky_note_2_outlined),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                SwitchListTile.adaptive(
-                  key: const ValueKey('quote_show_vat_switch'),
-                  value: _showVatInSummary,
-                  onChanged: (value) {
-                    setState(() {
-                      _showVatInSummary = value;
-                      QuoteDocumentService.setQuoteVatVisibility(
-                        widget.quoteId,
-                        value,
-                      );
-                    });
-                  },
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('KDV satırını özette ve çıktıda göster'),
-                  subtitle: const Text(
-                    'Kapalı olduğunda form özetinde ve PDF çıktısında ayrı KDV satırları gizlenir.',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.view_list_outlined,
-              title: 'Teklif Kalemleri',
-              description:
-                  'Kalem fiyatını kendi para biriminde ve KDV hariç girin. Para birimini değiştirmek tutarı dönüştürmez.',
-              trailing: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: _openQuickQuote,
-                    icon: const Icon(Icons.auto_fix_high, size: 18),
-                    label: const Text('Hızlı Teklif'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _openTemplates,
-                    icon: const Icon(Icons.folder_open),
-                    label: const Text('Şablondan Ekle'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _saveTemplate,
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: const Text('Şablon Kaydet'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _bulkDiscount,
-                    icon: const Icon(Icons.percent, size: 18),
-                    label: const Text('Toplu İskonto'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _openQuickProductDialog(),
-                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                    label: const Text('Yeni Ürün'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _addItem,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Kalem Ekle'),
-                  ),
-                ],
-              ),
-              children: [
-                for (final entry in _items.asMap().entries)
-                  _QuoteItemCard(
-                    key: ObjectKey(entry.value),
-                    row: entry.value,
-                    products: products,
-                    canDelete: _items.length > 1,
-                    fmt: _fmt,
-                    exchangeRate: _rowRate(entry.value),
-                    onDelete: () => _removeItem(entry.key),
-                    onMoveUp: entry.key > 0
-                        ? () => _moveItem(entry.key, -1)
-                        : null,
-                    onMoveDown: entry.key < _items.length - 1
-                        ? () => _moveItem(entry.key, 1)
-                        : null,
-                    onChanged: () => setState(() {}),
-                    onQuickCreate: () =>
-                        _openQuickProductDialog(targetRow: entry.value),
-                    onProductSelected: (productId) => _applyProductToRow(
-                      entry.value,
-                      products
-                          .where((item) => item.id == productId)
-                          .firstOrNull,
-                    ),
-                  ),
-                _SummaryPanel(
-                  fmt: _fmt,
-                  nativeTotals: _buildDraftQuote(null).nativeTotals,
-                  subtotalUsd: _subtotalUsd,
-                  subtotalTry: _subtotalTry,
-                  vatTotalUsd: _vatTotalUsd,
-                  vatTotalTry: _vatTotalTry,
-                  grandTotalUsd: _grandTotalUsd,
-                  grandTotalTry: _grandTotalTry,
-                  showVat: _showVatInSummary,
-                  pricesIncludeVat: _pricesIncludeVat,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.gavel_outlined,
-              title: 'Ek Kosullar ve Notlar',
-              description:
-                  'Belgenin alt bölümünde yer alan açıklama ve koşul maddeleri burada tutulur.',
-              children: [
-                TextFormField(
-                  controller: _termsCtrl,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklamalar ve Koşullar',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.rule_folder_outlined),
-                  ),
-                ),
-                TextFormField(
-                  controller: _notesCtrl,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Ek Notlar',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.sticky_note_2_outlined),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
@@ -1405,9 +1416,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                border: const Border(
-                  top: BorderSide(color: Color(0xFFD8E3EE)),
-                ),
+                border: const Border(top: BorderSide(color: Color(0xFFD8E3EE))),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.04),
@@ -1559,9 +1568,11 @@ class _QuoteItemCard extends StatelessWidget {
             key: ValueKey('currency-${row.currency}'),
             initialValue: row.currency,
             decoration: const InputDecoration(labelText: 'Para Birimi'),
-            items: ['USD', 'EUR', 'TRY']
-                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                .toList(),
+            items: [
+              'USD',
+              'EUR',
+              'TRY',
+            ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
             onChanged: (value) {
               if (value != null) {
                 row.currency = value;

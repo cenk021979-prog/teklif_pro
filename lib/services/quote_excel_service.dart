@@ -91,17 +91,13 @@ class QuoteExcelService {
         ? user!.companyName!.trim()
         : Branding.companyName;
     buffer.writeln('  <row r="$rowIdx">');
-    buffer.writeln(
-      '    ${_cellStr("A$rowIdx", companyName, style: 2)}',
-    );
+    buffer.writeln('    ${_cellStr("A$rowIdx", companyName, style: 2)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
     // Row 2: Document Title
     buffer.writeln('  <row r="$rowIdx">');
-    buffer.writeln(
-      '    ${_cellStr("A$rowIdx", "FİYAT TEKLİFİ", style: 1)}',
-    );
+    buffer.writeln('    ${_cellStr("A$rowIdx", "FİYAT TEKLİFİ", style: 1)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
@@ -168,7 +164,9 @@ class QuoteExcelService {
     buffer.writeln('  <row r="$rowIdx">');
     buffer.writeln('    ${_cellStr("A$rowIdx", "Sıra No", style: 3)}');
     buffer.writeln('    ${_cellStr("B$rowIdx", "Ürün Kodu", style: 3)}');
-    buffer.writeln('    ${_cellStr("C$rowIdx", "Ürün / Hizmet Açıklaması", style: 3)}');
+    buffer.writeln(
+      '    ${_cellStr("C$rowIdx", "Ürün / Hizmet Açıklaması", style: 3)}',
+    );
     buffer.writeln('    ${_cellStr("D$rowIdx", "Miktar", style: 3)}');
     buffer.writeln('    ${_cellStr("E$rowIdx", "Birim", style: 3)}');
     buffer.writeln('    ${_cellStr("F$rowIdx", "Liste Fiyatı", style: 3)}');
@@ -184,15 +182,27 @@ class QuoteExcelService {
       final item = quote.items[i];
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln('    ${_cellNum("A$rowIdx", i + 1, style: 5)}');
-      buffer.writeln('    ${_cellStr("B$rowIdx", item.productCode ?? '', style: 4)}');
+      buffer.writeln(
+        '    ${_cellStr("B$rowIdx", item.productCode ?? '', style: 4)}',
+      );
       buffer.writeln('    ${_cellStr("C$rowIdx", item.description, style: 4)}');
       buffer.writeln('    ${_cellNum("D$rowIdx", item.quantity, style: 5)}');
       buffer.writeln('    ${_cellStr("E$rowIdx", item.unit, style: 4)}');
-      buffer.writeln('    ${_cellNum("F$rowIdx", item.nativeListPrice, style: 6)}');
-      buffer.writeln('    ${_cellNum("G$rowIdx", item.discountRate, style: 5)}');
-      buffer.writeln('    ${_cellNum("H$rowIdx", item.nativeUnitPrice, style: 6)}');
-      buffer.writeln('    ${_cellStr("I$rowIdx", item.priceCurrency, style: 4)}');
-      buffer.writeln('    ${_cellNum("J$rowIdx", item.nativeTotalPrice, style: 6)}');
+      buffer.writeln(
+        '    ${_cellNum("F$rowIdx", item.nativeListPrice, style: 6)}',
+      );
+      buffer.writeln(
+        '    ${_cellNum("G$rowIdx", item.discountRate, style: 5)}',
+      );
+      buffer.writeln(
+        '    ${_cellNum("H$rowIdx", item.nativeUnitPrice, style: 6)}',
+      );
+      buffer.writeln(
+        '    ${_cellStr("I$rowIdx", item.priceCurrency, style: 4)}',
+      );
+      buffer.writeln(
+        '    ${_cellNum("J$rowIdx", item.nativeTotalPrice, style: 6)}',
+      );
       buffer.writeln('  </row>');
       rowIdx++;
     }

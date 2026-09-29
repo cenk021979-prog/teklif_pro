@@ -167,9 +167,9 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Excel oluşturulamadı: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Excel oluşturulamadı: $e')));
       }
     }
   }
