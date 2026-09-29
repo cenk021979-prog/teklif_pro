@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quantity_format.dart';
 import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
 import '../../models/product.dart';
@@ -128,8 +129,8 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       _notesCtrl.text = visit.notes ?? '';
       _techNotesCtrl.text = visit.technicianNotes ?? '';
       _technicianCtrl.text = visit.technicianName ?? '';
-      _laborCtrl.text = visit.laborAmountUsd.toString();
-      _vatCtrl.text = visit.vatRate.toString();
+      _laborCtrl.text = formatQuantityInput(visit.laborAmountUsd);
+      _vatCtrl.text = formatQuantityInput(visit.vatRate);
       if (visit.hasExchangeRate) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: visit.baseCurrency,
@@ -144,14 +145,29 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
         ..addAll(
           visit.items.map(
             (item) => _MaterialRow(
-              codeCtrl: TextEditingController(text: item.productCode ?? ''),
-              nameCtrl: TextEditingController(text: item.materialName),
-              qtyCtrl: TextEditingController(text: item.quantity.toString()),
-              priceCtrl: TextEditingController(
-                text: item.unitPriceUsd.toString(),
+              codeCtrl: TextEditingController(
+                text: Product.cleanCode(item.productCode),
               ),
+              nameCtrl: TextEditingController(
+                text: Product.cleanMaterialName(
+                  item.materialName,
+                  item.productCode,
+                ),
+              ),
+              qtyCtrl: TextEditingController(
+                text: formatQuantityInput(item.quantity),
+              ),
+              priceCtrl: TextEditingController(
+                text: formatQuantityInput(item.unitPriceUsd),
+              ),
+              // Eski kayıtlar SKU, yeniler temiz model kodu taşır.
               selectedProductId: products
-                  .where((product) => product.sku == item.productCode)
+                  .where(
+                    (product) =>
+                        (item.productCode ?? '').isNotEmpty &&
+                        (product.sku == item.productCode ||
+                            product.presentationCode == item.productCode),
+                  )
                   .firstOrNull
                   ?.id,
             ),
@@ -337,8 +353,9 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     setState(() {
       row.selectedProductId = product?.id;
       if (product == null) return;
-      row.codeCtrl.text = product.sku;
-      row.nameCtrl.text = product.name;
+      // TP-019E: satıra dahili SKU değil temiz model kodu ve kısa ad yazılır.
+      row.codeCtrl.text = Product.cleanCode(product.presentationCode);
+      row.nameCtrl.text = product.shortLabel;
       row.priceCtrl.text = _formatProductNumber(product.servicePriceUsd);
     });
   }

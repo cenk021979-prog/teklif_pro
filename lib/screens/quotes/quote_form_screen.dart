@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quantity_format.dart';
 import '../../core/quote_calculation.dart';
 import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
@@ -211,7 +212,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               descCtrl: TextEditingController(
                 text: Product.deduplicateLines([item.description]),
               ),
-              qtyCtrl: TextEditingController(text: item.quantity.toString()),
+              qtyCtrl: TextEditingController(
+                text: formatQuantityInput(item.quantity),
+              ),
               unitCtrl: TextEditingController(text: item.unit),
               priceCtrl: TextEditingController(
                 text: item.nativeListPrice.toString(),

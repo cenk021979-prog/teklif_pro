@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quantity_format.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../widgets/app_bar.dart';
@@ -59,7 +60,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   (item) => _ItemRow(
                     descCtrl: TextEditingController(text: item.description),
                     qtyCtrl: TextEditingController(
-                      text: item.quantity.toString(),
+                      text: formatQuantityInput(item.quantity),
                     ),
                     priceCtrl: TextEditingController(
                       text: item.unitPrice.toString(),

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quantity_format.dart';
 import '../../models/customer.dart';
 import '../../models/invoice.dart';
 import '../../providers/customer_provider.dart';
@@ -290,7 +291,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
-                          _MiniPill('Miktar ${item.quantity}'),
+                          _MiniPill('Miktar ${formatQuantity(item.quantity)}'),
                           _MiniPill(
                             'Birim ${_currency.format(item.unitPrice)} ₺',
                           ),

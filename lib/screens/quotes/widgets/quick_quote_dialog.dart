@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api_exception.dart';
+import '../../../core/quantity_format.dart';
 import '../../../models/product.dart';
 import '../../../models/quick_quote.dart';
 import '../../../services/quick_quote_service.dart';
@@ -756,7 +757,9 @@ class _Selection {
   Product? product;
 
   _Selection(this.line)
-    : quantity = TextEditingController(text: line.quantity.toString()) {
+    : quantity = TextEditingController(
+        text: formatQuantityInput(line.quantity),
+      ) {
     select(
       line.candidates
           .where((p) => p.id == line.recommendedProductId)

@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../core/branding.dart';
+import '../core/quantity_format.dart';
 import '../models/customer.dart';
 import '../models/product.dart';
 import '../models/quote.dart';
@@ -15,7 +16,6 @@ import 'pdf/quote_pdf_style.dart';
 class QuoteDocumentService {
   static final DateFormat _dateFormat = DateFormat('dd.MM.yyyy', 'tr_TR');
   static final NumberFormat _currency = NumberFormat('#,##0.00', 'tr_TR');
-  static final NumberFormat _quantity = NumberFormat('#,##0.##', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
   static pw.ThemeData? _loadedTheme;
 
@@ -1000,7 +1000,7 @@ class QuoteDocumentService {
           children: [
             _numCell('${i + 1}', config, align: pw.TextAlign.center),
             _productCell(item, config),
-            _numCell('${_quantity.format(item.quantity)} ${item.unit}', config),
+            _numCell(formatQuantity(item.quantity, unit: item.unit), config),
             _numCell(
               '${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
               config,

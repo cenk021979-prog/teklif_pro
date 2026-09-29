@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/quantity_format.dart';
 import '../../core/browser_file_download.dart';
 import '../../core/desktop_file_saver.dart';
 import '../../models/customer.dart';
@@ -667,7 +668,9 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                           _MiniPill(
                             'Kod ${QuoteDocumentService.formatProductCode(item.productCode, item.description)}',
                           ),
-                          _MiniPill('Miktar ${item.quantity} ${item.unit}'),
+                          _MiniPill(
+                            'Miktar ${formatQuantity(item.quantity, unit: item.unit)}',
+                          ),
                           _MiniPill(
                             'Birim ${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',
                           ),

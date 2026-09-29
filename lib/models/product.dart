@@ -419,6 +419,33 @@ class Product {
     return parts.isEmpty ? 'Ürün #$id' : parts.join(' · ');
   }
 
+  /// Servis formu ve müşteri belgesi için kısa ad: "Marka Kısa Ad"
+  /// (ör. "Hikvision PoE Switch 4+2"). Kısa ad yoksa temiz model kodu.
+  /// Dahili SKU/hash asla buradan geçmez.
+  String get shortLabel {
+    final identity = _identity;
+    final main = identity.title.isNotEmpty ? identity.title : identity.code;
+    final parts = [identity.brand, main].where((p) => p.isNotEmpty);
+    return parts.isEmpty ? 'Ürün #$id' : parts.join(' ');
+  }
+
+  /// Kayıtlı bir kod metninden kullanıcıya gösterilebilecek model kodu;
+  /// dahili anahtar (`v075|…`, hash) ise boş döner.
+  static String cleanCode(String? raw) {
+    final code = (raw ?? '').trim();
+    if (code.isEmpty) return '';
+    final extracted = _extractCleanTokenFromPipeString(code);
+    if (extracted != null) return extracted;
+    return _isInternalToken(code) ? '' : code;
+  }
+
+  /// Kayıtlı bir malzeme adından dahili satırları atar. Hepsi dahiliyse
+  /// kod içindeki temiz model token'ına, o da yoksa boşa düşer.
+  static String cleanMaterialName(String? name, [String? code]) {
+    final cleaned = deduplicateLines([name]);
+    return cleaned.isNotEmpty ? cleaned : cleanCode(code);
+  }
+
   /// Teklif/kalem açıklaması için tekrarlayan ürün başlığı/açıklama satırlarını tekilleştirir.
   String get quoteDescription =>
       deduplicateLines([displayName ?? name, offerDescription]);

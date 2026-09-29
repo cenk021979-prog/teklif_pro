@@ -1,5 +1,8 @@
 import 'package:intl/intl.dart';
 
+import '../core/quantity_format.dart';
+import 'product.dart';
+
 final NumberFormat _customerTlFormat = NumberFormat('#,##0', 'tr_TR');
 final NumberFormat _internalDecimalFormat = NumberFormat('#,##0.00', 'tr_TR');
 
@@ -43,12 +46,7 @@ class ServiceVisitCustomerItemPricing {
     required this.totalPriceTl,
   });
 
-  String get formattedQuantity {
-    if (quantity == quantity.roundToDouble()) {
-      return quantity.round().toString();
-    }
-    return _internalDecimalFormat.format(quantity);
-  }
+  String get formattedQuantity => formatQuantity(quantity);
 
   String get formattedUnitPriceTl => formatCustomerTl(unitPriceTl);
   String get formattedTotalPriceTl => formatCustomerTl(totalPriceTl);
@@ -147,10 +145,15 @@ class ServiceVisitCustomerPricing {
           : (exchangeRate > 0 ? item.unitPriceUsd * exchangeRate : 0.0);
       final unitTl = rawUnitTry.round();
       final totalTl = (item.quantity * unitTl).round();
+      final name = Product.cleanMaterialName(
+        item.materialName,
+        item.productCode,
+      );
       customerItems.add(
         ServiceVisitCustomerItemPricing(
-          productCode: item.productCode,
-          materialName: item.materialName,
+          productCode: Product.cleanCode(item.productCode),
+          // Eski kayıtlarda dahili SKU/hash müşteri tarafına sızmaz.
+          materialName: name.isEmpty ? '-' : name,
           quantity: item.quantity,
           unitPriceTl: unitTl,
           totalPriceTl: totalTl,
