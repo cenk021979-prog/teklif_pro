@@ -57,3 +57,6 @@ backend/tools/main_dart_js.txt
 
 # Local backups (TP-019K): data copies must never be committed
 /backups/
+
+# Launcher logs (TP-019L)
+/logs/

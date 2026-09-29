@@ -6,7 +6,7 @@ servisler ve cari kaybolur. Yedek bu yüzden otomatiktir.
 
 ## Ne zaman alınır?
 
-`TeklifPro.bat` (`launcher	eklif_pro_launcher.ps1`) programı her açtığında
+`TeklifPro.bat` (`launcher\teklif_pro_launcher.ps1`) programı her açtığında
 `backend/tools/backup.py run` çalışır. Günde en çok bir kopya alınır; aynı gün
 tekrar açmak yeni kopya üretmez.
 

@@ -54,6 +54,9 @@ NAME_RE = {
     "pre_restore": re.compile(r"^pre_restore_\d{8}_\d{6}\.db\.gz$"),
     "code": re.compile(r"^teklif_pro_code_\d{8}_\d{6}\.bundle$"),
 }
+# Başlatıcı bu kodu görünce sunucuyu açmaz: veritabanı yok/yanlışsa SQLite
+# boş bir dosya yaratır ve kullanıcı boş bir programla karşılaşırdı.
+EXIT_CONFIG = 3
 COUNT_TABLES = ("customers", "products", "quotes", "service_visits", "accounting_approvals")
 
 
@@ -68,7 +71,8 @@ def resolve_db_path() -> Path:
                 if line.strip().startswith("DATABASE_URL="):
                     url = line.split("=", 1)[1].strip()
     if not url or not url.startswith("sqlite"):
-        raise SystemExit("DATABASE_URL SQLite değil ya da bulunamadı.")
+        print("DATABASE_URL SQLite değil ya da bulunamadı.", file=sys.stderr)
+        raise SystemExit(EXIT_CONFIG)
     raw = url.split(":///", 1)[1]
     path = Path(raw)
     return path if path.is_absolute() else (BACKEND_DIR / path)
@@ -171,7 +175,8 @@ def run(root: Path, db_path: Path, today: dt.date | None = None,
     today = today or dt.date.today()
     ensure_root(root)
     if not db_path.exists():
-        raise SystemExit(f"Veritabanı bulunamadı: {db_path}")
+        print(f"Veritabanı bulunamadı: {db_path}", file=sys.stderr)
+        raise SystemExit(EXIT_CONFIG)
     iso = today.isocalendar()
     names = {
         "daily": f"teklif_pro_{today:%Y-%m-%d}.db.gz",
