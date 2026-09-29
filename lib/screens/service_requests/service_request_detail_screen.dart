@@ -8,6 +8,7 @@ import '../../models/service_request.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/service_request_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -86,12 +87,10 @@ class _ServiceRequestDetailScreenState
 
     if (request == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Talep Bulunamadı'),
+        appBar: const AppOperationAppBar(
+          title: 'Talep Bulunamadı',
+          parentTitle: 'Servis Talepleri',
+          parentRoute: '/service-requests',
         ),
         body: const Center(
           child: Text(
@@ -103,12 +102,10 @@ class _ServiceRequestDetailScreenState
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(request.title),
+      appBar: AppOperationAppBar(
+        title: request.title,
+        parentTitle: 'Servis Talepleri',
+        parentRoute: '/service-requests',
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),

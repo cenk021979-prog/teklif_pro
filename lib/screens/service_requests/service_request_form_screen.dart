@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/customer_provider.dart';
 import '../../providers/service_request_provider.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 
 class ServiceRequestFormScreen extends StatefulWidget {
@@ -123,8 +124,10 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
     final customers = context.watch<CustomerProvider>().items;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEdit ? 'Talebi Düzenle' : 'Yeni Servis Talebi'),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Talebi Düzenle' : 'Yeni Servis Talebi',
+        parentTitle: 'Servis Talepleri',
+        parentRoute: '/service-requests',
       ),
       body: Form(
         key: _formKey,

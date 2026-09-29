@@ -9,6 +9,7 @@ import '../../models/invoice.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -94,12 +95,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
     if (invoice == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Fatura Bulunamadı'),
+        appBar: const AppOperationAppBar(
+          title: 'Fatura Bulunamadı',
+          parentTitle: 'Faturalar',
+          parentRoute: '/invoices',
         ),
         body: const Center(
           child: Text(
@@ -111,12 +110,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(invoice.title),
+      appBar: AppOperationAppBar(
+        title: invoice.title,
+        parentTitle: 'Faturalar',
+        parentRoute: '/invoices',
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),

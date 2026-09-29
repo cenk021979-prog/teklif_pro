@@ -9,6 +9,7 @@ import '../../models/customer.dart';
 import '../../models/visit.dart';
 import '../../services/accounting_service.dart';
 import '../../services/customer_service.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -158,8 +159,8 @@ class _AccountingScreenState extends State<AccountingScreen> {
     length: 3,
     child: Scaffold(
       drawer: const AppDrawer(currentRoute: '/accounting'),
-      appBar: AppBar(
-        title: const Text('Muhasebe'),
+      appBar: AppOperationAppBar(
+        title: 'Muhasebe',
         actions: [
           IconButton(
             tooltip: 'Yenile',

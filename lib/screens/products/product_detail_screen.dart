@@ -8,6 +8,7 @@ import '../../models/product.dart';
 import '../../providers/product_provider.dart';
 import '../../widgets/products/product_image.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -80,12 +81,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
     if (product == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Ürün Bulunamadı'),
+        appBar: const AppOperationAppBar(
+          title: 'Ürün Bulunamadı',
+          parentTitle: 'Ürünler',
+          parentRoute: '/products',
         ),
         body: const Center(
           child: Text(
@@ -97,12 +96,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(product.catalogHeadline),
+      appBar: AppOperationAppBar(
+        title: product.catalogHeadline,
+        parentTitle: 'Ürünler',
+        parentRoute: '/products',
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
@@ -209,7 +206,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 runSpacing: 16,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  ProductImage(product: product, size: 160, showPlaceholder: false),
+                  ProductImage(
+                    product: product,
+                    size: 160,
+                    showPlaceholder: false,
+                  ),
                   if (product.catalogName != product.name)
                     _InfoPanel(label: 'Model / Ürün Adı', value: product.name),
                   if ((product.supplier ?? '').isNotEmpty)

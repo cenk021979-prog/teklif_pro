@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_theme.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/invoice_provider.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -156,7 +157,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     final customers = context.watch<CustomerProvider>().items;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Faturayı Düzenle' : 'Yeni Fatura')),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Faturayı Düzenle' : 'Yeni Fatura',
+        parentTitle: 'Faturalar',
+        parentRoute: '/invoices',
+      ),
       body: Form(
         key: _formKey,
         child: AppScrollableBody(

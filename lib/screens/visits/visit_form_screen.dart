@@ -11,6 +11,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 
@@ -362,8 +363,10 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
     if (customerProvider.loading && customers.isEmpty) {
       return Scaffold(
-        appBar: AppBar(
-          title: Text(_isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu'),
+        appBar: AppOperationAppBar(
+          title: _isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu',
+          parentTitle: 'Servisler',
+          parentRoute: '/visits',
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -371,7 +374,11 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
     if (!_isEdit && customers.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Yeni Servis Formu')),
+        appBar: const AppOperationAppBar(
+          title: 'Yeni Servis Formu',
+          parentTitle: 'Servisler',
+          parentRoute: '/visits',
+        ),
         body: AppScrollableBody(
           maxWidth: 920,
           children: [
@@ -402,8 +409,10 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu'),
+      appBar: AppOperationAppBar(
+        title: _isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu',
+        parentTitle: 'Servisler',
+        parentRoute: '/visits',
       ),
       body: Form(
         key: _formKey,

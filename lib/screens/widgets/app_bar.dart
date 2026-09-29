@@ -106,8 +106,17 @@ class AppOperationAppBar extends StatelessWidget
         ],
       ),
       actions: [
-        if (showHomeAction && parentRoute != '/panel' && !compact)
+        // Dar pencerede bile en az bir ev ikonu görünür kalır.
+        if (showHomeAction && compact)
+          IconButton(
+            key: const ValueKey('app_bar_home'),
+            onPressed: () => _goTo(context, '/panel'),
+            icon: const Icon(Icons.home_outlined),
+            tooltip: 'Ana Panel',
+          )
+        else if (showHomeAction && parentRoute != '/panel')
           TextButton.icon(
+            key: const ValueKey('app_bar_home'),
             onPressed: () => _goTo(context, '/panel'),
             icon: const Icon(Icons.grid_view_rounded, size: 16),
             label: const Text('Ana Panel'),
@@ -119,8 +128,9 @@ class AppOperationAppBar extends StatelessWidget
               ),
             ),
           )
-        else if (showHomeAction && !compact)
+        else if (showHomeAction)
           FilledButton.tonalIcon(
+            key: const ValueKey('app_bar_home'),
             onPressed: () => _goTo(context, '/panel'),
             icon: const Icon(Icons.grid_view_rounded, size: 16),
             label: const Text('Ana Panel'),

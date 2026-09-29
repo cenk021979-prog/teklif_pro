@@ -9,6 +9,7 @@ import '../../models/visit.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../widgets/action_menu_row.dart';
+import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'visit_ui_actions.dart';
@@ -116,16 +117,14 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
 
     if (visit == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Servis Formu Bulunamadi'),
+        appBar: const AppOperationAppBar(
+          title: 'Servis Formu Bulunamadı',
+          parentTitle: 'Servisler',
+          parentRoute: '/visits',
         ),
         body: const Center(
           child: Text(
-            'Servis formu bulunamadi',
+            'Servis formu bulunamadı',
             style: TextStyle(color: AppTheme.textMedium),
           ),
         ),
@@ -138,12 +137,10 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
         : '%${visit.vatRate}';
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          onPressed: _goBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: Text(visit.serviceCode ?? 'Servis Formu'),
+      appBar: AppOperationAppBar(
+        title: visit.serviceCode ?? 'Servis Formu',
+        parentTitle: 'Servisler',
+        parentRoute: '/visits',
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
@@ -359,10 +356,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                       pricing.formattedMaterialTotalTl,
                     ),
                     const SizedBox(height: 8),
-                    _SummaryRow(
-                      'İşçilik (TL)',
-                      pricing.formattedLaborAmountTl,
-                    ),
+                    _SummaryRow('İşçilik (TL)', pricing.formattedLaborAmountTl),
                     const SizedBox(height: 8),
                     _SummaryRow('KDV (TL)', pricing.formattedVatTotalTl),
                     const SizedBox(height: 8),

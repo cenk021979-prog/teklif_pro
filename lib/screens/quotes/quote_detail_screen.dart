@@ -245,12 +245,10 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
 
     if (quote == null) {
       return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            onPressed: _goBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text('Teklif Bulunamadı'),
+        appBar: const AppOperationAppBar(
+          title: 'Teklif Bulunamadı',
+          parentTitle: 'Teklifler',
+          parentRoute: '/quotes',
         ),
         body: const Center(
           child: Text(
