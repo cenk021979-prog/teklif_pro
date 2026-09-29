@@ -52,10 +52,10 @@ Widget createTestApp({
   required Widget child,
   required ProductProvider productProvider,
 }) {
-  return MaterialApp(
-    home: ChangeNotifierProvider<ProductProvider>.value(
-      value: productProvider,
-      child: Scaffold(body: child),
+  return ChangeNotifierProvider<ProductProvider>.value(
+    value: productProvider,
+    child: MaterialApp(
+      home: Scaffold(body: child),
     ),
   );
 }
@@ -207,10 +207,10 @@ void main() {
         Product? poppedResult = _makeProduct();
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: ChangeNotifierProvider<ProductProvider>.value(
-              value: provider,
-              child: Builder(
+          ChangeNotifierProvider<ProductProvider>.value(
+            value: provider,
+            child: MaterialApp(
+              home: Builder(
                 builder: (context) {
                   return ElevatedButton(
                     onPressed: () async {
@@ -284,6 +284,7 @@ void main() {
         expect(find.text('Kayıtlı benzer ürün bulundu'), findsOneWidget);
         expect(find.text('Yine de Yeni Oluştur'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Yine de Yeni Oluştur'));
         await tester.tap(find.text('Yine de Yeni Oluştur'));
         await tester.pumpAndSettle();
 
@@ -300,10 +301,10 @@ void main() {
         Product? poppedResult;
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: ChangeNotifierProvider<ProductProvider>.value(
-              value: provider,
-              child: Builder(
+          ChangeNotifierProvider<ProductProvider>.value(
+            value: provider,
+            child: MaterialApp(
+              home: Builder(
                 builder: (context) {
                   return ElevatedButton(
                     onPressed: () async {

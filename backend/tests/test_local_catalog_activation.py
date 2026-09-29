@@ -26,6 +26,13 @@ from app.main import create_app
 
 DB_PATH = Path(__file__).resolve().parent.parent / "dev_teklif_pro.db"
 
+# dev_teklif_pro.db git'te izlenmez (*.db). Taze bir checkout'ta yerel katalog DB'si yoktur;
+# bu ortam-dogrulama testleri o durumda hata vermek yerine acik nedenle atlanir.
+pytestmark = pytest.mark.skipif(
+    not DB_PATH.exists(),
+    reason="Yerel dev_teklif_pro.db yok (git'te izlenmez); yerel katalog dogrulamasi atlandi",
+)
+
 
 @pytest.fixture(scope="module")
 def sqlite_conn():

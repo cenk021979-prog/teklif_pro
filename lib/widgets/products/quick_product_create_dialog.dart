@@ -352,8 +352,10 @@ class _QuickProductCreateDialogState extends State<QuickProductCreateDialog> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
@@ -377,7 +379,6 @@ class _QuickProductCreateDialogState extends State<QuickProductCreateDialog> {
                                 style: TextStyle(fontSize: 12),
                               ),
                             ),
-                            const SizedBox(width: 8),
                             TextButton(
                               onPressed: () {
                                 setState(() {

@@ -1332,12 +1332,14 @@ class _TechnicalShowcase extends StatelessWidget {
             children: [
               Icon(Icons.precision_manufacturing_outlined, color: Colors.white, size: 22),
               SizedBox(width: 10),
-              Text(
-                'Saha Teslim Standardı',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
+              Expanded(
+                child: Text(
+                  'Saha Teslim Standardı',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],
@@ -1365,9 +1367,21 @@ class _TechnicalRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+          Expanded(
+            flex: 2,
+            child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 3,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
         ],
       ),
     );
