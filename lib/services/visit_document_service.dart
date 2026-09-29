@@ -9,13 +9,112 @@ import '../models/user.dart';
 import '../models/visit.dart';
 
 class VisitDocumentService {
-  static final DateFormat _dateFormat = DateFormat('dd.MM.yyyy', 'tr_TR');
   static final DateFormat _dateTimeFormat = DateFormat(
     'dd.MM.yyyy HH:mm',
     'tr_TR',
   );
-  static final NumberFormat _currency = NumberFormat('#,##0.00', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
+
+  static List<String> itemTableHeaders() => const [
+    'No',
+    'Kod',
+    'Malzeme / Hizmet',
+    'Miktar',
+    'Birim TL',
+    'Toplam TL',
+  ];
+
+  static List<(String, String)> headerInfoRows(ServiceVisit visit) => [
+    ('Form Tarihi', _formatDateTime(visit.scheduledDate)),
+    ('Servis No', visit.serviceCode ?? '-'),
+    ('Durum', visit.statusLabel.isEmpty ? '-' : visit.statusLabel),
+    (
+      'Ücret Durumu',
+      visit.chargeTypeLabel.isEmpty ? '-' : visit.chargeTypeLabel,
+    ),
+  ];
+
+  static List<String> conditionLines(ServiceVisit visit) => [
+    'Servis ve malzeme bedelleri Türk Lirası (TL) cinsindendir.',
+    if ((visit.notes ?? '').trim().isNotEmpty) visit.notes!.trim(),
+    if ((visit.technicianNotes ?? '').trim().isNotEmpty)
+      'Teknisyen notu: ${visit.technicianNotes!.trim()}',
+  ];
+
+  static List<(String, String)> summaryRows(ServiceVisit visit) {
+    final pricing = visit.customerPricing;
+    return [
+      ('Malzeme (TL)', pricing.formattedMaterialTotalTl),
+      ('İşçilik (TL)', pricing.formattedLaborAmountTl),
+      ('KDV (TL)', pricing.formattedVatTotalTl),
+      ('Genel Toplam (TL)', pricing.formattedGrandTotalTl),
+    ];
+  }
+
+  static List<String> collectDocumentVisibleStrings({
+    required ServiceVisit visit,
+    required Customer? customer,
+    required User? user,
+  }) {
+    final pricing = visit.customerPricing;
+    final companyName = (user?.companyName?.trim().isNotEmpty ?? false)
+        ? user!.companyName!.trim()
+        : Branding.companyName;
+    final companyContact = user?.fullName ?? 'Firma Yetkilisi';
+    final companyPhone = user?.phone ?? Branding.companyPhoneDisplay;
+    final companyEmail = user?.email ?? '';
+
+    final customerCompany =
+        visit.customerCompanyName ?? customer?.companyName ?? '-';
+    final customerContact =
+        visit.customerContactName ?? customer?.contactName ?? '-';
+    final customerPhone = visit.customerPhone ?? customer?.phone ?? '-';
+    final customerAddress = visit.customerAddress ?? customer?.address ?? '-';
+
+    return [
+      companyName,
+      companyContact,
+      if (companyPhone.isNotEmpty) 'Tel: $companyPhone',
+      if (companyEmail.isNotEmpty) 'E-posta: $companyEmail',
+      for (final row in headerInfoRows(visit)) ...['${row.$1}:', row.$2],
+      'Firma Bilgileri',
+      'Firma Adı',
+      customerCompany,
+      'Yetkili',
+      customerContact,
+      'Telefon',
+      customerPhone,
+      'Adres',
+      customerAddress,
+      'Servis Bilgileri',
+      'Teknisyen',
+      (visit.technicianName ?? '').trim().isEmpty
+          ? '-'
+          : visit.technicianName!.trim(),
+      'Gerçekleşen',
+      visit.actualDate == null ? '-' : _formatDateTime(visit.actualDate!),
+      'Şikayet / Talep',
+      (visit.complaint ?? '').trim().isEmpty ? '-' : visit.complaint!.trim(),
+      ...itemTableHeaders(),
+      if (pricing.items.isEmpty)
+        'Malzeme kalemi bulunmuyor'
+      else
+        for (var i = 0; i < pricing.items.length; i++) ...[
+          '${i + 1}',
+          pricing.items[i].productCode ?? '-',
+          pricing.items[i].materialName,
+          pricing.items[i].formattedQuantity,
+          pricing.items[i].formattedUnitPriceTl,
+          pricing.items[i].formattedTotalPriceTl,
+        ],
+      'Açıklamalar ve Notlar',
+      ...conditionLines(visit),
+      for (final row in summaryRows(visit)) ...[row.$1, row.$2],
+      'Servis Personeli',
+      'Müşteri Onayı',
+      'İmza / Kaşe',
+    ];
+  }
 
   static Future<Uint8List> buildVisitPdf({
     required ServiceVisit visit,
@@ -26,6 +125,7 @@ class VisitDocumentService {
     final logoBytes = await rootBundle.load(Branding.logoAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
     final theme = await _loadTheme();
+    final pricing = visit.customerPricing;
 
     final companyName = (user?.companyName?.trim().isNotEmpty ?? false)
         ? user!.companyName!.trim()
@@ -100,7 +200,6 @@ class VisitDocumentService {
                                 'E-posta: $companyEmail',
                                 style: const pw.TextStyle(fontSize: 10),
                               ),
-
                           ],
                         ),
                       ),
@@ -118,27 +217,8 @@ class VisitDocumentService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        _infoRow(
-                          'Form Tarihi',
-                          _formatDateTime(visit.scheduledDate),
-                        ),
-                        _infoRow('Servis No', visit.serviceCode ?? '-'),
-                        _infoRow(
-                          'Durum',
-                          visit.statusLabel.isEmpty ? '-' : visit.statusLabel,
-                        ),
-                        _infoRow(
-                          'TCMB USD/TRY',
-                          visit.hasExchangeRate
-                              ? _currency.format(visit.exchangeRate!)
-                              : '-',
-                        ),
-                        _infoRow(
-                          'Kur Tarihi',
-                          visit.exchangeRateDate == null
-                              ? '-'
-                              : _formatDate(visit.exchangeRateDate!),
-                        ),
+                        for (final row in headerInfoRows(visit))
+                          _infoRow(row.$1, row.$2),
                       ],
                     ),
                   ),
@@ -172,7 +252,9 @@ class VisitDocumentService {
               ),
               _tableTextRow(
                 'Gerçekleşen',
-                visit.actualDate == null ? '-' : _formatDateTime(visit.actualDate!),
+                visit.actualDate == null
+                    ? '-'
+                    : _formatDateTime(visit.actualDate!),
               ),
               _tableTextRow(
                 'Şikayet / Talep',
@@ -183,7 +265,7 @@ class VisitDocumentService {
             ],
           ),
           pw.SizedBox(height: 14),
-          _buildItemsTable(visit.items),
+          _buildItemsTable(pricing.items),
           pw.SizedBox(height: 14),
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -203,22 +285,8 @@ class VisitDocumentService {
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          _conditionLine(
-                            'Malzeme ve işçilik fiyatları USD ve KDV hariç tutulur.',
-                          ),
-                          _conditionLine(
-                            'TL karşılıkları belgeye uygulanan TCMB USD/TRY kuru ile snapshot olarak yazılır.',
-                          ),
-                          if ((visit.exchangeRateSource ?? '').trim().isNotEmpty)
-                            _conditionLine(
-                              'Uygulanan kur kaynağı: ${visit.exchangeRateSource}.',
-                            ),
-                          if ((visit.notes ?? '').trim().isNotEmpty)
-                            _conditionLine(visit.notes!.trim()),
-                          if ((visit.technicianNotes ?? '').trim().isNotEmpty)
-                            _conditionLine(
-                              'Teknisyen notu: ${visit.technicianNotes!.trim()}',
-                            ),
+                          for (final line in conditionLines(visit))
+                            _conditionLine(line),
                         ],
                       ),
                     ),
@@ -232,31 +300,17 @@ class VisitDocumentService {
                   border: pw.TableBorder.all(color: PdfColors.grey600),
                   children: [
                     _summaryRow(
-                      'Malzeme (USD)',
-                      visit.materialTotalUsd,
-                      currency: 'USD',
+                      'Malzeme (TL)',
+                      pricing.formattedMaterialTotalTl,
                     ),
-                    _summaryRow('Malzeme (TL)', visit.materialTotal),
                     _summaryRow(
-                      'İşçilik (USD)',
-                      visit.laborAmountUsd,
-                      currency: 'USD',
+                      'İşçilik (TL)',
+                      pricing.formattedLaborAmountTl,
                     ),
-                    _summaryRow('İşçilik (TL)', visit.laborAmount),
-                    _summaryRow(
-                      'KDV (USD)',
-                      visit.vatTotalUsd,
-                      currency: 'USD',
-                    ),
-                    _summaryRow('KDV (TL)', visit.vatTotal),
-                    _summaryRow(
-                      'Genel Toplam (USD)',
-                      visit.grandTotalUsd,
-                      currency: 'USD',
-                    ),
+                    _summaryRow('KDV (TL)', pricing.formattedVatTotalTl),
                     _summaryRow(
                       'Genel Toplam (TL)',
-                      visit.grandTotal,
+                      pricing.formattedGrandTotalTl,
                       highlighted: true,
                     ),
                   ],
@@ -291,19 +345,14 @@ class VisitDocumentService {
     }();
   }
 
-  static pw.Widget _buildItemsTable(List<ServiceVisitItem> items) {
+  static pw.Widget _buildItemsTable(
+    List<ServiceVisitCustomerItemPricing> items,
+  ) {
     final rows = <pw.TableRow>[
       pw.TableRow(
         decoration: pw.BoxDecoration(color: const PdfColor.fromInt(0xFF1F5EA8)),
         children: [
-          _headerCell('No'),
-          _headerCell('Kod'),
-          _headerCell('Malzeme / Hizmet'),
-          _headerCell('Miktar'),
-          _headerCell('Birim USD'),
-          _headerCell('Birim TL'),
-          _headerCell('Toplam USD'),
-          _headerCell('Toplam TL'),
+          for (final header in itemTableHeaders()) _headerCell(header),
         ],
       ),
     ];
@@ -316,23 +365,9 @@ class VisitDocumentService {
             _cell('${i + 1}', align: pw.TextAlign.center),
             _cell(item.productCode ?? '-', align: pw.TextAlign.center),
             _cell(item.materialName),
-            _cell(_currency.format(item.quantity), align: pw.TextAlign.center),
-            _cell(
-              '${_currency.format(item.unitPriceUsd)} USD',
-              align: pw.TextAlign.right,
-            ),
-            _cell(
-              '${_currency.format(item.unitPrice)} TL',
-              align: pw.TextAlign.right,
-            ),
-            _cell(
-              '${_currency.format(item.totalPriceUsd)} USD',
-              align: pw.TextAlign.right,
-            ),
-            _cell(
-              '${_currency.format(item.totalPrice)} TL',
-              align: pw.TextAlign.right,
-            ),
+            _cell(item.formattedQuantity, align: pw.TextAlign.center),
+            _cell(item.formattedUnitPriceTl, align: pw.TextAlign.right),
+            _cell(item.formattedTotalPriceTl, align: pw.TextAlign.right),
           ],
         ),
       );
@@ -348,8 +383,6 @@ class VisitDocumentService {
             _cell('-', align: pw.TextAlign.center),
             _cell('-', align: pw.TextAlign.right),
             _cell('-', align: pw.TextAlign.right),
-            _cell('-', align: pw.TextAlign.right),
-            _cell('-', align: pw.TextAlign.right),
           ],
         ),
       );
@@ -358,13 +391,11 @@ class VisitDocumentService {
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.grey600),
       columnWidths: {
-        0: const pw.FixedColumnWidth(24),
-        1: const pw.FixedColumnWidth(54),
-        3: const pw.FixedColumnWidth(48),
-        4: const pw.FixedColumnWidth(58),
-        5: const pw.FixedColumnWidth(58),
-        6: const pw.FixedColumnWidth(62),
-        7: const pw.FixedColumnWidth(62),
+        0: const pw.FixedColumnWidth(28),
+        1: const pw.FixedColumnWidth(64),
+        3: const pw.FixedColumnWidth(54),
+        4: const pw.FixedColumnWidth(76),
+        5: const pw.FixedColumnWidth(80),
       },
       children: rows,
     );
@@ -385,9 +416,8 @@ class VisitDocumentService {
 
   static pw.TableRow _summaryRow(
     String label,
-    double value, {
+    String formattedValue, {
     bool highlighted = false,
-    String currency = 'TRY',
   }) => pw.TableRow(
     decoration: highlighted
         ? pw.BoxDecoration(color: const PdfColor.fromInt(0xFF1F5EA8))
@@ -399,7 +429,7 @@ class VisitDocumentService {
         textColor: highlighted ? PdfColors.white : PdfColors.black,
       ),
       _cell(
-        '${_currency.format(value)} ${currency == 'USD' ? 'USD' : 'TL'}',
+        formattedValue,
         align: pw.TextAlign.right,
         bold: true,
         textColor: highlighted ? PdfColors.white : PdfColors.black,
@@ -434,13 +464,15 @@ class VisitDocumentService {
     child: pw.Row(
       children: [
         pw.SizedBox(
-          width: 60,
+          width: 72,
           child: pw.Text(
             '$label:',
             style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
           ),
         ),
-        pw.Expanded(child: pw.Text(value, style: const pw.TextStyle(fontSize: 10))),
+        pw.Expanded(
+          child: pw.Text(value, style: const pw.TextStyle(fontSize: 10)),
+        ),
       ],
     ),
   );
@@ -476,7 +508,6 @@ class VisitDocumentService {
     ),
   );
 
-  static String _formatDate(DateTime value) => _dateFormat.format(value);
-
-  static String _formatDateTime(DateTime value) => _dateTimeFormat.format(value);
+  static String _formatDateTime(DateTime value) =>
+      _dateTimeFormat.format(value);
 }

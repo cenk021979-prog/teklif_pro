@@ -94,6 +94,9 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
             .firstOrNull;
         if (visit != null) {
           _bindVisit(visit, productProvider.items);
+          if (!visit.hasExchangeRate) {
+            await _loadExchangeRate();
+          }
         } else {
           await _loadExchangeRate();
         }
@@ -117,12 +120,12 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       _technicianCtrl.text = visit.technicianName ?? '';
       _laborCtrl.text = visit.laborAmountUsd.toString();
       _vatCtrl.text = visit.vatRate.toString();
-      if (visit.hasExchangeRate && visit.exchangeRateDate != null) {
+      if (visit.hasExchangeRate) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: visit.baseCurrency,
           quoteCurrency: visit.displayCurrency,
           rate: visit.exchangeRate!,
-          rateDate: visit.exchangeRateDate!,
+          rateDate: visit.exchangeRateDate ?? visit.scheduledDate,
           source: visit.exchangeRateSource ?? 'TCMB',
         );
       }
@@ -731,6 +734,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                 ),
                 _VisitSummaryCard(
                   fmt: _fmt,
+                  exchangeRate: _activeRate,
                   materialTotalUsd: _materialTotalUsd,
                   materialTotalTry: _materialTotalTry,
                   laborAmountUsd: _laborAmountUsd,
@@ -816,6 +820,8 @@ class _MaterialCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rowTry = row.totalPriceTry(exchangeRate);
+    final rowCustomerTl = roundToNearest50TL(rowTry);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -881,8 +887,8 @@ class _MaterialCard extends StatelessWidget {
                   ),
                   child: Text(
                     exchangeRate > 0
-                        ? 'Toplam: ${fmt.format(row.totalPriceUsd)} USD  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
-                        : 'Toplam: ${fmt.format(row.totalPriceUsd)} USD',
+                        ? 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD  •  Kur: ${fmt.format(exchangeRate)}  •  Müşteri: ${formatCustomerTl(rowCustomerTl)}'
+                        : 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD',
                     style: const TextStyle(
                       color: Color(0xFF1F5EA8),
                       fontSize: 13,
@@ -1005,6 +1011,7 @@ class _MaterialCard extends StatelessWidget {
 
 class _VisitSummaryCard extends StatelessWidget {
   final NumberFormat fmt;
+  final double exchangeRate;
   final double materialTotalUsd;
   final double materialTotalTry;
   final double laborAmountUsd;
@@ -1016,6 +1023,7 @@ class _VisitSummaryCard extends StatelessWidget {
 
   const _VisitSummaryCard({
     required this.fmt,
+    required this.exchangeRate,
     required this.materialTotalUsd,
     required this.materialTotalTry,
     required this.laborAmountUsd,
@@ -1028,6 +1036,16 @@ class _VisitSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final customerTotalTl = roundToNearest50TL(grandTotalTry);
+    final internalPricing = ServiceVisitInternalPricing(
+      sourceUsd: grandTotalUsd,
+      exchangeRate: exchangeRate > 0 ? exchangeRate : null,
+      exchangeRateDate: null,
+      exchangeRateSource: null,
+      rawGrandTotalTry: grandTotalTry,
+      customerGrandTotalTl: customerTotalTl,
+    );
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -1035,6 +1053,7 @@ class _VisitSummaryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _row('Malzeme Toplamı (USD)', materialTotalUsd, currency: 'USD'),
           const SizedBox(height: 8),
@@ -1049,8 +1068,69 @@ class _VisitSummaryCard extends StatelessWidget {
           _row('KDV (TL)', vatTotalTry),
           const Divider(height: 24),
           _row('Genel Toplam (USD)', grandTotalUsd, currency: 'USD'),
+          const SizedBox(height: 8),
+          _row('Hesaplanan Ham Toplam (TL)', grandTotalTry),
           const Divider(height: 24),
-          _row('Genel Toplam (TL)', grandTotalTry, highlighted: true),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Müşteri Servis Tutarı (TL)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF17304C),
+                  ),
+                ),
+              ),
+              Text(
+                formatCustomerTl(customerTotalTl),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1F5EA8),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFD8E3EE)),
+            ),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                Text(
+                  internalPricing.formattedSourceUsd,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textMedium,
+                  ),
+                ),
+                Text(
+                  internalPricing.formattedExchangeRate,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textMedium,
+                  ),
+                ),
+                Text(
+                  internalPricing.formattedCustomerTl,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

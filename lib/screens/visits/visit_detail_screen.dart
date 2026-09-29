@@ -23,8 +23,6 @@ class VisitDetailScreen extends StatefulWidget {
 }
 
 class _VisitDetailScreenState extends State<VisitDetailScreen> {
-  final _currency = NumberFormat('#,##0.00', 'tr_TR');
-
   @override
   void initState() {
     super.initState();
@@ -134,6 +132,11 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
       );
     }
 
+    final pricing = visit.customerPricing;
+    final vatRateDisplay = visit.vatRate == visit.vatRate.roundToDouble()
+        ? '%${visit.vatRate.round()}'
+        : '%${visit.vatRate}';
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -189,7 +192,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
             icon: Icons.build_circle_outlined,
             title: _customerName(customerProvider.items, visit.customerId),
             subtitle:
-                '${visit.serviceCode ?? 'Servis belgesi'} için operasyon ve maliyet özeti',
+                '${visit.serviceCode ?? 'Servis belgesi'} için müşteri servis ve tutar özeti',
             supporting: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -204,11 +207,11 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   children: [
                     AppIntroStatCard(
                       label: 'Toplam TL',
-                      value: '${_currency.format(visit.grandTotal)} TL',
+                      value: pricing.formattedGrandTotalTl,
                     ),
                     AppIntroStatCard(
-                      label: 'Toplam USD',
-                      value: '${_currency.format(visit.grandTotalUsd)} USD',
+                      label: 'Ücret Durumu',
+                      value: visit.chargeTypeLabel,
                     ),
                   ],
                 ),
@@ -288,33 +291,18 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   ),
                   _InfoPanel(label: 'Durum', value: visit.statusLabel),
                   _InfoPanel(
+                    label: 'Ücret Durumu',
+                    value: visit.chargeTypeLabel,
+                  ),
+                  _InfoPanel(
                     label: 'Teknik Personel',
                     value: visit.technicianName ?? '-',
                   ),
                   _InfoPanel(
                     label: 'Toplam TL',
-                    value: '${_currency.format(visit.grandTotal)} TL',
+                    value: pricing.formattedGrandTotalTl,
                   ),
-                  _InfoPanel(label: 'KDV Orani', value: '%${visit.vatRate}'),
-                  _InfoPanel(
-                    label: 'Toplam USD',
-                    value: '${_currency.format(visit.grandTotalUsd)} USD',
-                  ),
-                  _InfoPanel(
-                    label: 'TCMB USD/TRY',
-                    value: visit.hasExchangeRate
-                        ? _currency.format(visit.exchangeRate!)
-                        : '-',
-                  ),
-                  _InfoPanel(
-                    label: 'Kur Tarihi',
-                    value: visit.exchangeRateDate == null
-                        ? '-'
-                        : DateFormat(
-                            'dd.MM.yyyy',
-                            'tr_TR',
-                          ).format(visit.exchangeRateDate!),
-                  ),
+                  _InfoPanel(label: 'KDV Oranı', value: vatRateDisplay),
                 ],
               ),
               _DetailLine('Şikayet / Talep', visit.complaint),
@@ -325,7 +313,7 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
             icon: Icons.inventory_2_outlined,
             title: 'Malzeme Kalemleri',
             children: [
-              for (final item in visit.items)
+              for (final item in pricing.items)
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -350,16 +338,9 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                         runSpacing: 10,
                         children: [
                           _MiniPill('Kod ${item.productCode ?? '-'}'),
-                          _MiniPill('Adet ${item.quantity}'),
-                          _MiniPill(
-                            'Birim ${_currency.format(item.unitPriceUsd)} USD',
-                          ),
-                          _MiniPill(
-                            'Toplam ${_currency.format(item.totalPriceUsd)} USD',
-                          ),
-                          _MiniPill(
-                            'TL Karşılık ${_currency.format(item.totalPrice)} TL',
-                          ),
+                          _MiniPill('Adet ${item.formattedQuantity}'),
+                          _MiniPill('Birim ${item.formattedUnitPriceTl}'),
+                          _MiniPill('Toplam ${item.formattedTotalPriceTl}'),
                         ],
                       ),
                     ],
@@ -374,43 +355,20 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                 child: Column(
                   children: [
                     _SummaryRow(
-                      'Malzeme (USD)',
-                      '${_currency.format(visit.materialTotalUsd)} USD',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
                       'Malzeme (TL)',
-                      '${_currency.format(visit.materialTotal)} TL',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
-                      'İşçilik (USD)',
-                      '${_currency.format(visit.laborAmountUsd)} USD',
+                      pricing.formattedMaterialTotalTl,
                     ),
                     const SizedBox(height: 8),
                     _SummaryRow(
                       'İşçilik (TL)',
-                      '${_currency.format(visit.laborAmount)} TL',
+                      pricing.formattedLaborAmountTl,
                     ),
                     const SizedBox(height: 8),
-                    _SummaryRow(
-                      'KDV (USD)',
-                      '${_currency.format(visit.vatTotalUsd)} USD',
-                    ),
-                    const SizedBox(height: 8),
-                    _SummaryRow(
-                      'KDV (TL)',
-                      '${_currency.format(visit.vatTotal)} TL',
-                    ),
-                    const Divider(height: 24),
-                    _SummaryRow(
-                      'Genel Toplam (USD)',
-                      '${_currency.format(visit.grandTotalUsd)} USD',
-                    ),
+                    _SummaryRow('KDV (TL)', pricing.formattedVatTotalTl),
                     const Divider(height: 24),
                     _SummaryRow(
                       'Genel Toplam (TL)',
-                      '${_currency.format(visit.grandTotal)} TL',
+                      pricing.formattedGrandTotalTl,
                       highlighted: true,
                     ),
                   ],

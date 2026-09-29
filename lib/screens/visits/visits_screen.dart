@@ -21,7 +21,6 @@ class VisitsScreen extends StatefulWidget {
 
 class _VisitsScreenState extends State<VisitsScreen> {
   final _date = DateFormat('dd.MM.yyyy HH:mm', 'tr_TR');
-  final _currency = NumberFormat('#,##0.00', 'tr_TR');
   final _searchController = TextEditingController();
   String _query = '';
   String _status = 'all';
@@ -250,7 +249,7 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                 _StatusBadge(label: visit.statusLabel, color: color),
                                 const SizedBox(height: 10),
                                 Text(
-                                  '${_currency.format(visit.grandTotal)} ₺',
+                                  visit.customerPricing.formattedGrandTotalTl,
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,
@@ -260,9 +259,11 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                 if (visit.grandTotalUsd > 0) ...[
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${_currency.format(visit.grandTotalUsd)} USD',
+                                    visit.hasExchangeRate
+                                        ? '${visit.internalPricing.formattedSourceUsd} • ${visit.internalPricing.formattedExchangeRate}'
+                                        : visit.internalPricing.formattedSourceUsd,
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: AppTheme.textMedium,
                                     ),
