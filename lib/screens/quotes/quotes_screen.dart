@@ -300,43 +300,37 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                     quote: quote,
                                     customer: customer,
                                   ),
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
+                                  itemBuilder: (_) => [
+                                    const PopupMenuItem(
                                       value: 'show',
                                       child: ActionMenuRow(
                                         icon: Icons.visibility_outlined,
                                         label: 'Teklifi Göster',
                                       ),
                                     ),
-                                    PopupMenuItem(
+                                    const PopupMenuItem(
                                       value: 'print',
                                       child: ActionMenuRow(
                                         icon: Icons.print_outlined,
                                         label: 'Teklif Çıktısı',
                                       ),
                                     ),
-                                    PopupMenuItem(
-                                      value: 'mail',
-                                      child: ActionMenuRow(
-                                        icon: Icons.email_outlined,
-                                        label: 'Mail Gönder',
-                                      ),
-                                    ),
-                                    PopupMenuItem(
+                                    const PopupMenuItem(
                                       value: 'edit',
                                       child: ActionMenuRow(
                                         icon: Icons.edit_outlined,
                                         label: 'Düzenle',
                                       ),
                                     ),
-                                    PopupMenuItem(
-                                      value: 'invoice',
-                                      child: ActionMenuRow(
-                                        icon: Icons.receipt_long_outlined,
-                                        label: 'Fatura Oluştur',
+                                    if (quote.status == 'accepted')
+                                      const PopupMenuItem(
+                                        value: 'invoice',
+                                        child: ActionMenuRow(
+                                          icon: Icons.receipt_long_outlined,
+                                          label: 'Fatura Oluştur',
+                                        ),
                                       ),
-                                    ),
-                                    PopupMenuItem(
+                                    const PopupMenuItem(
                                       value: 'delete',
                                       child: ActionMenuRow(
                                         icon: Icons.delete_outline,

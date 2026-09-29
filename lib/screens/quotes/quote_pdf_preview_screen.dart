@@ -13,7 +13,6 @@ import '../../services/pdf/quote_document_kind.dart';
 import '../../models/user.dart';
 import '../../services/pdf/quote_pdf_style.dart';
 import '../../services/quote_document_service.dart';
-import 'quote_ui_actions.dart';
 import 'widgets/quote_pdf_web_viewer.dart';
 
 class QuotePdfPreviewScreen extends StatefulWidget {
@@ -145,14 +144,6 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
     }
   }
 
-  Future<void> _sendByEmail() async {
-    await QuoteUiActions.showSendEmailDialog(
-      context,
-      quote: widget.quote!,
-      customer: widget.customer,
-    );
-  }
-
   Widget _buildErrorState(Object error) {
     return Center(
       child: Padding(
@@ -270,15 +261,6 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
                     label: const Text('Yazdır'),
                     style: actionStyle,
                   ),
-                  if (widget.projectDocument == null &&
-                      _kind == QuoteDocumentKind.offer &&
-                      widget.quote!.id > 0)
-                    FilledButton.icon(
-                      onPressed: _downloading ? null : _sendByEmail,
-                      icon: const Icon(Icons.email_outlined, size: 18),
-                      label: const Text('Firmaya Mail Gönder'),
-                      style: actionStyle,
-                    ),
                 ],
               ),
             ],

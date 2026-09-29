@@ -959,7 +959,7 @@ void main() {
         await tester.tap(find.textContaining('Gude Teknoloji Ltd').last);
         await tester.pumpAndSettle();
 
-        final titleField = find.widgetWithText(TextFormField, 'Teklif Basligi');
+        final titleField = find.byKey(const ValueKey('quote_title_field'));
         await tester.ensureVisible(titleField);
         await tester.pumpAndSettle();
         await tester.enterText(titleField, 'Yeni Kamera Teklifi');

@@ -239,7 +239,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     _notesCtrl.text,
     _issuedAt.toIso8601String().substring(0, 10),
     _validUntil?.toIso8601String().substring(0, 10),
-    _status,
     _vatOn,
     for (final row in _items) ...[
       row.selectedProductId,
@@ -819,7 +818,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       'prices_include_vat': _vatOn,
       'show_vat': _vatOn,
       'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-      'status': _status,
       if (_eurExchangeRate != null) ...{
         'eur_exchange_rate': _eurExchangeRate!.rate,
         'eur_exchange_rate_date': _eurExchangeRate!.rateDate.toIso8601String(),
@@ -1173,56 +1171,17 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                           ),
                         ],
                       ),
-                      AdaptiveFieldRow(
-                        maxColumns: 2,
-                        minItemWidth: 260,
-                        children: [
-                          TextFormField(
-                            key: const ValueKey('quote_title_field'),
-                            controller: _titleCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Teklif Basligi',
-                              prefixIcon: Icon(Icons.title_outlined),
-                            ),
-                            validator: (value) =>
-                                value == null || value.trim().isEmpty
-                                ? 'Zorunlu alan'
-                                : null,
-                          ),
-                          DropdownButtonFormField<String>(
-                            key: ValueKey(_status),
-                            initialValue: _status,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Durum',
-                              prefixIcon: Icon(Icons.flag_outlined),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'draft',
-                                child: Text('Taslak'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'sent',
-                                child: Text('Gönderildi'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'accepted',
-                                child: Text('Kabul Edildi'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'rejected',
-                                child: Text('Reddedildi'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'expired',
-                                child: Text('Süresi Doldu'),
-                              ),
-                            ],
-                            onChanged: (value) =>
-                                setState(() => _status = value!),
-                          ),
-                        ],
+                      TextFormField(
+                        key: const ValueKey('quote_title_field'),
+                        controller: _titleCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Teklif Başlığı',
+                          prefixIcon: Icon(Icons.title_outlined),
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Zorunlu alan'
+                            : null,
                       ),
                       if (selectedCustomer != null)
                         Container(
@@ -1267,7 +1226,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   const SizedBox(height: 20),
                   AppSectionCard(
                     icon: Icons.assignment_outlined,
-                    title: 'Kapsam ve Ticari Kosullar',
+                    title: 'Kapsam ve Ticari Koşullar',
                     description:
                         'Teklif açıklaması, teslimat süresi ve ödeme koşulları belgeyle birlikte kur snapshot notuna da eklenir.',
                     children: [
@@ -1396,7 +1355,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   const SizedBox(height: 20),
                   AppSectionCard(
                     icon: Icons.gavel_outlined,
-                    title: 'Ek Kosullar ve Notlar',
+                    title: 'Ek Koşullar ve Notlar',
                     description:
                         'Belgenin alt bölümünde yer alan açıklama ve koşul maddeleri burada tutulur.',
                     children: [

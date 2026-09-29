@@ -155,10 +155,8 @@ void main() {
           const Duration(seconds: 3),
         );
         expect(tester.takeException(), isNull);
-        expect(
-          find.text('Firmaya Mail Gönder'),
-          project ? findsNothing : findsOneWidget,
-        );
+        // TP-018D: mail backend'i olmadığı için mail düğmesi gizli.
+        expect(find.text('Firmaya Mail Gönder'), findsNothing);
         await tester.tap(find.byKey(const ValueKey('document-kind')));
         await tester.pumpAndSettle(
           const Duration(milliseconds: 100),
