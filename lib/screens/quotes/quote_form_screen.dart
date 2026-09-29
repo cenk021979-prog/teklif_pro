@@ -21,6 +21,8 @@ import '../../widgets/products/quick_product_create_dialog.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/exchange_rate_strip.dart';
+import '../widgets/unsaved_changes_dialog.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
 import 'widgets/customer_picker.dart';
@@ -262,29 +264,12 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   /// Yalnız gerçekten kaydedilmemiş değişiklik varsa sorar.
   Future<bool> _confirmLeave() async {
     if (!_hasUnsavedChanges) return true;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Kaydedilmemiş değişiklikler'),
-        content: const Text(
-          'Teklifte kaydetmediğiniz değişiklikler var. Çıkarsanız bu değişiklikler kaybolur.',
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('quote_leave_stay'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Formda Kal'),
-          ),
-          FilledButton(
-            key: const ValueKey('quote_leave_discard'),
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Kaydetmeden Çık'),
-          ),
-        ],
-      ),
+    final leave = await showUnsavedChangesDialog(
+      context,
+      subject: 'Teklifte',
+      keyPrefix: 'quote',
     );
-    if (leave == true && mounted) {
+    if (leave && mounted) {
       setState(() => _leaveApproved = true);
       return true;
     }
@@ -996,13 +981,14 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  _RateStrip(
+                  ExchangeRateStrip(
+                    key: const ValueKey('quote_rate_strip'),
                     usd: _exchangeRate,
                     eur: _eurExchangeRate,
                     loading: _rateLoading,
                     error: _rateError,
-                    fmt: _fmt,
                     onRefresh: _loadExchangeRate,
+                    lockNote: 'Kaydedilen teklifte belgeye sabitlenir.',
                   ),
                   const SizedBox(height: 20),
                   AppSectionCard(
@@ -2082,123 +2068,3 @@ class _BulkDiscountDialogState extends State<_BulkDiscountDialog> {
 
 /// Kur bilgisi tek şeritte: değer, tarih, kaynak, yenile. Uyarılar yalnız
 /// gerektiğinde (hata / önbellek kuru) görünür.
-class _RateStrip extends StatelessWidget {
-  final ExchangeRateSnapshot? usd;
-  final ExchangeRateSnapshot? eur;
-  final bool loading;
-  final String? error;
-  final NumberFormat fmt;
-  final VoidCallback onRefresh;
-
-  const _RateStrip({
-    required this.usd,
-    required this.eur,
-    required this.loading,
-    required this.error,
-    required this.fmt,
-    required this.onRefresh,
-  });
-
-  Widget _kv(String label, String value) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: '$label ',
-          style: const TextStyle(color: AppTheme.textMedium),
-        ),
-        TextSpan(
-          text: value,
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textDark,
-          ),
-        ),
-      ],
-    ),
-    style: const TextStyle(fontSize: 13),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final date = DateFormat('dd.MM.yyyy');
-    final stale = (usd?.stale ?? false) || (eur?.stale ?? false);
-    return Container(
-      key: const ValueKey('quote_rate_strip'),
-      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FBFD),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFD8E3EE)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.currency_exchange_outlined,
-                size: 18,
-                color: AppTheme.primary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: usd == null
-                    ? Text(
-                        loading ? 'Kur yükleniyor…' : 'Kur alınamadı.',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.textMedium,
-                        ),
-                      )
-                    : Wrap(
-                        spacing: 18,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _kv('USD/TRY', fmt.format(usd!.rate)),
-                          if (eur != null)
-                            _kv('EUR/TRY', fmt.format(eur!.rate)),
-                          _kv('Kur tarihi', date.format(usd!.rateDate)),
-                          _kv('Kaynak', usd!.source),
-                          const Text(
-                            'Kaydedilen teklifte belgeye sabitlenir.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textLight,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-              IconButton(
-                tooltip: 'Kuru Yenile',
-                onPressed: loading ? null : onRefresh,
-                icon: loading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_outlined, size: 20),
-              ),
-            ],
-          ),
-          if (error != null || stale)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 8),
-              child: Text(
-                error ??
-                    'TCMB bağlantısı kurulamadı; son önbellek kuru '
-                        '(${date.format(usd!.rateDate)}) kullanılıyor.',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF9A6A00),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}

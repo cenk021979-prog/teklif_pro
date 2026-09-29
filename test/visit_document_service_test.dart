@@ -356,256 +356,261 @@ void main() {
     },
   );
 
-  group('TP-015B.2.1 — 3. Customer Presentation Tests (PDF & Customer Summary)', () {
-    test(
-      'VisitDocumentService and customerPricing contain only whole TL, no USD/rate/kuruş, and keep item-total math consistent',
-      () async {
-        final visit = ServiceVisit(
-          id: 1,
-          customerId: 1,
-          serviceCode: 'SRVTEST000001',
-          scheduledDate: DateTime(2026, 3, 24, 10, 30),
-          actualDate: DateTime(2026, 3, 24, 11, 15),
-          status: 'completed',
-          customerCompanyName: 'Acme Ltd',
-          customerContactName: 'Jane Doe',
-          customerPhone: '+90 555 000 00 00',
-          customerAddress: 'Istanbul',
-          complaint: 'Kombi periyodik bakimi',
-          technicianName: 'Teknisyen 1',
-          laborAmountUsd: 30,
-          laborAmount: 1140,
-          vatRate: 20,
-          materialTotalUsd: 100,
-          materialTotal: 3800,
-          vatTotalUsd: 26,
-          vatTotal: 988,
-          grandTotalUsd: 156,
-          grandTotal: 5928,
-          exchangeRate: 38,
-          exchangeRateDate: DateTime(2026, 3, 24),
-          exchangeRateSource: 'TCMB',
-          notes: 'Yerinde test tamamlandi.',
-          technicianNotes: 'Filtre temizlendi.',
-          createdAt: DateTime(2026, 3, 24),
-          items: const [
-            ServiceVisitItem(
-              productCode: 'PRD-001',
-              materialName: 'Filtre temizleme',
-              quantity: 1,
-              unitPriceUsd: 50,
-              unitPrice: 1900,
-              totalPriceUsd: 50,
-              totalPrice: 1900,
-            ),
-            ServiceVisitItem(
-              productCode: 'PRD-002',
-              materialName: 'Gaz kontrolu',
-              quantity: 1,
-              unitPriceUsd: 50,
-              unitPrice: 1900,
-              totalPriceUsd: 50,
-              totalPrice: 1900,
-            ),
-          ],
-        );
-
-        final pricing = visit.customerPricing;
-        expect(pricing.materialTotalTl, 3800);
-        expect(pricing.laborAmountTl, 1140);
-        expect(pricing.vatTotalTl, 988);
-        expect(pricing.subtotalTl, 5928);
-        expect(pricing.roundingDeltaTl, 22);
-        expect(pricing.formattedRoundingDeltaTl, '+22 TL');
-        expect(pricing.grandTotalTl, 5950);
-        expect(pricing.formattedGrandTotalTl, '5.950 TL');
-        expect(
-          pricing.items.fold<int>(0, (sum, item) => sum + item.totalPriceTl),
-          pricing.materialTotalTl,
-        );
-        expect(
-          pricing.materialTotalTl + pricing.laborAmountTl + pricing.vatTotalTl,
-          pricing.subtotalTl,
-        );
-        expect(
-          pricing.subtotalTl + pricing.roundingDeltaTl,
-          pricing.grandTotalTl,
-        );
-
-        final customer = Customer(
-          id: 1,
-          fullName: 'Acme Ltd',
-          contactName: 'Jane Doe',
-          email: 'jane@example.com',
-          phone: '+90 555 000 00 00',
-          address: 'Istanbul',
-        );
-        final user = User(
-          id: 1,
-          email: 'info@example.com',
-          fullName: 'John Doe',
-          phone: '+90 555 111 11 11',
-          companyName: 'Gude Teknoloji',
-        );
-
-        final customerTexts =
-            VisitDocumentService.collectDocumentVisibleStrings(
-              visit: visit,
-              customer: customer,
-              user: user,
-            ).join(' | ');
-
-        expect(customerTexts.contains('USD'), isFalse);
-        expect(customerTexts.contains(r'$'), isFalse);
-        expect(customerTexts.contains('USD/TRY'), isFalse);
-        expect(customerTexts.contains('TCMB'), isFalse);
-        expect(customerTexts.contains('Kur Tarihi'), isFalse);
-        expect(customerTexts.contains(',00'), isFalse);
-        expect(customerTexts.contains('1.900 TL'), isTrue);
-        expect(customerTexts.contains('3.800 TL'), isTrue);
-        expect(customerTexts.contains('1.140 TL'), isTrue);
-        expect(customerTexts.contains('988 TL'), isTrue);
-        expect(customerTexts.contains('5.928 TL'), isTrue);
-        expect(customerTexts.contains('+22 TL'), isTrue);
-        expect(customerTexts.contains('5.950 TL'), isTrue);
-
-        final bytes = await VisitDocumentService.buildVisitPdf(
-          visit: visit,
-          customer: customer,
-          user: user,
-        );
-
-        expect(bytes, isNotEmpty);
-        expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-      },
-    );
-
-    testWidgets(
-      'VisitDetailScreen shows integer TL summary, shows Yuvarlama only when non-zero, and hides USD/exchange rate from customer view',
-      (tester) async {
-        final visitWithRounding = ServiceVisit(
-          id: 10,
-          customerId: 1,
-          serviceCode: 'SRV260929-000010',
-          scheduledDate: DateTime(2026, 9, 29, 14, 0),
-          status: 'completed',
-          customerCompanyName: 'Müşteri A.Ş.',
-          laborAmountUsd: 0,
-          laborAmount: 0,
-          vatRate: 0,
-          materialTotalUsd: 22.97,
-          materialTotal: 873,
-          vatTotalUsd: 0,
-          vatTotal: 0,
-          grandTotalUsd: 22.97,
-          grandTotal: 873,
-          exchangeRate: 38.0,
-          exchangeRateDate: DateTime(2026, 9, 29),
-          exchangeRateSource: 'TCMB',
-          createdAt: DateTime(2026, 9, 29),
-          items: const [
-            ServiceVisitItem(
-              productCode: 'SRV-01',
-              materialName: 'Kamera Bakım Servisi',
-              quantity: 3,
-              unitPriceUsd: 7.66,
-              unitPrice: 291,
-              totalPriceUsd: 22.97,
-              totalPrice: 873,
-            ),
-          ],
-        );
-
-        final exactVisit = ServiceVisit(
-          id: 11,
-          customerId: 1,
-          serviceCode: 'SRV260929-000011',
-          scheduledDate: DateTime(2026, 9, 29, 14, 0),
-          status: 'completed',
-          customerCompanyName: 'Müşteri A.Ş.',
-          laborAmountUsd: 0,
-          laborAmount: 0,
-          vatRate: 0,
-          materialTotalUsd: 7.5,
-          materialTotal: 300,
-          vatTotalUsd: 0,
-          vatTotal: 0,
-          grandTotalUsd: 7.5,
-          grandTotal: 300,
-          exchangeRate: 40.0,
-          exchangeRateDate: DateTime(2026, 9, 29),
-          exchangeRateSource: 'TCMB',
-          createdAt: DateTime(2026, 9, 29),
-          items: const [
-            ServiceVisitItem(
-              productCode: 'SRV-02',
-              materialName: 'Konnektör Seti',
-              quantity: 3,
-              unitPriceUsd: 2.5,
-              unitPrice: 100,
-              totalPriceUsd: 7.5,
-              totalPrice: 300,
-            ),
-          ],
-        );
-
-        final customer = Customer(id: 1, fullName: 'Müşteri A.Ş.');
-
-        await tester.pumpWidget(
-          MultiProvider(
-            providers: [
-              ChangeNotifierProvider<VisitProvider>.value(
-                value: _TestVisitProvider([visitWithRounding, exactVisit]),
+  group(
+    'TP-015B.2.1 — 3. Customer Presentation Tests (PDF & Customer Summary)',
+    () {
+      test(
+        'VisitDocumentService and customerPricing contain only whole TL, no USD/rate/kuruş, and keep item-total math consistent',
+        () async {
+          final visit = ServiceVisit(
+            id: 1,
+            customerId: 1,
+            serviceCode: 'SRVTEST000001',
+            scheduledDate: DateTime(2026, 3, 24, 10, 30),
+            actualDate: DateTime(2026, 3, 24, 11, 15),
+            status: 'completed',
+            customerCompanyName: 'Acme Ltd',
+            customerContactName: 'Jane Doe',
+            customerPhone: '+90 555 000 00 00',
+            customerAddress: 'Istanbul',
+            complaint: 'Kombi periyodik bakimi',
+            technicianName: 'Teknisyen 1',
+            laborAmountUsd: 30,
+            laborAmount: 1140,
+            vatRate: 20,
+            materialTotalUsd: 100,
+            materialTotal: 3800,
+            vatTotalUsd: 26,
+            vatTotal: 988,
+            grandTotalUsd: 156,
+            grandTotal: 5928,
+            exchangeRate: 38,
+            exchangeRateDate: DateTime(2026, 3, 24),
+            exchangeRateSource: 'TCMB',
+            notes: 'Yerinde test tamamlandi.',
+            technicianNotes: 'Filtre temizlendi.',
+            createdAt: DateTime(2026, 3, 24),
+            items: const [
+              ServiceVisitItem(
+                productCode: 'PRD-001',
+                materialName: 'Filtre temizleme',
+                quantity: 1,
+                unitPriceUsd: 50,
+                unitPrice: 1900,
+                totalPriceUsd: 50,
+                totalPrice: 1900,
               ),
-              ChangeNotifierProvider<CustomerProvider>.value(
-                value: _TestCustomerProvider([customer]),
+              ServiceVisitItem(
+                productCode: 'PRD-002',
+                materialName: 'Gaz kontrolu',
+                quantity: 1,
+                unitPriceUsd: 50,
+                unitPrice: 1900,
+                totalPriceUsd: 50,
+                totalPrice: 1900,
               ),
             ],
-            child: const MaterialApp(home: VisitDetailScreen(visitId: 10)),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
 
-        final renderedTexts = tester
-            .widgetList<Text>(find.byType(Text))
-            .map((t) => t.data ?? '')
-            .where((s) => s.isNotEmpty)
-            .toList();
-        final joined = renderedTexts.join(' | ');
+          final pricing = visit.customerPricing;
+          expect(pricing.materialTotalTl, 3800);
+          expect(pricing.laborAmountTl, 1140);
+          expect(pricing.vatTotalTl, 988);
+          expect(pricing.subtotalTl, 5928);
+          expect(pricing.roundingDeltaTl, 22);
+          expect(pricing.formattedRoundingDeltaTl, '+22 TL');
+          expect(pricing.grandTotalTl, 5950);
+          expect(pricing.formattedGrandTotalTl, '5.950 TL');
+          expect(
+            pricing.items.fold<int>(0, (sum, item) => sum + item.totalPriceTl),
+            pricing.materialTotalTl,
+          );
+          expect(
+            pricing.materialTotalTl +
+                pricing.laborAmountTl +
+                pricing.vatTotalTl,
+            pricing.subtotalTl,
+          );
+          expect(
+            pricing.subtotalTl + pricing.roundingDeltaTl,
+            pricing.grandTotalTl,
+          );
 
-        expect(joined.contains('291 TL'), isTrue);
-        expect(joined.contains('873 TL'), isTrue);
-        expect(joined.contains('Yuvarlama'), isTrue);
-        expect(joined.contains('-23 TL'), isTrue);
-        expect(joined.contains('850 TL'), isTrue);
-        expect(joined.contains('USD'), isFalse);
-        expect(joined.contains(r'$'), isFalse);
-        expect(joined.contains('USD/TRY'), isFalse);
-        expect(joined.contains('TCMB'), isFalse);
-        expect(joined.contains('Kur Tarihi'), isFalse);
-        expect(joined.contains(',00'), isFalse);
+          final customer = Customer(
+            id: 1,
+            fullName: 'Acme Ltd',
+            contactName: 'Jane Doe',
+            email: 'jane@example.com',
+            phone: '+90 555 000 00 00',
+            address: 'Istanbul',
+          );
+          final user = User(
+            id: 1,
+            email: 'info@example.com',
+            fullName: 'John Doe',
+            phone: '+90 555 111 11 11',
+            companyName: 'Gude Teknoloji',
+          );
 
-        // Now pump exactVisit (roundingDeltaTl == 0 -> Yuvarlama hidden)
-        await tester.pumpWidget(
-          MultiProvider(
-            providers: [
-              ChangeNotifierProvider<VisitProvider>.value(
-                value: _TestVisitProvider([visitWithRounding, exactVisit]),
-              ),
-              ChangeNotifierProvider<CustomerProvider>.value(
-                value: _TestCustomerProvider([customer]),
+          final customerTexts =
+              VisitDocumentService.collectDocumentVisibleStrings(
+                visit: visit,
+                customer: customer,
+                user: user,
+              ).join(' | ');
+
+          expect(customerTexts.contains('USD'), isFalse);
+          expect(customerTexts.contains(r'$'), isFalse);
+          expect(customerTexts.contains('USD/TRY'), isFalse);
+          expect(customerTexts.contains('TCMB'), isFalse);
+          expect(customerTexts.contains('Kur Tarihi'), isFalse);
+          expect(customerTexts.contains(',00'), isFalse);
+          expect(customerTexts.contains('1.900 TL'), isTrue);
+          expect(customerTexts.contains('3.800 TL'), isTrue);
+          expect(customerTexts.contains('1.140 TL'), isTrue);
+          expect(customerTexts.contains('988 TL'), isTrue);
+          expect(customerTexts.contains('5.928 TL'), isTrue);
+          expect(customerTexts.contains('+22 TL'), isTrue);
+          expect(customerTexts.contains('5.950 TL'), isTrue);
+
+          final bytes = await VisitDocumentService.buildVisitPdf(
+            visit: visit,
+            customer: customer,
+            user: user,
+          );
+
+          expect(bytes, isNotEmpty);
+          expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+        },
+      );
+
+      testWidgets(
+        'VisitDetailScreen shows integer TL summary, shows Yuvarlama only when non-zero, and hides USD/exchange rate from customer view',
+        (tester) async {
+          final visitWithRounding = ServiceVisit(
+            id: 10,
+            customerId: 1,
+            serviceCode: 'SRV260929-000010',
+            scheduledDate: DateTime(2026, 9, 29, 14, 0),
+            status: 'completed',
+            customerCompanyName: 'Müşteri A.Ş.',
+            laborAmountUsd: 0,
+            laborAmount: 0,
+            vatRate: 0,
+            materialTotalUsd: 22.97,
+            materialTotal: 873,
+            vatTotalUsd: 0,
+            vatTotal: 0,
+            grandTotalUsd: 22.97,
+            grandTotal: 873,
+            exchangeRate: 38.0,
+            exchangeRateDate: DateTime(2026, 9, 29),
+            exchangeRateSource: 'TCMB',
+            createdAt: DateTime(2026, 9, 29),
+            items: const [
+              ServiceVisitItem(
+                productCode: 'SRV-01',
+                materialName: 'Kamera Bakım Servisi',
+                quantity: 3,
+                unitPriceUsd: 7.66,
+                unitPrice: 291,
+                totalPriceUsd: 22.97,
+                totalPrice: 873,
               ),
             ],
-            child: const MaterialApp(home: VisitDetailScreen(visitId: 11)),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
 
-        expect(find.text('Yuvarlama'), findsNothing);
-        expect(find.text('300 TL'), findsWidgets);
-      },
-    );
-  });
+          final exactVisit = ServiceVisit(
+            id: 11,
+            customerId: 1,
+            serviceCode: 'SRV260929-000011',
+            scheduledDate: DateTime(2026, 9, 29, 14, 0),
+            status: 'completed',
+            customerCompanyName: 'Müşteri A.Ş.',
+            laborAmountUsd: 0,
+            laborAmount: 0,
+            vatRate: 0,
+            materialTotalUsd: 7.5,
+            materialTotal: 300,
+            vatTotalUsd: 0,
+            vatTotal: 0,
+            grandTotalUsd: 7.5,
+            grandTotal: 300,
+            exchangeRate: 40.0,
+            exchangeRateDate: DateTime(2026, 9, 29),
+            exchangeRateSource: 'TCMB',
+            createdAt: DateTime(2026, 9, 29),
+            items: const [
+              ServiceVisitItem(
+                productCode: 'SRV-02',
+                materialName: 'Konnektör Seti',
+                quantity: 3,
+                unitPriceUsd: 2.5,
+                unitPrice: 100,
+                totalPriceUsd: 7.5,
+                totalPrice: 300,
+              ),
+            ],
+          );
+
+          final customer = Customer(id: 1, fullName: 'Müşteri A.Ş.');
+
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<VisitProvider>.value(
+                  value: _TestVisitProvider([visitWithRounding, exactVisit]),
+                ),
+                ChangeNotifierProvider<CustomerProvider>.value(
+                  value: _TestCustomerProvider([customer]),
+                ),
+              ],
+              child: const MaterialApp(home: VisitDetailScreen(visitId: 10)),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final renderedTexts = tester
+              .widgetList<Text>(find.byType(Text))
+              .map((t) => t.data ?? '')
+              .where((s) => s.isNotEmpty)
+              .toList();
+          final joined = renderedTexts.join(' | ');
+
+          expect(joined.contains('291 TL'), isTrue);
+          expect(joined.contains('873 TL'), isTrue);
+          expect(joined.contains('Yuvarlama'), isTrue);
+          expect(joined.contains('-23 TL'), isTrue);
+          expect(joined.contains('850 TL'), isTrue);
+          expect(joined.contains('USD'), isFalse);
+          expect(joined.contains(r'$'), isFalse);
+          expect(joined.contains('USD/TRY'), isFalse);
+          expect(joined.contains('TCMB'), isFalse);
+          expect(joined.contains('Kur Tarihi'), isFalse);
+          expect(joined.contains(',00'), isFalse);
+
+          // Now pump exactVisit (roundingDeltaTl == 0 -> Yuvarlama hidden)
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<VisitProvider>.value(
+                  value: _TestVisitProvider([visitWithRounding, exactVisit]),
+                ),
+                ChangeNotifierProvider<CustomerProvider>.value(
+                  value: _TestCustomerProvider([customer]),
+                ),
+              ],
+              child: const MaterialApp(home: VisitDetailScreen(visitId: 11)),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Yuvarlama'), findsNothing);
+          expect(find.text('300 TL'), findsWidgets);
+        },
+      );
+    },
+  );
 
   group(
     'TP-015B.2.1 — 4. Internal Presentation & Exchange Rate Snapshot Persistence',
@@ -724,12 +729,18 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('Kaynak: 17,50 USD'), findsWidgets);
-          expect(find.text('Kur: 48,95'), findsWidgets);
-          expect(find.text('Müşteri: 850 TL'), findsWidgets);
-          expect(find.text('-7 TL'), findsWidgets);
-          expect(find.text('850 TL'), findsWidgets);
-          expect(find.text('Kur: 65,00'), findsNothing);
+          // TP-019C: iç hesap tek satırda; müşteriye giden tek sayı final
+          // servis bedeli. Yuvarlama farkı ayrı satır olarak görünmez.
+          expect(find.text('Kur 48,95'), findsOneWidget);
+          expect(find.text('Hesaplanan 857 TL'), findsOneWidget);
+          expect(
+            tester
+                .widget<Text>(find.byKey(const ValueKey('visit_final_total')))
+                .data,
+            '850 TL',
+          );
+          expect(find.text('-7 TL'), findsNothing);
+          expect(find.textContaining('65,00'), findsNothing);
         },
       );
 

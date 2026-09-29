@@ -10,8 +10,12 @@ class VisitProvider extends ChangeNotifier {
   List<ServiceVisit> _items = [];
   bool _loading = false;
   String? _error;
+  ServiceVisit? _lastSaved;
 
   List<ServiceVisit> get items => _items;
+
+  /// Son create/update sonucu; form kayıttan sonra detaya buradan gider.
+  ServiceVisit? get lastSaved => _lastSaved;
   bool get loading => _loading;
   String? get error => _error;
 
@@ -31,6 +35,7 @@ class VisitProvider extends ChangeNotifier {
 
   Future<void> create(Map<String, dynamic> data) async {
     final v = await _service.create(data);
+    _lastSaved = v;
     _items.insert(0, v);
     notifyListeners();
     await AppNotifications.instance.notify(
@@ -44,6 +49,7 @@ class VisitProvider extends ChangeNotifier {
   Future<void> update(int id, Map<String, dynamic> data) async {
     final previous = _items.where((e) => e.id == id).firstOrNull;
     final v = await _service.update(id, data);
+    _lastSaved = v;
     final idx = _items.indexWhere((e) => e.id == id);
     if (idx != -1) _items[idx] = v;
     notifyListeners();

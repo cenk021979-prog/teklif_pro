@@ -736,15 +736,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final productDropdown = find.widgetWithText(
-          DropdownButtonFormField<int?>,
-          'Kayıtlı Ürün',
-        );
-        await tester.ensureVisible(productDropdown);
+        // TP-019C: servis formu da teklifteki aranabilir ürün alanını kullanır.
+        final search = find.widgetWithText(TextField, 'Ürün ara');
+        await tester.ensureVisible(search);
         await tester.pumpAndSettle();
-        await tester.tap(productDropdown);
+        await tester.enterText(search, '7608');
         await tester.pumpAndSettle();
 
+        expect(find.textContaining('v075|'), findsNothing);
+        expect(find.text('DS-7608NI-Q1/8P'), findsOneWidget);
+
+        await tester.tap(find.text('DS-7608NI-Q1/8P'));
+        await tester.pumpAndSettle();
         expect(find.textContaining('v075|'), findsNothing);
         expect(
           find.textContaining('DS-7608NI-Q1/8P · 8 Kanal PoE NVR'),

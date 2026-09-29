@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
 import '../../models/product.dart';
 import '../../models/visit.dart';
@@ -11,9 +12,14 @@ import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../../widgets/products/quick_product_create_dialog.dart';
+import '../quotes/widgets/customer_picker.dart';
+import '../quotes/widgets/product_search_field.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
+import '../widgets/exchange_rate_strip.dart';
+import '../widgets/unsaved_changes_dialog.dart';
 
 class VisitFormScreen extends StatefulWidget {
   final int? visitId;
@@ -43,8 +49,9 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
   bool _saving = false;
   bool _rateLoading = false;
   String? _rateError;
-  ServiceVisit? _loadedVisit;
   ExchangeRateSnapshot? _exchangeRate;
+  String? _savedSignature;
+  bool _leaveApproved = false;
   final _fmt = NumberFormat('#,##0.00', 'tr_TR');
   double get _activeRate => _exchangeRate?.rate ?? 0;
 
@@ -69,7 +76,10 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
   void initState() {
     super.initState();
     if (!_isEdit) {
+      // Servis çoğunlukla aynı gün girilir; tarih gerekirse değiştirilir.
+      _scheduledDate = DateTime.now();
       _items.add(_MaterialRow.empty());
+      _savedSignature = _signature();
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -109,7 +119,6 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
   void _bindVisit(ServiceVisit visit, List<Product> products) {
     setState(() {
-      _loadedVisit = visit;
       _customerId = visit.customerId;
       _scheduledDate = visit.scheduledDate;
       _actualDate = visit.actualDate;
@@ -152,6 +161,76 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
         _items.add(_MaterialRow.empty());
       }
     });
+    _savedSignature = _signature();
+  }
+
+  /// Kullanıcının değiştirebildiği her şeyin özeti (kur hariç).
+  String _signature() => [
+    _customerId,
+    _scheduledDate?.toIso8601String(),
+    _actualDate?.toIso8601String(),
+    _status,
+    _chargeType,
+    _complaintCtrl.text,
+    _notesCtrl.text,
+    _techNotesCtrl.text,
+    _technicianCtrl.text,
+    _laborCtrl.text,
+    _vatCtrl.text,
+    for (final row in _items) ...[
+      row.selectedProductId,
+      row.codeCtrl.text,
+      row.nameCtrl.text,
+      row.qtyCtrl.text,
+      row.priceCtrl.text,
+    ],
+  ].join('\u0001');
+
+  bool get _hasUnsavedChanges =>
+      !_leaveApproved &&
+      _savedSignature != null &&
+      _signature() != _savedSignature;
+
+  /// Yalnız gerçekten kaydedilmemiş değişiklik varsa sorar.
+  Future<bool> _confirmLeave() async {
+    if (!_hasUnsavedChanges) return true;
+    final leave = await showUnsavedChangesDialog(
+      context,
+      subject: 'Servis formunda',
+      keyPrefix: 'visit',
+    );
+    if (leave && mounted) {
+      setState(() => _leaveApproved = true);
+      return true;
+    }
+    return false;
+  }
+
+  void _selectCustomer(Customer customer) {
+    setState(() => _customerId = customer.id);
+  }
+
+  Future<void> _createCustomer() async {
+    final customer = await showQuickCustomerDialog(context);
+    if (customer == null || !mounted) return;
+    _selectCustomer(customer);
+  }
+
+  /// Formdan çıkmadan yeni ürün: boş satır varsa ona, yoksa yeni satıra.
+  Future<void> _openQuickProductDialog() async {
+    final product = await showQuickProductCreateDialog(context);
+    if (product == null || !mounted) return;
+    final empty = _items
+        .where(
+          (row) =>
+              row.selectedProductId == null &&
+              row.materialName.isEmpty &&
+              row.priceCtrl.text.trim().isEmpty,
+        )
+        .firstOrNull;
+    final target = empty ?? _MaterialRow.empty();
+    if (empty == null) _items.add(target);
+    _applyProductToRow(target, product);
   }
 
   Future<void> _loadExchangeRate() async {
@@ -244,20 +323,6 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     setState(() {});
   }
 
-  String get _customerCreateRoute {
-    final destination = _isEdit
-        ? '/visits/${widget.visitId}/edit'
-        : '/visits/new';
-    return '/customers/new?returnTo=${Uri.encodeComponent(destination)}';
-  }
-
-  String get _productCreateRoute {
-    final destination = _isEdit
-        ? '/visits/${widget.visitId}/edit'
-        : '/visits/new';
-    return '/products/new?returnTo=${Uri.encodeComponent(destination)}';
-  }
-
   String _formatProductNumber(double value) {
     if (value == value.roundToDouble()) {
       return value.toStringAsFixed(0);
@@ -336,7 +401,10 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       }
 
       if (mounted) {
-        context.go('/visits');
+        _leaveApproved = true;
+        // Kayıt → servis detayı (PDF ve durum bir adım ötede).
+        final savedId = provider.lastSaved?.id ?? widget.visitId;
+        context.go(savedId == null ? '/visits' : '/visits/$savedId');
       }
     } catch (_) {
       if (mounted) {
@@ -353,6 +421,23 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Geri tuşu / sistem geri: kaydedilmemiş değişiklik varsa önce sor.
+    return PopScope(
+      // canPop yalnız rebuild'de okunur; metin alanları rebuild tetiklemez.
+      // Karar her zaman çıkış anında (_confirmLeave) verilir.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !await _confirmLeave() || !context.mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          context.canPop() ? context.pop() : context.go('/visits');
+        });
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final customerProvider = context.watch<CustomerProvider>();
     final productProvider = context.watch<ProductProvider>();
     final customers = customerProvider.items;
@@ -360,11 +445,12 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
         .where((item) => item.isActive)
         .toList();
     final dateFormatter = DateFormat('dd.MM.yyyy HH:mm');
+    final title = _isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu';
 
     if (customerProvider.loading && customers.isEmpty) {
       return Scaffold(
         appBar: AppOperationAppBar(
-          title: _isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu',
+          title: title,
           parentTitle: 'Servisler',
           parentRoute: '/visits',
         ),
@@ -372,208 +458,49 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       );
     }
 
-    if (!_isEdit && customers.isEmpty) {
-      return Scaffold(
-        appBar: const AppOperationAppBar(
-          title: 'Yeni Servis Formu',
-          parentTitle: 'Servisler',
-          parentRoute: '/visits',
-        ),
-        body: AppScrollableBody(
-          maxWidth: 920,
-          children: [
-            AppPageIntro(
-              badge: 'Servis Formu',
-              icon: Icons.build_circle_outlined,
-              title: 'Servis formu için önce firma ekleyin',
-              subtitle:
-                  'Servis kaydı bir firma ile başlar. Sadece şirket unvanı ile hızlı kayıt açabilirsiniz.',
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.add_business_outlined,
-              title: 'Gerekli ilk adım',
-              description:
-                  'Firma kaydını açtıktan sonra servis formuna otomatik olarak geri dönebilirsiniz.',
-              children: [
-                FilledButton.icon(
-                  onPressed: () => context.go(_customerCreateRoute),
-                  icon: const Icon(Icons.add_business_outlined),
-                  label: const Text('Firma Ekle ve Servis Formuna Dön'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
+    final selectedCustomer = customers
+        .where((customer) => customer.id == _customerId)
+        .firstOrNull;
 
     return Scaffold(
       appBar: AppOperationAppBar(
-        title: _isEdit ? 'Servis Formunu Düzenle' : 'Yeni Servis Formu',
+        title: title,
         parentTitle: 'Servisler',
         parentRoute: '/visits',
+        confirmLeave: _confirmLeave,
       ),
       body: Form(
         key: _formKey,
         child: AppScrollableBody(
           maxWidth: 1080,
           children: [
-            AppPageIntro(
-              badge: _loadedVisit?.serviceCode ?? 'Servis Belgesi',
-              icon: Icons.build_circle_outlined,
-              title: _isEdit
-                  ? 'Servis formunu güncelleyin'
-                  : 'Yeni servis formu oluşturun',
-              subtitle:
-                  'Malzeme ve işçilik USD net tutulur; TL karşılıklar belgeye kullanılan TCMB kuru ile snapshot olarak yazılır.',
-              trailing: Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () => context.go(_customerCreateRoute),
-                    icon: const Icon(Icons.add_business_outlined),
-                    label: const Text('Yeni Firma'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => context.go(_productCreateRoute),
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Yeni Ürün'),
-                  ),
-                ],
-              ),
+            ExchangeRateStrip(
+              key: const ValueKey('visit_rate_strip'),
+              usd: _exchangeRate,
+              loading: _rateLoading,
+              error: _rateError,
+              onRefresh: _loadExchangeRate,
+              lockNote: 'Kaydedilen servise sabitlenir.',
             ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.currency_exchange_outlined,
-              title: 'TCMB Kur Bilgisi',
-              description:
-                  'Servis formundaki TL karşılıklar gösterilen TCMB USD döviz satış kuru ile hesaplanır.',
-              trailing: FilledButton.tonalIcon(
-                onPressed: _rateLoading ? null : _loadExchangeRate,
-                icon: _rateLoading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_outlined),
-                label: const Text('Kuru Yenile'),
-              ),
-              children: [
-                if (_rateError != null)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4E5),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFF4C26B)),
-                    ),
-                    child: Text(
-                      _rateError!,
-                      style: const TextStyle(
-                        color: Color(0xFF8A5A00),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                else if (_exchangeRate != null)
-                  AdaptiveFieldRow(
-                    maxColumns: 3,
-                    minItemWidth: 220,
-                    children: [
-                      _VisitRateInfoPanel(
-                        label: 'USD/TRY Kuru',
-                        value: _fmt.format(_exchangeRate!.rate),
-                      ),
-                      _VisitRateInfoPanel(
-                        label: 'Bülten Tarihi',
-                        value: DateFormat(
-                          'dd.MM.yyyy',
-                          'tr_TR',
-                        ).format(_exchangeRate!.rateDate),
-                      ),
-                      _VisitRateInfoPanel(
-                        label: 'Kaynak',
-                        value: _exchangeRate!.source,
-                      ),
-                    ],
-                  )
-                else
-                  const SizedBox.shrink(),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7E8),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFF5D18C)),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        color: Color(0xFF9A6A00),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Kaydetmeden önce kur değişirse serviste görünen TL maliyetler de değişir. Kayıt anındaki TCMB kuru servis formuna sabit olarak yazılır.',
-                          style: TextStyle(
-                            color: Color(0xFF6F4B00),
-                            fontSize: 13,
-                            height: 1.45,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             AppSectionCard(
               icon: Icons.event_note_outlined,
-              title: 'Müşteri ve Ziyaret Bilgileri',
-              description:
-                  'Belge ust bolumunde yer alan firma, tarih ve durum bilgileri burada tutulur.',
-              trailing: TextButton.icon(
-                onPressed: () => context.go(_customerCreateRoute),
-                icon: const Icon(Icons.add_business_outlined, size: 18),
-                label: const Text('Firma Ekle'),
-              ),
+              title: 'Servis Bilgileri',
               children: [
                 AdaptiveFieldRow(
                   maxColumns: 3,
                   minItemWidth: 220,
                   children: [
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(_customerId),
-                      initialValue: _customerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Firma',
-                        prefixIcon: Icon(Icons.business_outlined),
+                    FormField<int>(
+                      validator: (_) =>
+                          _customerId == null ? 'Firma seçin' : null,
+                      builder: (field) => CustomerSearchField(
+                        customers: customers,
+                        selected: selectedCustomer,
+                        errorText: field.errorText,
+                        onSelected: _selectCustomer,
+                        onCreateNew: _createCustomer,
                       ),
-                      items: customers
-                          .map(
-                            (customer) => DropdownMenuItem(
-                              value: customer.id,
-                              child: Text(
-                                [
-                                  customer.customerCode,
-                                  customer.companyName,
-                                ].whereType<String>().join('  •  '),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() => _customerId = value),
-                      validator: (value) =>
-                          value == null ? 'Firma seçin' : null,
                     ),
                     AppDatePickerField(
                       label: 'Planlanan Tarih',
@@ -597,8 +524,8 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                   ],
                 ),
                 AdaptiveFieldRow(
-                  maxColumns: 2,
-                  minItemWidth: 260,
+                  maxColumns: 3,
+                  minItemWidth: 220,
                   children: [
                     DropdownButtonFormField<String>(
                       key: ValueKey(_status),
@@ -631,6 +558,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                     DropdownButtonFormField<String>(
                       key: ValueKey(_chargeType),
                       initialValue: _chargeType,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Ücret durumu',
                       ),
@@ -656,6 +584,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                 ),
                 TextFormField(
                   controller: _complaintCtrl,
+                  minLines: 1,
                   maxLines: 3,
                   decoration: const InputDecoration(
                     labelText: 'Şikayet / Talep',
@@ -665,19 +594,18 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             AppSectionCard(
               icon: Icons.inventory_2_outlined,
-              title: 'Malzeme ve Hizmet Kalemleri',
-              description:
-                  'Kod, malzeme adı, adet ve USD birim fiyat bilgileri servis formu tablosuna uygun tutulur.',
+              title: 'Malzeme ve Hizmet',
               trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: () => context.go(_productCreateRoute),
-                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    key: const ValueKey('visit_new_product'),
+                    onPressed: _openQuickProductDialog,
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
                     label: const Text('Yeni Ürün'),
                   ),
                   TextButton.icon(
@@ -690,6 +618,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
               children: [
                 for (final entry in _items.asMap().entries)
                   _MaterialCard(
+                    key: ObjectKey(entry.value),
                     row: entry.value,
                     products: products,
                     canDelete: _items.length > 1,
@@ -706,16 +635,41 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            AppSectionCard(
+              icon: Icons.notes_outlined,
+              title: 'Yapılan İşlem ve Notlar',
+              children: [
+                TextFormField(
+                  controller: _techNotesCtrl,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Yapılan İşlem / Teknisyen Notu',
+                    alignLabelWithHint: true,
+                    prefixIcon: Icon(Icons.fact_check_outlined),
+                  ),
+                ),
+                TextFormField(
+                  controller: _notesCtrl,
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Müşteri Notu',
+                    alignLabelWithHint: true,
+                    prefixIcon: Icon(Icons.edit_note_outlined),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             AppSectionCard(
               icon: Icons.calculate_outlined,
-              title: 'Toplamlar',
-              description:
-                  'Malzeme ve işçilik USD net hesaplanır; belgeye yazılan TL toplamları aktif TCMB kuru ile üretilir.',
+              title: 'Servis Bedeli',
               children: [
                 AdaptiveFieldRow(
                   maxColumns: 2,
-                  minItemWidth: 260,
+                  minItemWidth: 220,
                   children: [
                     TextFormField(
                       controller: _laborCtrl,
@@ -723,7 +677,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                         decimal: true,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'İşçilik Toplamı (USD)',
+                        labelText: 'İşçilik (USD)',
                         prefixIcon: Icon(Icons.handyman_outlined),
                       ),
                       onChanged: (_) => setState(() {}),
@@ -742,48 +696,33 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                   ],
                 ),
                 _VisitSummaryCard(
-                  fmt: _fmt,
                   exchangeRate: _activeRate,
+                  items: [
+                    for (final row in _items)
+                      ServiceVisitItem(
+                        materialName: row.materialName,
+                        quantity: row.quantity,
+                        unitPriceUsd: row.unitPriceUsd,
+                        unitPrice: 0,
+                        totalPriceUsd: row.totalPriceUsd,
+                        totalPrice: 0,
+                      ),
+                  ],
+                  vatRate: _vatRate,
                   materialTotalUsd: _materialTotalUsd,
-                  materialTotalTry: _materialTotalTry,
                   laborAmountUsd: _laborAmountUsd,
-                  laborAmountTry: _laborAmountTry,
                   vatTotalUsd: _vatTotalUsd,
-                  vatTotalTry: _vatTotalTry,
                   grandTotalUsd: _grandTotalUsd,
+                  materialTotalTry: _materialTotalTry,
+                  laborAmountTry: _laborAmountTry,
+                  vatTotalTry: _vatTotalTry,
                   grandTotalTry: _grandTotalTry,
                 ),
               ],
             ),
             const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.notes_outlined,
-              title: 'Açıklamalar',
-              description:
-                  'Müşteri notu ve teknisyen değerlendirmesi ayrı alanlarda tutulur.',
-              children: [
-                TextFormField(
-                  controller: _notesCtrl,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Müşteri Notları',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.edit_note_outlined),
-                  ),
-                ),
-                TextFormField(
-                  controller: _techNotesCtrl,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Teknisyen Notları',
-                    alignLabelWithHint: true,
-                    prefixIcon: Icon(Icons.fact_check_outlined),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
             FilledButton.icon(
+              key: const ValueKey('visit_submit_button'),
               onPressed: _saving ? null : _submit,
               icon: _saving
                   ? const SizedBox(
@@ -817,6 +756,7 @@ class _MaterialCard extends StatelessWidget {
   final ValueChanged<int?> onProductSelected;
 
   const _MaterialCard({
+    super.key,
     required this.row,
     required this.products,
     required this.canDelete,
@@ -831,11 +771,34 @@ class _MaterialCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rowUnitTl = (row.unitPriceUsd * exchangeRate).round();
     final rowLineTl = (row.quantity * rowUnitTl).round();
+    final selected = products
+        .where((product) => product.id == row.selectedProductId)
+        .firstOrNull;
+    final name = TextFormField(
+      controller: row.nameCtrl,
+      decoration: const InputDecoration(labelText: 'Malzeme / Hizmet'),
+      validator: (value) =>
+          value == null || value.trim().isEmpty ? 'Zorunlu alan' : null,
+      onChanged: (_) => onChanged(),
+    );
+    final qty = TextFormField(
+      controller: row.qtyCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(labelText: 'Miktar'),
+      onChanged: (_) => onChanged(),
+    );
+    final price = TextFormField(
+      controller: row.priceCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(labelText: 'Birim (USD)'),
+      onChanged: (_) => onChanged(),
+    );
+
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FBFD),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFD8E3EE)),
       ),
       child: LayoutBuilder(
@@ -845,64 +808,57 @@ class _MaterialCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _buildProductSelector()),
+                  Expanded(
+                    child: ProductSearchField(
+                      products: products,
+                      selected: selected,
+                      onSelected: (product) => onProductSelected(product.id),
+                      onClear: () => onProductSelected(null),
+                    ),
+                  ),
                   if (canDelete) ...[
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Kalemi sil',
                       onPressed: onDelete,
                       icon: const Icon(Icons.delete_outline),
                     ),
                   ],
                 ],
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: row.codeCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Kod No',
-                  prefixIcon: Icon(Icons.qr_code_2_outlined),
+              const SizedBox(height: 10),
+              if (compact) ...[
+                name,
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: qty),
+                    const SizedBox(width: 10),
+                    Expanded(child: price),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: row.nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Malzemenin Adı',
-                  prefixIcon: Icon(Icons.widgets_outlined),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: name),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 110, child: qty),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 150, child: price),
+                  ],
                 ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Zorunlu alan'
-                    : null,
-                onChanged: (_) => onChanged(),
-              ),
-              const SizedBox(height: 12),
-              if (compact)
-                Column(children: _compactValueFields(row, onChanged))
-              else
-                Row(children: _wideValueFields(row, onChanged)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 6),
               Align(
                 alignment: Alignment.centerRight,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F0FA),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    exchangeRate > 0
-                        ? 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD  •  Kur: ${fmt.format(exchangeRate)}  •  Satır: ${formatCustomerTl(rowLineTl)}'
-                        : 'Kaynak: ${fmt.format(row.totalPriceUsd)} USD',
-                    style: const TextStyle(
-                      color: Color(0xFF1F5EA8),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
+                child: Text(
+                  exchangeRate > 0
+                      ? '${fmt.format(row.totalPriceUsd)} USD  •  Satır: ${formatCustomerTl(rowLineTl)}'
+                      : '${fmt.format(row.totalPriceUsd)} USD',
+                  style: const TextStyle(
+                    color: AppTheme.textMedium,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -912,205 +868,94 @@ class _MaterialCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildProductSelector() {
-    if (products.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF4F8FC),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFD8E3EE)),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.inventory_2_outlined, color: AppTheme.textMedium),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Kayıtlı ürün yok. Kalemi manuel girebilir veya önce ürün ekleyebilirsiniz.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textMedium,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return DropdownButtonFormField<int?>(
-      key: ValueKey(row.selectedProductId),
-      initialValue: row.selectedProductId,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Kayıtlı Ürün',
-        prefixIcon: Icon(Icons.inventory_2_outlined),
-      ),
-      items: [
-        const DropdownMenuItem<int?>(
-          value: null,
-          child: Text('Manuel kalem gir'),
-        ),
-        ...products.map(
-          (product) => DropdownMenuItem<int?>(
-            value: product.id,
-            child: Text(
-              product.selectionLabel,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-      ],
-      onChanged: onProductSelected,
-    );
-  }
-
-  List<Widget> _compactValueFields(_MaterialRow row, VoidCallback onChanged) =>
-      [
-        TextFormField(
-          controller: row.qtyCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Adet',
-            prefixIcon: Icon(Icons.format_list_numbered_outlined),
-          ),
-          onChanged: (_) => onChanged(),
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: row.priceCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Birim Fiyatı (USD)',
-            prefixIcon: Icon(Icons.payments_outlined),
-          ),
-          onChanged: (_) => onChanged(),
-        ),
-      ];
-
-  List<Widget> _wideValueFields(_MaterialRow row, VoidCallback onChanged) => [
-    Expanded(
-      child: TextFormField(
-        controller: row.qtyCtrl,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(
-          labelText: 'Adet',
-          prefixIcon: Icon(Icons.format_list_numbered_outlined),
-        ),
-        onChanged: (_) => onChanged(),
-      ),
-    ),
-    const SizedBox(width: 12, height: 12),
-    Expanded(
-      child: TextFormField(
-        controller: row.priceCtrl,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(
-          labelText: 'Birim Fiyatı (USD)',
-          prefixIcon: Icon(Icons.payments_outlined),
-        ),
-        onChanged: (_) => onChanged(),
-      ),
-    ),
-  ];
 }
 
 class _VisitSummaryCard extends StatelessWidget {
-  final NumberFormat fmt;
   final double exchangeRate;
+  final List<ServiceVisitItem> items;
+  final double vatRate;
   final double materialTotalUsd;
-  final double materialTotalTry;
   final double laborAmountUsd;
-  final double laborAmountTry;
   final double vatTotalUsd;
-  final double vatTotalTry;
   final double grandTotalUsd;
+  final double materialTotalTry;
+  final double laborAmountTry;
+  final double vatTotalTry;
   final double grandTotalTry;
 
   const _VisitSummaryCard({
-    required this.fmt,
     required this.exchangeRate,
+    required this.items,
+    required this.vatRate,
     required this.materialTotalUsd,
-    required this.materialTotalTry,
     required this.laborAmountUsd,
-    required this.laborAmountTry,
     required this.vatTotalUsd,
-    required this.vatTotalTry,
     required this.grandTotalUsd,
+    required this.materialTotalTry,
+    required this.laborAmountTry,
+    required this.vatTotalTry,
     required this.grandTotalTry,
   });
 
+  static final _usd = NumberFormat('#,##0.00', 'tr_TR');
+
   @override
   Widget build(BuildContext context) {
-    final subtotalTl = grandTotalTry.round();
-    final customerTotalTl = roundToNearest50TL(subtotalTl);
-    final roundingDeltaTl = customerTotalTl - subtotalTl;
-    final internalPricing = ServiceVisitInternalPricing(
-      sourceUsd: grandTotalUsd,
-      exchangeRate: exchangeRate > 0 ? exchangeRate : null,
-      exchangeRateDate: null,
-      exchangeRateSource: null,
-      rawGrandTotalTry: grandTotalTry,
-      customerGrandTotalTl: customerTotalTl,
+    final pricing = ServiceVisitCustomerPricing.fromComponents(
+      items: items,
+      exchangeRate: exchangeRate,
+      vatRate: vatRate,
+      rawMaterialTry: materialTotalTry,
+      rawLaborTry: laborAmountTry,
+      rawVatTry: vatTotalTry,
+      rawGrandTry: grandTotalTry,
+    );
+    const muted = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: AppTheme.textMedium,
     );
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFFEEF5FB),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _row('Malzeme Toplamı (USD)', materialTotalUsd, currency: 'USD'),
-          const SizedBox(height: 8),
-          _row('Malzeme Toplamı (TL)', materialTotalTry),
-          const SizedBox(height: 8),
-          _row('İşçilik Toplamı (USD)', laborAmountUsd, currency: 'USD'),
-          const SizedBox(height: 8),
-          _row('İşçilik Toplamı (TL)', laborAmountTry),
-          const SizedBox(height: 8),
-          _row('KDV (USD)', vatTotalUsd, currency: 'USD'),
-          const SizedBox(height: 8),
-          _row('KDV (TL)', vatTotalTry),
-          const Divider(height: 24),
-          _row('Genel Toplam (USD)', grandTotalUsd, currency: 'USD'),
-          const SizedBox(height: 8),
-          _row('Hesaplanan Ham Toplam (TL)', grandTotalTry),
-          if (roundingDeltaTl != 0) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Yuvarlama',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF5A6B7F),
-                    ),
-                  ),
-                ),
+          // İç hesap: yalnız bu ekranda; müşteri belgesine ve cariye gitmez.
+          Wrap(
+            key: const ValueKey('visit_internal_calc'),
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Malzeme ${_usd.format(materialTotalUsd)} USD',
+                style: muted,
+              ),
+              Text('İşçilik ${_usd.format(laborAmountUsd)} USD', style: muted),
+              Text('KDV ${_usd.format(vatTotalUsd)} USD', style: muted),
+              Text(
+                exchangeRate > 0
+                    ? 'Kur ${_usd.format(exchangeRate)}'
+                    : 'Kur yok',
+                style: muted,
+              ),
+              if (exchangeRate > 0)
                 Text(
-                  formatSignedCustomerTl(roundingDeltaTl),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF17304C),
-                  ),
+                  'Hesaplanan ${formatCustomerTl(pricing.subtotalTl)}',
+                  style: muted,
                 ),
-              ],
-            ),
-          ],
-          const Divider(height: 24),
+            ],
+          ),
+          const Divider(height: 20),
           Row(
             children: [
               const Expanded(
                 child: Text(
-                  'Ödenecek Servis Bedeli',
+                  'Servis Bedeli',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF17304C),
@@ -1118,89 +963,25 @@ class _VisitSummaryCard extends StatelessWidget {
                 ),
               ),
               Text(
-                formatCustomerTl(customerTotalTl),
+                exchangeRate > 0 ? formatCustomerTl(pricing.grandTotalTl) : '-',
+                key: const ValueKey('visit_final_total'),
                 style: const TextStyle(
-                  fontSize: 18,
+                  fontSize: 20,
                   fontWeight: FontWeight.w800,
                   color: Color(0xFF1F5EA8),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFD8E3EE)),
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                Text(
-                  internalPricing.formattedSourceUsd,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textMedium,
-                  ),
-                ),
-                Text(
-                  internalPricing.formattedExchangeRate,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textMedium,
-                  ),
-                ),
-                Text(
-                  internalPricing.formattedCustomerTl,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primary,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 4),
+          const Text(
+            'Müşteri belgesinde ve caride yalnız bu tutar yer alır.',
+            style: TextStyle(fontSize: 12, color: AppTheme.textLight),
           ),
         ],
       ),
     );
   }
-
-  Widget _row(
-    String label,
-    double value, {
-    bool highlighted = false,
-    String currency = 'TRY',
-  }) => Row(
-    children: [
-      Expanded(
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: highlighted ? FontWeight.w800 : FontWeight.w600,
-            color: highlighted
-                ? const Color(0xFF17304C)
-                : const Color(0xFF5A6B7F),
-          ),
-        ),
-      ),
-      Text(
-        '${fmt.format(value)} ${currency == 'USD' ? 'USD' : '₺'}',
-        style: TextStyle(
-          fontSize: highlighted ? 18 : 14,
-          fontWeight: highlighted ? FontWeight.w800 : FontWeight.w700,
-          color: highlighted
-              ? const Color(0xFF1F5EA8)
-              : const Color(0xFF17304C),
-        ),
-      ),
-    ],
-  );
 }
 
 class _MaterialRow {
@@ -1240,46 +1021,5 @@ class _MaterialRow {
     nameCtrl.dispose();
     qtyCtrl.dispose();
     priceCtrl.dispose();
-  }
-}
-
-class _VisitRateInfoPanel extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _VisitRateInfoPanel({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FBFD),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFD8E3EE)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppTheme.textMedium,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppTheme.textDark,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
