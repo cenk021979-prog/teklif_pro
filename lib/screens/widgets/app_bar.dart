@@ -3,7 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/app_theme.dart';
 
-class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget {
+class AppOperationAppBar extends StatelessWidget
+    implements PreferredSizeWidget {
   final String title;
   final String? parentTitle;
   final String parentRoute;
@@ -11,6 +12,10 @@ class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget 
   final PreferredSizeWidget? bottom;
   final VoidCallback? onBack;
   final bool showHomeAction;
+
+  /// Ekrandan çıkmadan önce sorulur (ör. kaydedilmemiş değişiklik).
+  /// false dönerse gezinme yapılmaz. Geri, üst bağlantı ve Ana Panel için.
+  final Future<bool> Function()? confirmLeave;
 
   const AppOperationAppBar({
     super.key,
@@ -21,13 +26,23 @@ class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget 
     this.bottom,
     this.onBack,
     this.showHomeAction = true,
+    this.confirmLeave,
   });
 
   @override
   Size get preferredSize =>
       Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0.0));
 
-  void _handleBack(BuildContext context) {
+  Future<bool> _mayLeave() async =>
+      confirmLeave == null || await confirmLeave!();
+
+  Future<void> _goTo(BuildContext context, String route) async {
+    if (!await _mayLeave() || !context.mounted) return;
+    context.go(route);
+  }
+
+  Future<void> _handleBack(BuildContext context) async {
+    if (!await _mayLeave() || !context.mounted) return;
     if (onBack != null) {
       onBack!();
     } else if (context.canPop()) {
@@ -55,7 +70,7 @@ class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget 
         children: [
           if (hasParent && !compact) ...[
             InkWell(
-              onTap: () => context.go(parentRoute),
+              onTap: () => _goTo(context, parentRoute),
               borderRadius: BorderRadius.circular(6),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -93,7 +108,7 @@ class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget 
       actions: [
         if (showHomeAction && parentRoute != '/panel' && !compact)
           TextButton.icon(
-            onPressed: () => context.go('/panel'),
+            onPressed: () => _goTo(context, '/panel'),
             icon: const Icon(Icons.grid_view_rounded, size: 16),
             label: const Text('Ana Panel'),
             style: TextButton.styleFrom(
@@ -106,7 +121,7 @@ class AppOperationAppBar extends StatelessWidget implements PreferredSizeWidget 
           )
         else if (showHomeAction && !compact)
           FilledButton.tonalIcon(
-            onPressed: () => context.go('/panel'),
+            onPressed: () => _goTo(context, '/panel'),
             icon: const Icon(Icons.grid_view_rounded, size: 16),
             label: const Text('Ana Panel'),
             style: FilledButton.styleFrom(

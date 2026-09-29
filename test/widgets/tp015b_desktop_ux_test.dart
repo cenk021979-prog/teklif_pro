@@ -34,14 +34,15 @@ import 'package:teklif_pro/services/quote_document_service.dart';
 class _StubCustomerProvider extends CustomerProvider {
   final List<Customer> _customers;
   _StubCustomerProvider([List<Customer>? customers])
-      : _customers = customers ??
-            const [
-              Customer(
-                id: 1,
-                customerCode: 'MUS-001',
-                fullName: 'Gude Teknoloji Ltd',
-              ),
-            ];
+    : _customers =
+          customers ??
+          const [
+            Customer(
+              id: 1,
+              customerCode: 'MUS-001',
+              fullName: 'Gude Teknoloji Ltd',
+            ),
+          ];
 
   @override
   List<Customer> get items => _customers;
@@ -193,14 +194,14 @@ class _AlignmentQuickQuoteService extends QuickQuoteService {
 
   @override
   Future<List<QuickQuoteTemplate>> templates() async => const [
-        QuickQuoteTemplate(
-          id: 'IP_CAMERA',
-          name: 'IP Kamera Sistemi',
-          category: 'Kamera',
-          supportsPoe: true,
-          supportsStorage: true,
-        ),
-      ];
+    QuickQuoteTemplate(
+      id: 'IP_CAMERA',
+      name: 'IP Kamera Sistemi',
+      category: 'Kamera',
+      supportsPoe: true,
+      supportsStorage: true,
+    ),
+  ];
 
   @override
   Future<QuickQuotePreview> preview(Map<String, dynamic> input) async =>
@@ -268,10 +269,7 @@ void main() {
         final router = GoRouter(
           initialLocation: '/',
           routes: [
-            GoRoute(
-              path: '/',
-              builder: (_, _) => const DashboardScreen(),
-            ),
+            GoRoute(path: '/', builder: (_, _) => const DashboardScreen()),
             GoRoute(
               path: '/products',
               builder: (_, _) {
@@ -358,10 +356,12 @@ void main() {
         // Top 4 status cards have equal height and full-card InkWell
         final statProducts = find.byKey(const ValueKey('home_stat_products'));
         final statCustomers = find.byKey(const ValueKey('home_stat_customers'));
-        final statRequests =
-            find.byKey(const ValueKey('home_stat_service_requests'));
-        final statQuotes =
-            find.byKey(const ValueKey('home_stat_pending_quotes'));
+        final statRequests = find.byKey(
+          const ValueKey('home_stat_service_requests'),
+        );
+        final statQuotes = find.byKey(
+          const ValueKey('home_stat_pending_quotes'),
+        );
 
         expect(statProducts, findsOneWidget);
         expect(statCustomers, findsOneWidget);
@@ -842,9 +842,7 @@ void main() {
                 create: (_) =>
                     _StubProductProvider([prodWithImage, prodWithoutImage]),
               ),
-              ChangeNotifierProvider<QuoteProvider>.value(
-                value: quoteProvider,
-              ),
+              ChangeNotifierProvider<QuoteProvider>.value(value: quoteProvider),
             ],
             child: MaterialApp.router(
               routerConfig: router,
@@ -917,8 +915,9 @@ void main() {
         expect(find.text('Ürün görseli bulunmuyor'), findsNothing);
 
         // 5. TP-018A: tek KDV anahtarı; yeni teklifte varsayılan KAPALI
-        final showVatSwitch =
-            find.byKey(const ValueKey('quote_show_vat_switch'));
+        final showVatSwitch = find.byKey(
+          const ValueKey('quote_show_vat_switch'),
+        );
         await tester.ensureVisible(showVatSwitch);
         await tester.pumpAndSettle();
         expect(find.text('KDV: Kapalı'), findsOneWidget);
@@ -941,27 +940,21 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Firma seçmeniz gerekiyor.'), findsWidgets);
-        final customerDropdownFinder =
-            find.byKey(const ValueKey('customer_dropdown_null'));
-        expect(customerDropdownFinder, findsOneWidget);
-        final customerFocusWidgets = tester.widgetList<Focus>(
-          find.descendant(
-            of: customerDropdownFinder,
-            matching: find.byType(Focus),
-          ),
+        // TP-018C: aranabilir firma alanı odak alır.
+        final customerField = find.byKey(
+          const ValueKey('quote_customer_field'),
         );
+        expect(customerField, findsOneWidget);
         expect(
-          customerFocusWidgets.any((f) => f.focusNode?.hasFocus == true),
+          tester.widget<TextField>(customerField).focusNode!.hasFocus,
           isTrue,
         );
 
         // 7. Complete required fields and save in CREATE mode via sticky button -> persists show_vat=false
-        ScaffoldMessenger.of(
-          tester.element(customerDropdownFinder),
-        ).clearSnackBars();
+        ScaffoldMessenger.of(tester.element(customerField)).clearSnackBars();
         await tester.pumpAndSettle();
 
-        await tester.tap(customerDropdownFinder);
+        await tester.enterText(customerField, 'gude');
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('Gude Teknoloji Ltd').last);
         await tester.pumpAndSettle();
@@ -1053,8 +1046,9 @@ void main() {
         );
         // TP-018A: KDV kapalı teklif belgesi açıkça "KDV hariçtir" der,
         // hiçbir yerde "dahildir" demez.
-        final conditionsHidden =
-            QuoteDocumentService.conditionTexts(parsedHiddenVat);
+        final conditionsHidden = QuoteDocumentService.conditionTexts(
+          parsedHiddenVat,
+        );
         expect(conditionsHidden, contains('Fiyatlar KDV hariçtir.'));
         expect(
           conditionsHidden.any((line) => line.contains('dahildir')),
@@ -1342,4 +1336,3 @@ void main() {
     );
   });
 }
-

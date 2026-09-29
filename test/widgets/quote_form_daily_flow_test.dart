@@ -1,9 +1,16 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:teklif_pro/core/storage.dart';
+import 'package:teklif_pro/models/exchange_rate_snapshot.dart';
+import 'package:teklif_pro/core/customer_match.dart';
 import 'package:teklif_pro/core/product_search.dart';
 import 'package:teklif_pro/models/customer.dart';
 import 'package:teklif_pro/models/product.dart';
@@ -196,8 +203,101 @@ Finder productSearchField() => find.widgetWithText(TextField, 'Ürün ara');
 String fieldText(WidgetTester tester, Finder finder) =>
     tester.widget<TextField>(finder).controller!.text;
 
+Finder customerField() => find.byKey(const ValueKey('quote_customer_field'));
+
+Future<void> pickCustomer(
+  WidgetTester tester,
+  String query,
+  String name,
+) async {
+  await tester.ensureVisible(customerField());
+  await tester.pumpAndSettle();
+  await tester.enterText(customerField(), query);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> fillManualLine(WidgetTester tester) async {
+  final name = find.widgetWithText(TextFormField, 'Ürün / Hizmet Adı');
+  await tester.ensureVisible(name);
+  await tester.pumpAndSettle();
+  await tester.enterText(name, 'Özel kablo çekimi');
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Liste Fiyatı (USD)'),
+    '40',
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapBack(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Geri (Teklifler)'));
+  await tester.pumpAndSettle();
+}
+
+Quote savedQuote() => Quote(
+  id: 42,
+  customerId: 1,
+  quoteCode: 'TK-42',
+  title: 'Kayıtlı Teklif',
+  customerCompanyName: 'Güde Teknoloji Ltd. Şti.',
+  subtotalUsd: 100,
+  subtotal: 4000,
+  vatTotalUsd: 20,
+  vatTotal: 800,
+  totalAmountUsd: 120,
+  totalAmount: 4800,
+  exchangeRate: 40,
+  exchangeRateDate: DateTime(2026, 9, 29),
+  exchangeRateSource: 'TCMB',
+  status: 'draft',
+  pricesIncludeVat: false,
+  showVat: false,
+  createdAt: DateTime(2026, 9, 29),
+  items: const [
+    QuoteItem(
+      productCode: 'SRV-01',
+      description: 'Montaj Hizmeti',
+      quantity: 1,
+      unit: 'Adet',
+      sourceListPrice: 100,
+      sourceUnitPrice: 100,
+      unitPriceUsd: 100,
+      unitPrice: 4000,
+      vatRate: 20,
+      totalPriceUsd: 120,
+      totalPrice: 4800,
+    ),
+  ],
+);
+
+DioException conflict(String detail) => DioException(
+  requestOptions: RequestOptions(path: '/customers/'),
+  response: Response(
+    requestOptions: RequestOptions(path: '/customers/'),
+    statusCode: 409,
+    data: {'detail': detail},
+  ),
+);
+
 void main() {
-  setUpAll(() async => initializeDateFormatting('tr_TR'));
+  setUpAll(() async {
+    // Kur ağdan alınamazsa uygulama son önbellek kurunu kullanır.
+    SharedPreferences.setMockInitialValues({});
+    await Storage.init();
+    await initializeDateFormatting('tr_TR');
+    await Storage.saveLastUsdTry(
+      jsonEncode(
+        ExchangeRateSnapshot(
+          baseCurrency: 'USD',
+          quoteCurrency: 'TRY',
+          rate: 40.0,
+          rateDate: DateTime(2026, 9, 29),
+          source: 'TCMB',
+        ).toJson(),
+      ),
+    );
+  });
 
   group('TP-018B arama sıralaması', () {
     List<String> codes(String query) =>
@@ -347,5 +447,248 @@ void main() {
       expect(fields, hasLength(2));
       expect(fields.last.focusNode!.hasFocus, isTrue);
     });
+  });
+
+  group('TP-018C benzer firma', () {
+    const existing = [
+      Customer(id: 1, fullName: 'Güde Teknoloji Ltd. Şti.', taxNumber: '111'),
+      Customer(id: 2, fullName: 'Acme Güvenlik Sistemleri A.Ş.'),
+      Customer(id: 3, fullName: 'Deniz Lojistik'),
+    ];
+
+    test('şirket türü ekleri ve Türkçe harfler yok sayılır', () {
+      expect(
+        normalizeCompanyName('Güde Teknoloji Ltd. Şti.'),
+        'gude teknoloji',
+      );
+      expect(normalizeCompanyName('GÜDE TEKNOLOJİ A.Ş.'), 'gude teknoloji');
+    });
+
+    test('benzer adları ve aynı vergi numarasını bulur, alakasızı bulmaz', () {
+      expect(
+        findSimilarCustomers('GÜDE TEKNOLOJİ A.Ş.', existing).map((c) => c.id),
+        [1],
+      );
+      expect(findSimilarCustomers('Acme Güvenlik', existing).map((c) => c.id), [
+        2,
+      ]);
+      expect(
+        findSimilarCustomers(
+          'Yeni Firma',
+          existing,
+          taxNumber: '111',
+        ).map((c) => c.id),
+        [1],
+      );
+      expect(findSimilarCustomers('Ankara Otomasyon', existing), isEmpty);
+    });
+  });
+
+  group('TP-018C firma seçimi ve formdan çıkmadan yeni firma', () {
+    testWidgets('firma yazarak aranır ve seçilir', (tester) async {
+      await pumpForm(tester);
+      await pickCustomer(tester, 'güde', 'Güde Teknoloji Ltd. Şti.');
+      expect(fieldText(tester, customerField()), 'Güde Teknoloji Ltd. Şti.');
+    });
+
+    testWidgets(
+      'Yeni Firma diyaloğu: satırlar kalır, yeni firma seçili gelir',
+      (tester) async {
+        final ctx = await pumpForm(tester);
+        await fillManualLine(tester);
+
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Yeni Firma'), findsWidgets);
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Firma Adı'),
+          'Ankara Otomasyon',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Telefon'),
+          '0312 000 00 00',
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('quick_customer_similar')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const ValueKey('quick_customer_save')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(ctx.customers.created.single['full_name'], 'Ankara Otomasyon');
+        expect(ctx.customers.created.single['phone'], '0312 000 00 00');
+        expect(fieldText(tester, customerField()), 'Ankara Otomasyon');
+        // Formdan çıkılmadı, satır yerinde.
+        expect(find.text('TEKLIF_LISTESI'), findsNothing);
+        expect(
+          find.widgetWithText(TextFormField, 'Özel kablo çekimi'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'benzer firma uyarısı: "Bunu Seç" mevcut firmayı seçer, yeni kayıt açmaz',
+      (tester) async {
+        final ctx = await pumpForm(tester);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Firma Adı'),
+          'GÜDE TEKNOLOJİ A.Ş.',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('quick_customer_similar')),
+          findsOneWidget,
+        );
+        expect(find.text('Yine de Kaydet'), findsOneWidget);
+        await tester.tap(find.text('Bunu Seç'));
+        await tester.pumpAndSettle();
+
+        expect(ctx.customers.created, isEmpty);
+        expect(fieldText(tester, customerField()), 'Güde Teknoloji Ltd. Şti.');
+      },
+    );
+
+    testWidgets(
+      'birebir çakışma (409) anlaşılır mesaj; teknik metin gösterilmez',
+      (tester) async {
+        final ctx = await pumpForm(tester);
+        ctx.customers.createError = conflict(
+          "'Deniz Lojistik' unvanına sahip müşteri zaten kayıtlı (ID: 7)",
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('quote_new_customer_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Firma Adı'),
+          'Deniz Lojistik',
+        );
+        await tester.tap(find.byKey(const ValueKey('quick_customer_save')));
+        await tester.pumpAndSettle();
+
+        final error = tester.widget<Text>(
+          find.byKey(const ValueKey('quick_customer_error')),
+        );
+        expect(error.data, contains('Bu isimde kayıtlı bir firma zaten var'));
+        expect(find.textContaining('ID: 7'), findsNothing);
+        expect(find.textContaining('unvanına sahip'), findsNothing);
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    );
+
+    testWidgets('kaydedilir: manuel satır ve seçilen firma ile', (
+      tester,
+    ) async {
+      final ctx = await pumpForm(tester);
+      await fillManualLine(tester);
+      await pickCustomer(tester, 'güde', 'Güde Teknoloji Ltd. Şti.');
+      final title = find.byKey(const ValueKey('quote_title_field'));
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Kablo işi');
+      await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+      expect(ctx.quotes.created!['customer_id'], 1);
+      final items = ctx.quotes.created!['items'] as List;
+      expect(items.single['description'], 'Özel kablo çekimi');
+      expect(items.single.containsKey('product_code'), isFalse);
+      expect(items.single['source_list_price'], 40);
+    });
+  });
+
+  group('TP-018C kaydedilmemiş değişiklik uyarısı', () {
+    testWidgets('değişiklik yoksa sormadan çıkar', (tester) async {
+      await pumpForm(tester);
+      await tapBack(tester);
+      expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+    });
+
+    testWidgets(
+      'değişiklik varsa sorar; "Formda Kal" korur, "Kaydetmeden Çık" çıkar',
+      (tester) async {
+        await pumpForm(tester);
+        await fillManualLine(tester);
+
+        await tapBack(tester);
+        expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('quote_leave_stay')));
+        await tester.pumpAndSettle();
+        expect(find.text('TEKLIF_LISTESI'), findsNothing);
+        expect(
+          find.widgetWithText(TextFormField, 'Özel kablo çekimi'),
+          findsOneWidget,
+        );
+
+        await tapBack(tester);
+        await tester.tap(find.byKey(const ValueKey('quote_leave_discard')));
+        await tester.pumpAndSettle();
+        expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+      },
+    );
+
+    testWidgets('"Ana Panel" ile çıkış da korunur', (tester) async {
+      await pumpForm(tester);
+      await fillManualLine(tester);
+      await tester.tap(find.text('Ana Panel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('quote_leave_discard')));
+      await tester.pumpAndSettle();
+      expect(find.text('PANEL'), findsOneWidget);
+    });
+
+    testWidgets(
+      'kayıtlı teklif açılıp değiştirilmeden çıkılırsa sormaz; değişince sorar',
+      (tester) async {
+        await pumpForm(
+          tester,
+          quotes: [savedQuote()],
+          initial: '/quotes/42/edit',
+        );
+        expect(
+          find.widgetWithText(TextFormField, 'Montaj Hizmeti'),
+          findsOneWidget,
+        );
+        await tapBack(tester);
+        expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+
+        await pumpForm(
+          tester,
+          quotes: [savedQuote()],
+          initial: '/quotes/42/edit',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Montaj Hizmeti'),
+          'Montaj Hizmeti (2 kişi)',
+        );
+        await tester.pumpAndSettle();
+        await tapBack(tester);
+        expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+      },
+    );
   });
 }

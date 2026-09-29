@@ -22,6 +22,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
+import 'widgets/customer_picker.dart';
 import 'widgets/product_search_field.dart';
 import 'widgets/quick_quote_dialog.dart';
 import 'widgets/saved_quote_templates_dialog.dart';
@@ -39,7 +40,12 @@ class QuoteFormScreen extends StatefulWidget {
 class _QuoteFormScreenState extends State<QuoteFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _customerFieldKey = GlobalKey();
-  final _customerFocusNode = FocusNode();
+  final _customerFormFieldKey = GlobalKey<FormFieldState<int>>();
+  final _customerFocus = SearchFocusRequest();
+
+  /// Kaydedilmemiş değişiklik kontrolü: son yüklenen/kaydedilen form durumu.
+  String? _savedSignature;
+  bool _leaveApproved = false;
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _deliveryCtrl = TextEditingController();
@@ -109,6 +115,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     super.initState();
     if (!_isEdit) {
       _items.add(_ItemRow.empty());
+      _savedSignature = _signature();
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -218,6 +225,70 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         _items.add(_ItemRow.empty());
       }
     });
+    _savedSignature = _signature();
+  }
+
+  /// Kullanıcının değiştirebildiği her şeyin özeti (kur hariç).
+  String _signature() => [
+    _customerId,
+    _titleCtrl.text,
+    _descCtrl.text,
+    _deliveryCtrl.text,
+    _paymentCtrl.text,
+    _termsCtrl.text,
+    _notesCtrl.text,
+    _issuedAt.toIso8601String().substring(0, 10),
+    _validUntil?.toIso8601String().substring(0, 10),
+    _status,
+    _vatOn,
+    for (final row in _items) ...[
+      row.selectedProductId,
+      row.codeCtrl.text,
+      row.descCtrl.text,
+      row.qtyCtrl.text,
+      row.unitCtrl.text,
+      row.priceCtrl.text,
+      row.discountCtrl.text,
+      row.vatCtrl.text,
+      row.currency,
+    ],
+  ].join('\u0001');
+
+  bool get _hasUnsavedChanges =>
+      !_leaveApproved &&
+      _savedSignature != null &&
+      _signature() != _savedSignature;
+
+  /// Yalnız gerçekten kaydedilmemiş değişiklik varsa sorar.
+  Future<bool> _confirmLeave() async {
+    if (!_hasUnsavedChanges) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Kaydedilmemiş değişiklikler'),
+        content: const Text(
+          'Teklifte kaydetmediğiniz değişiklikler var. Çıkarsanız bu değişiklikler kaybolur.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('quote_leave_stay'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Formda Kal'),
+          ),
+          FilledButton(
+            key: const ValueKey('quote_leave_discard'),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Kaydetmeden Çık'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) {
+      setState(() => _leaveApproved = true);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _loadExchangeRate() async {
@@ -258,7 +329,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
   @override
   void dispose() {
-    _customerFocusNode.dispose();
+    _customerFocus.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _deliveryCtrl.dispose();
@@ -466,11 +537,18 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     return customers.where((item) => item.id == _customerId).firstOrNull;
   }
 
-  String get _customerCreateRoute {
-    final destination = _isEdit
-        ? '/quotes/${widget.quoteId}/edit'
-        : '/quotes/new';
-    return '/customers/new?returnTo=${Uri.encodeComponent(destination)}';
+  void _selectCustomer(Customer customer) {
+    setState(() => _customerId = customer.id);
+    if (_customerFormFieldKey.currentState?.hasError ?? false) {
+      _customerFormFieldKey.currentState!.validate();
+    }
+  }
+
+  /// Formdan çıkmadan yeni firma: satırlar ve girilen her şey yerinde kalır.
+  Future<void> _createCustomer() async {
+    final customer = await showQuickCustomerDialog(context);
+    if (customer == null || !mounted) return;
+    _selectCustomer(customer);
   }
 
   String _formatProductNumber(double value) {
@@ -638,11 +716,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
         alignment: 0.2,
       );
     }
-    _customerFocusNode.requestFocus();
+    _customerFocus.request();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _customerFocusNode.requestFocus();
-      }
+      if (mounted) _customerFocus.request();
     });
   }
 
@@ -778,6 +854,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       }
 
       if (mounted) {
+        _leaveApproved = true;
         context.go('/quotes');
       }
     } catch (_) {
@@ -795,6 +872,21 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Geri tuşu / sistem geri: kaydedilmemiş değişiklik varsa önce sor.
+    return PopScope(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !await _confirmLeave() || !context.mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          context.canPop() ? context.pop() : context.go('/quotes');
+        });
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final customerProvider = context.watch<CustomerProvider>();
     final productProvider = context.watch<ProductProvider>();
     final quoteProvider = context.watch<QuoteProvider>();
@@ -821,47 +913,12 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       );
     }
 
-    if (!_isEdit && customers.isEmpty) {
-      return Scaffold(
-        appBar: const AppOperationAppBar(
-          title: 'Yeni Teklif',
-          parentTitle: 'Teklifler',
-          parentRoute: '/quotes',
-        ),
-        body: AppScrollableBody(
-          maxWidth: 920,
-          children: [
-            AppPageIntro(
-              badge: 'Teklif Hazırlama',
-              icon: Icons.request_quote_outlined,
-              title: 'Teklif için önce firma ekleyin',
-              subtitle:
-                  'Teklif belgesi bir firma kaydına bağlı çalışır. Sadece şirket unvanı ile hızlı kayıt açabilirsiniz.',
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.add_business_outlined,
-              title: 'Gerekli ilk adım',
-              description:
-                  'Firma kaydı açıldıktan sonra teklif formuna otomatik olarak geri dönebilirsiniz.',
-              children: [
-                FilledButton.icon(
-                  onPressed: () => context.go(_customerCreateRoute),
-                  icon: const Icon(Icons.add_business_outlined),
-                  label: const Text('Firma Ekle ve Teklife Dön'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
     return Scaffold(
       appBar: AppOperationAppBar(
         title: _isEdit ? 'Teklifi Düzenle' : 'Yeni Teklif',
         parentTitle: 'Teklifler',
         parentRoute: '/quotes',
+        confirmLeave: _confirmLeave,
       ),
       body: Form(
         key: _formKey,
@@ -885,11 +942,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
-                        FilledButton.tonalIcon(
-                          onPressed: () => context.go(_customerCreateRoute),
-                          icon: const Icon(Icons.add_business_outlined),
-                          label: const Text('Yeni Firma'),
-                        ),
                         FilledButton.tonalIcon(
                           onPressed: () => _openQuickProductDialog(),
                           icon: const Icon(Icons.inventory_2_outlined),
@@ -1082,11 +1134,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     title: 'Belge Bilgileri',
                     description:
                         'Firma seçimi, belge tarihi ve geçerlilik bilgileri teklif üst bilgisini oluşturur.',
-                    trailing: TextButton.icon(
-                      onPressed: () => context.go(_customerCreateRoute),
-                      icon: const Icon(Icons.add_business_outlined, size: 18),
-                      label: const Text('Firma Ekle'),
-                    ),
                     children: [
                       AdaptiveFieldRow(
                         maxColumns: 3,
@@ -1094,34 +1141,19 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                         children: [
                           KeyedSubtree(
                             key: _customerFieldKey,
-                            child: DropdownButtonFormField<int>(
-                              key: ValueKey('customer_dropdown_$_customerId'),
-                              focusNode: _customerFocusNode,
-                              initialValue: _customerId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Firma',
-                                prefixIcon: Icon(Icons.business_outlined),
-                              ),
-                              items: customers
-                                  .map(
-                                    (customer) => DropdownMenuItem(
-                                      value: customer.id,
-                                      child: Text(
-                                        [
-                                          customer.customerCode,
-                                          customer.companyName,
-                                        ].whereType<String>().join('  •  '),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (value) =>
-                                  setState(() => _customerId = value),
-                              validator: (value) => value == null
+                            child: FormField<int>(
+                              key: _customerFormFieldKey,
+                              validator: (_) => _customerId == null
                                   ? 'Firma seçmeniz gerekiyor.'
                                   : null,
+                              builder: (field) => CustomerSearchField(
+                                customers: customers,
+                                selected: selectedCustomer,
+                                focusRequest: _customerFocus,
+                                errorText: field.errorText,
+                                onSelected: _selectCustomer,
+                                onCreateNew: _createCustomer,
+                              ),
                             ),
                           ),
                           AppDatePickerField(
@@ -1146,6 +1178,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                         minItemWidth: 260,
                         children: [
                           TextFormField(
+                            key: const ValueKey('quote_title_field'),
                             controller: _titleCtrl,
                             decoration: const InputDecoration(
                               labelText: 'Teklif Basligi',
