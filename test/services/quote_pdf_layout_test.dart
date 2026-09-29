@@ -203,8 +203,8 @@ void main() {
         showVat: true,
       );
       expect(labels.take(2), [
-        'USD kalemleri (KDV dahil)',
-        'EUR kalemleri (KDV dahil)',
+        'USD kalemleri (KDV hariç)',
+        'EUR kalemleri (KDV hariç)',
       ]);
       expect(labels.last, 'Genel Toplam (TL)');
     });

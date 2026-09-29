@@ -53,17 +53,11 @@ class QuoteItem {
   double get vatAmount => totalPrice - subtotal;
   double get vatAmountUsd => totalPriceUsd - subtotalUsd;
 
-  /// Backend satır toplamlarını KDV dahil saklar; KDV hariç karşılığı.
-  double get netTotalPrice =>
-      vatRate > -100 ? totalPrice / (1 + vatRate / 100) : totalPrice;
-
-  /// Teklifin KDV anahtarına göre müşteriye gösterilen satır toplamı (TL).
-  double lineTotal({required bool withVat}) =>
-      withVat ? totalPrice : netTotalPrice;
-
-  /// Teklifin KDV anahtarına göre satırın kendi para birimindeki toplamı.
-  double nativeLineTotal({required bool withVat}) =>
-      withVat ? nativeTotalPrice : nativeSubtotal;
+  /// Müşteriye gösterilen satır tutarı her zaman KDV hariçtir
+  /// (Miktar × Birim Fiyat). KDV yalnız toplamlar bloğunda, bir kez eklenir.
+  /// [totalPrice] (backend'in KDV dahil satır tutarı) yalnız hesap için kalır.
+  double get netLineTotal => subtotal;
+  double get nativeNetLineTotal => nativeSubtotal;
 
   factory QuoteItem.fromJson(Map<String, dynamic> json) => QuoteItem(
     id: json['id'],
@@ -279,13 +273,16 @@ class Quote {
   };
 
   bool get hasForeignCurrency => items.any((i) => i.priceCurrency != 'USD');
-  Map<String, double> get nativeTotals => nativeTotalsFor(withVat: true);
+  Map<String, double> get nativeTotals => _nativeTotals(gross: true);
 
-  /// Para birimi bazında kalem toplamları; KDV anahtarına göre net veya brüt.
-  Map<String, double> nativeTotalsFor({required bool withVat}) {
+  /// Para birimi bazında KDV hariç kalem toplamları (belge ve ekranlarda
+  /// gösterilen değer; satır tutarlarıyla aynı bazda).
+  Map<String, double> get nativeNetTotals => _nativeTotals(gross: false);
+
+  Map<String, double> _nativeTotals({required bool gross}) {
     final result = <String, double>{};
     for (final item in items) {
-      final value = item.nativeLineTotal(withVat: withVat);
+      final value = gross ? item.nativeTotalPrice : item.nativeNetLineTotal;
       result.update(
         item.priceCurrency,
         (current) => current + value,

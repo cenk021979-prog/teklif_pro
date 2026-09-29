@@ -166,7 +166,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Liste Fiyatı (EUR)'), findsOneWidget);
-      expect(find.text('EUR kalemleri (KDV dahil)'), findsOneWidget);
+      expect(find.text('EUR kalemleri (KDV hariç)'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('Teklifi Güncelle'));
       await tester.pumpAndSettle();

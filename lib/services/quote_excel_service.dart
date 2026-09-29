@@ -203,7 +203,7 @@ class QuoteExcelService {
         '    ${_cellStr("I$rowIdx", item.priceCurrency, style: 4)}',
       );
       buffer.writeln(
-        '    ${_cellNum("J$rowIdx", item.nativeLineTotal(withVat: withVat), style: 6)}',
+        '    ${_cellNum("J$rowIdx", item.nativeNetLineTotal, style: 6)}',
       );
       buffer.writeln('  </row>');
       rowIdx++;
@@ -212,15 +212,15 @@ class QuoteExcelService {
     // Spacer row
     rowIdx++;
 
-    // Currency totals breakdown (KDV anahtarına göre net veya brüt)
-    final nativeTotals = quote.nativeTotalsFor(withVat: withVat);
+    // Currency totals breakdown (satırlarla aynı bazda: KDV hariç)
+    final nativeTotals = quote.nativeNetTotals;
     for (final entry in nativeTotals.entries) {
       final cur = entry.key;
       final total = entry.value;
 
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln(
-        '    ${_cellStr("I$rowIdx", withVat ? "$cur Kalemleri (KDV Dahil):" : "$cur Kalemleri (KDV Hariç):", style: 8)}',
+        '    ${_cellStr("I$rowIdx", "$cur Kalemleri (KDV Hariç):", style: 8)}',
       );
       buffer.writeln('    ${_cellNum("J$rowIdx", total, style: 9)}');
       buffer.writeln('  </row>');

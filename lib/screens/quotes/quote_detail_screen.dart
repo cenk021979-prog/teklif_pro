@@ -676,10 +676,10 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                           if (QuoteDocumentService.shouldShowVat(quote))
                             _MiniPill('KDV %${item.vatRate}'),
                           _MiniPill(
-                            'Toplam ${_currency.format(item.nativeLineTotal(withVat: quote.vatIncluded))} ${item.priceCurrency}',
+                            'Tutar ${_currency.format(item.nativeNetLineTotal)} ${item.priceCurrency}',
                           ),
                           _MiniPill(
-                            'TL Karşılık ${_currency.format(item.lineTotal(withVat: quote.vatIncluded))} ₺',
+                            'TL Karşılık ${_currency.format(item.netLineTotal)} ₺',
                           ),
                         ],
                       ),

@@ -102,8 +102,8 @@ void main() {
       final entries = entryMap(quote);
       expect(entries['Genel Toplam (TL)'], 1000);
       expect(entries.keys.any((l) => l.contains('KDV')), isFalse);
-      expect(quote.items.single.lineTotal(withVat: false), 1000);
-      expect(quote.items.single.nativeLineTotal(withVat: false), 1000);
+      expect(quote.items.single.netLineTotal, 1000);
+      expect(quote.items.single.nativeNetLineTotal, 1000);
     });
 
     test('belge metni "Fiyatlar KDV hariçtir." ve "dahildir" içermez', () {
@@ -150,17 +150,23 @@ void main() {
     });
   });
 
-  test('satır bazında farklı KDV oranları: açıkta net+KDV, kapalıda yalnız net', () {
-    final on = entryMap(vatQuote(vatOn: true, secondLine: true));
-    final off = entryMap(vatQuote(vatOn: false, secondLine: true));
-    expect(on['Ara Toplam (TL)'], 1500);
-    expect(on['Toplam KDV (TL)'], 250); // 200 (%20) + 50 (%10)
-    expect(on['Genel Toplam (TL)'], 1750);
-    expect(off['Genel Toplam (TL)'], 1500);
-    final montaj = vatQuote(vatOn: false, secondLine: true).items[1];
-    expect(montaj.lineTotal(withVat: false), closeTo(500, 1e-9));
-    expect(montaj.lineTotal(withVat: true), 550);
-  });
+  test(
+    'satır bazında farklı KDV oranları: açıkta net+KDV, kapalıda yalnız net',
+    () {
+      final on = entryMap(vatQuote(vatOn: true, secondLine: true));
+      final off = entryMap(vatQuote(vatOn: false, secondLine: true));
+      expect(on['Ara Toplam (TL)'], 1500);
+      expect(on['Toplam KDV (TL)'], 250); // 200 (%20) + 50 (%10)
+      expect(on['Genel Toplam (TL)'], 1750);
+      expect(off['Genel Toplam (TL)'], 1500);
+      // Satır tutarı her iki modda da net: 2 Saat × 250 = 500 (KDV toplamda).
+      for (final vatOn in [true, false]) {
+        final montaj = vatQuote(vatOn: vatOn, secondLine: true).items[1];
+        expect(montaj.netLineTotal, closeTo(500, 1e-9), reason: 'vatOn=$vatOn');
+        expect(montaj.nativeNetLineTotal, closeTo(500, 1e-9));
+      }
+    },
+  );
 
   test('hiçbir modda iki KDV cümlesi aynı belgede bulunmaz', () {
     for (final vatOn in [true, false]) {

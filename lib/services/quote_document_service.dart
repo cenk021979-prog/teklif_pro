@@ -564,15 +564,13 @@ class QuoteDocumentService {
     );
     final sectionNativeTotals = <String, double>{};
     for (final section in snapshot.sections) {
-      section.quote
-          .nativeTotalsFor(withVat: section.quote.vatIncluded)
-          .forEach(
-            (currency, value) => sectionNativeTotals.update(
-              currency,
-              (current) => current + value,
-              ifAbsent: () => value,
-            ),
-          );
+      section.quote.nativeNetTotals.forEach(
+        (currency, value) => sectionNativeTotals.update(
+          currency,
+          (current) => current + value,
+          ifAbsent: () => value,
+        ),
+      );
     }
     document.addPage(
       pw.MultiPage(
@@ -677,7 +675,7 @@ class QuoteDocumentService {
             children: [
               for (final entry in sectionNativeTotals.entries)
                 _summaryRow(
-                  '${entry.key} kalemleri',
+                  '${entry.key} kalemleri (KDV hariç)',
                   entry.value,
                   config,
                   currency: entry.key,
@@ -744,15 +742,16 @@ class QuoteDocumentService {
 
   /// Toplamlar bloğunun tek kaynağı: PDF satırlarını ve [summaryRowLabels]
   /// sözleşmesini besler.
+  /// Satır tutarları ve para birimi grupları her zaman KDV hariçtir.
   /// KDV açık: ara toplam + KDV + genel toplam (KDV bir kez eklenir).
   /// KDV kapalı: genel toplam KDV hariçtir; KDV hiçbir satıra eklenmez.
   static List<({String label, double value, String currency, bool highlighted})>
   summaryEntries(Quote quote, {required bool showVat}) => [
     if (quote.hasForeignCurrency)
-      for (final entry in quote.nativeTotalsFor(withVat: showVat).entries)
+      for (final entry in quote.nativeNetTotals.entries)
         (
           label: showVat
-              ? '${entry.key} kalemleri (KDV dahil)'
+              ? '${entry.key} kalemleri (KDV hariç)'
               : '${entry.key} kalemleri',
           value: entry.value,
           currency: entry.key,
@@ -1014,7 +1013,7 @@ class QuoteDocumentService {
                 align: pw.TextAlign.center,
               ),
             _numCell(
-              '${_currency.format(item.lineTotal(withVat: showVat))} ₺',
+              '${_currency.format(item.netLineTotal)} ₺',
               config,
               bold: true,
             ),

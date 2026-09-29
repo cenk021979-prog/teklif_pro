@@ -315,13 +315,25 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                         label: 'Teklif Çıktısı',
                                       ),
                                     ),
-                                    const PopupMenuItem(
-                                      value: 'edit',
-                                      child: ActionMenuRow(
-                                        icon: Icons.edit_outlined,
-                                        label: 'Düzenle',
+                                    // Taslak düzenlenir; gönderilmiş/red/
+                                    // süresi dolmuş tekliften revizyon açılır;
+                                    // kabul edilen değiştirilemez (backend 409).
+                                    if (quote.status == 'draft')
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: ActionMenuRow(
+                                          icon: Icons.edit_outlined,
+                                          label: 'Düzenle',
+                                        ),
+                                      )
+                                    else if (quote.status != 'accepted')
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: ActionMenuRow(
+                                          icon: Icons.history_edu_outlined,
+                                          label: 'Yeni Revizyon Aç',
+                                        ),
                                       ),
-                                    ),
                                     if (quote.status == 'accepted')
                                       const PopupMenuItem(
                                         value: 'invoice',

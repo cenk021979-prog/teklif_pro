@@ -74,6 +74,9 @@ class _Quotes extends QuoteProvider {
   final payloads = <Map<String, dynamic>>[];
 
   @override
+  Quote? get lastSavedQuote => list.isEmpty ? null : list.first;
+
+  @override
   List<Quote> get items => list;
   @override
   Future<void> load() async {}
@@ -441,7 +444,9 @@ void main() {
         find.byKey(const ValueKey('quote_submit_button')),
       );
 
-      expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+      // TP-018E: kayıt → doğrudan teklif detayı (PDF ve durum bir adım ötede).
+      expect(find.text('TEKLIF_LISTESI'), findsNothing);
+      expect(find.byKey(const ValueKey('quote_status_sent')), findsOneWidget);
       final created = app.quotes.payloads.single;
       expect(created['customer_id'], 2);
       expect(created['show_vat'], isTrue);
@@ -468,9 +473,7 @@ void main() {
       );
       expect(String.fromCharCodes(pdf!.take(4)), '%PDF');
 
-      // Detay: Gönderildi
-      app.router.go('/quotes/500');
-      await tester.pumpAndSettle();
+      // Detay (kayıttan sonra zaten buradayız): Gönderildi
       await tapVisible(tester, find.byKey(const ValueKey('quote_status_sent')));
       expect(app.quotes.statusCalls.last, (500, 'sent'));
       // Durum bildirimi (SnackBar) kapanana kadar bekle.

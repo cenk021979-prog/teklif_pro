@@ -125,6 +125,10 @@ class StubQuotes extends QuoteProvider {
   Map<String, dynamic>? created;
   Map<String, dynamic>? updated;
   final statusCalls = <(int, String)>[];
+  Quote? saved;
+
+  @override
+  Quote? get lastSavedQuote => saved;
 
   StubQuotes([List<Quote>? initial]) : list = [...?initial];
 
@@ -140,6 +144,22 @@ class StubQuotes extends QuoteProvider {
   @override
   Future<void> create(Map<String, dynamic> data) async {
     created = data;
+    saved = Quote(
+      id: 900,
+      customerId: data['customer_id'] as int,
+      quoteCode: 'TK-900',
+      title: data['title'] as String,
+      subtotalUsd: 0,
+      subtotal: 0,
+      vatTotalUsd: 0,
+      vatTotal: 0,
+      totalAmountUsd: 0,
+      totalAmount: 0,
+      status: 'draft',
+      pricesIncludeVat: false,
+      createdAt: DateTime(2026, 9, 29),
+      items: const [],
+    );
   }
 
   @override
@@ -170,6 +190,11 @@ pumpForm(
         builder: (_, _) => const Scaffold(body: Text('TEKLIF_LISTESI')),
       ),
       GoRoute(path: '/quotes/new', builder: (_, _) => const QuoteFormScreen()),
+      GoRoute(
+        path: '/quotes/:id',
+        builder: (_, s) =>
+            Scaffold(body: Text('TEKLIF_DETAY_${s.pathParameters['id']}')),
+      ),
       GoRoute(
         path: '/quotes/:id/edit',
         builder: (_, s) =>
@@ -611,7 +636,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('TEKLIF_LISTESI'), findsOneWidget);
+      // TP-018E: kayıttan sonra listeye değil, kaydedilen teklifin detayına.
+      expect(find.text('TEKLIF_DETAY_900'), findsOneWidget);
+      expect(find.text('TEKLIF_LISTESI'), findsNothing);
       expect(ctx.quotes.created!['customer_id'], 1);
       final items = ctx.quotes.created!['items'] as List;
       expect(items.single['description'], 'Özel kablo çekimi');
@@ -688,6 +715,99 @@ void main() {
         await tester.pumpAndSettle();
         await tapBack(tester);
         expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+      },
+    );
+  });
+
+  group('TP-018E sade form', () {
+    testWidgets('kur bilgisi tek şeritte; eski dört panel yok', (tester) async {
+      await pumpForm(tester);
+      expect(find.byKey(const ValueKey('quote_rate_strip')), findsOneWidget);
+      expect(find.text('Bülten Tarihi'), findsNothing);
+      expect(find.text('TCMB Kur Bilgisi'), findsNothing);
+      expect(find.byTooltip('Kuru Yenile'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('seyrek işlemler "Diğer" menüsünde; ana ekranda görünmez', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      for (final label in [
+        'Şablondan Ekle',
+        'Şablon Kaydet',
+        'Toplu İskonto',
+      ]) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+      // "Yeni Ürün" artık yalnız menüde (giriş bandındaki kopya kaldırıldı).
+      expect(find.text('Yeni Ürün'), findsNothing);
+      expect(find.text('Hızlı Teklif'), findsOneWidget);
+      expect(find.text('Kalem Ekle'), findsOneWidget);
+
+      final more = find.byKey(const ValueKey('quote_more_menu'));
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Şablondan Ekle',
+        'Şablon Kaydet',
+        'Toplu İskonto',
+        'Yeni Ürün',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      await tester.tap(find.text('Toplu İskonto'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AlertDialog, 'Toplu İskonto'), findsOneWidget);
+    });
+
+    testWidgets('satır tutarı KDV hariç: 2 × 55 = 110 (KDV toplamda)', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      await tester.ensureVisible(productSearchField());
+      await tester.enterText(productSearchField(), '1023');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hikvision · DS-2CD1023G2-LIUF'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Miktar'), '2');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tutar: 110,00 USD'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('quote_show_vat_switch')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('quote_show_vat_switch')));
+      await tester.pumpAndSettle();
+      // KDV açılınca satır tutarı değişmez; KDV yalnız özette eklenir.
+      expect(find.textContaining('Tutar: 110,00 USD'), findsOneWidget);
+      expect(find.text('KDV (USD karşılığı)'), findsOneWidget);
+    });
+
+    testWidgets(
+      'sistem geri: yalnız başlık yazılmışken bile (rebuild yokken) sorar',
+      (tester) async {
+        await pumpForm(tester);
+        // Başlık alanı setState tetiklemez; PopScope.canPop anlık görüntüsüne
+        // güvenilseydi bu çıkış sessizce veriyi kaybederdi.
+        await tester.enterText(
+          find.byKey(const ValueKey('quote_title_field')),
+          'Sessiz değişiklik',
+        );
+        await tester.pump();
+
+        await tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .maybePop();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('quote_leave_stay')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('quote_title_field')), findsOneWidget);
       },
     );
   });
