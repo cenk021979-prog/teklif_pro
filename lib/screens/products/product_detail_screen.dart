@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_theme.dart';
 import '../../models/product.dart';
 import '../../providers/product_provider.dart';
+import '../../widgets/products/product_image.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
@@ -27,6 +28,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       final provider = context.read<ProductProvider>();
       if (provider.items.isEmpty) {
         await provider.load();
@@ -51,9 +53,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     } else if (value == 'delete') {
       final confirmed = await showDestructiveConfirmDialog(
         context,
-        title: 'Ürünü Sil',
+        title: 'Ürünü Pasife Al',
         message:
-            '${product.name} ürün kaydını silmek istediğinizden emin misiniz?',
+            '${product.selectionLabel} pasife alınacak. Yeni tekliflerde '
+            'seçilemez; geçmiş teklifler etkilenmez.',
+        confirmLabel: 'Pasife Al',
       );
       if (!confirmed || !mounted) {
         return;
@@ -98,7 +102,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           onPressed: _goBack,
           icon: const Icon(Icons.arrow_back_rounded),
         ),
-        title: Text(product.name),
+        title: Text(product.catalogHeadline),
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
@@ -115,8 +119,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               PopupMenuItem(
                 value: 'delete',
                 child: ActionMenuRow(
-                  icon: Icons.delete_outline,
-                  label: 'Sil',
+                  icon: Icons.visibility_off_outlined,
+                  label: 'Pasife Al',
                   color: Color(0xFFEF4444),
                 ),
               ),
@@ -128,11 +132,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         maxWidth: 1080,
         children: [
           AppPageIntro(
-            badge: product.sku,
+            badge: product.presentationCode.isEmpty
+                ? null
+                : product.presentationCode,
             icon: Icons.inventory_2_outlined,
-            title: product.name,
-            subtitle:
-                '${product.typeLabel} • ${product.category ?? 'Kategori belirtilmedi'}',
+            title: product.catalogHeadline,
+            subtitle: [
+              if (product.catalogSubtitle.isNotEmpty) product.catalogSubtitle,
+              product.typeLabel,
+              product.category ?? 'Kategori belirtilmedi',
+            ].join(' • '),
             supporting: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -180,8 +189,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       emphasized: true,
                     ),
                     AppIntroActionButton(
-                      icon: Icons.delete_outline,
-                      label: 'Sil',
+                      icon: Icons.visibility_off_outlined,
+                      label: 'Pasife Al',
                       onPressed: () => _handleMenuAction('delete', product),
                       destructive: true,
                     ),
@@ -192,6 +201,39 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ),
           const SizedBox(height: 20),
           AppSectionCard(
+            icon: Icons.photo_outlined,
+            title: 'Katalog Bilgileri',
+            children: [
+              Wrap(
+                spacing: 20,
+                runSpacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ProductImage(product: product, size: 160, showPlaceholder: false),
+                  if (product.catalogName != product.name)
+                    _InfoPanel(label: 'Model / Ürün Adı', value: product.name),
+                  if ((product.supplier ?? '').isNotEmpty)
+                    _InfoPanel(label: 'Tedarikçi', value: product.supplier!),
+                ],
+              ),
+              if ((product.offerDescription ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _DetailLine('Kısa Teklif Açıklaması', product.offerDescription),
+              ],
+              if ((product.tags ?? []).isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: product.tags!
+                      .map((tag) => Chip(label: Text(tag)))
+                      .toList(),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 20),
+          AppSectionCard(
             icon: Icons.category_outlined,
             title: 'Temel Bilgiler',
             children: [
@@ -199,13 +241,32 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 maxColumns: 3,
                 minItemWidth: 220,
                 children: [
-                  _InfoPanel(label: 'SKU', value: product.sku),
+                  if (product.presentationCode.isNotEmpty)
+                    _InfoPanel(
+                      label: 'Model Kodu',
+                      value: product.presentationCode,
+                    ),
+                  if (product.displaySku.isNotEmpty &&
+                      product.displaySku != product.presentationCode)
+                    _InfoPanel(label: 'SKU', value: product.displaySku),
                   _InfoPanel(label: 'Ürün Tipi', value: product.typeLabel),
                   _InfoPanel(label: 'Birim', value: product.unit),
-                  _InfoPanel(label: 'Ana Kategori', value: product.category ?? '-'),
-                  _InfoPanel(label: 'Alt Kategori', value: product.subCategory ?? '-'),
-                  _InfoPanel(label: 'Cihaz Tipi', value: product.deviceType ?? '-'),
-                  _InfoPanel(label: 'Teknoloji', value: product.technology ?? '-'),
+                  _InfoPanel(
+                    label: 'Ana Kategori',
+                    value: product.category ?? '-',
+                  ),
+                  _InfoPanel(
+                    label: 'Alt Kategori',
+                    value: product.subCategory ?? '-',
+                  ),
+                  _InfoPanel(
+                    label: 'Cihaz Tipi',
+                    value: product.deviceType ?? '-',
+                  ),
+                  _InfoPanel(
+                    label: 'Teknoloji',
+                    value: product.technology ?? '-',
+                  ),
                   _InfoPanel(label: 'Marka', value: product.brand ?? '-'),
                   _InfoPanel(label: 'Barkod', value: product.barcode ?? '-'),
                 ],
@@ -213,7 +274,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               if (product.hasTaxonomy) ...[
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEEF3F9),
                     borderRadius: BorderRadius.circular(12),
@@ -221,14 +285,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.account_tree_outlined, size: 16, color: Color(0xFF2C5282)),
+                      const Icon(
+                        Icons.account_tree_outlined,
+                        size: 16,
+                        color: Color(0xFF2C5282),
+                      ),
                       const SizedBox(width: 8),
-                      Text(
-                        product.taxonomyPath,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF2C5282),
+                      Expanded(
+                        child: Text(
+                          product.taxonomyPath,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF2C5282),
+                          ),
                         ),
                       ),
                     ],
@@ -247,13 +317,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 minItemWidth: 220,
                 children: [
                   _InfoPanel(
-                    label: 'Servis Fiyatı (USD, KDV Hariç)',
-                    value: '${_money.format(product.servicePriceUsd)} USD',
+                    label: 'Servis Fiyatı (KDV Hariç)',
+                    value:
+                        '${_money.format(product.servicePriceUsd)} ${product.priceCurrency}',
                   ),
                   _InfoPanel(
-                    label: 'Site Satış Fiyatı (USD, KDV Hariç)',
-                    value: '${_money.format(product.sitePriceUsd)} USD',
+                    label: 'Site Satış Fiyatı (KDV Hariç)',
+                    value:
+                        '${_money.format(product.sitePriceUsd)} ${product.priceCurrency}',
                   ),
+                  if (product.listPrice != null)
+                    _InfoPanel(
+                      label: 'Liste Fiyatı (KDV Hariç)',
+                      value:
+                          '${_money.format(product.listPrice)} ${product.priceCurrency}',
+                    ),
                   _InfoPanel(
                     label: 'KDV Oranı',
                     value: '%${_qty.format(product.vatRate)}',

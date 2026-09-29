@@ -17,13 +17,12 @@ import '../../providers/auth_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../services/product_excel_service.dart';
 import '../../services/product_service.dart';
-import '../../widgets/products/product_image.dart';
-import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import '../widgets/app_shell.dart';
 import 'widgets/catalog_import_preview_dialog.dart';
+import 'widgets/product_catalog_row.dart';
 
 enum _ProductSort { newest, name, servicePrice, sitePrice, stock }
 
@@ -35,8 +34,6 @@ class ProductsScreen extends StatefulWidget {
 }
 
 class _ProductsScreenState extends State<ProductsScreen> {
-  final _money = NumberFormat('#,##0.00', 'tr_TR');
-  final _qty = NumberFormat('#,##0.##', 'tr_TR');
   final _date = DateFormat('dd.MM.yyyy HH:mm');
   final _searchController = TextEditingController();
   Timer? _searchDebounce;
@@ -87,12 +84,31 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
-  Future<void> _confirmDelete(Product product) async {
+  Future<void> _handleRowAction(Product product, ProductRowAction action) async {
+    switch (action) {
+      case ProductRowAction.open:
+        context.push('/products/${product.id}');
+      case ProductRowAction.edit:
+        context.go('/products/${product.id}/edit');
+      case ProductRowAction.deactivate:
+        await _confirmDeactivate(product);
+      case ProductRowAction.activate:
+        await context.read<ProductProvider>().update(product.id, {
+          'is_active': true,
+        });
+    }
+  }
+
+  /// Ürün silinmez; pasife alınır. Geçmiş tekliflerdeki ürün kayıtları
+  /// ve referanslar bozulmaz.
+  Future<void> _confirmDeactivate(Product product) async {
     final confirmed = await showDestructiveConfirmDialog(
       context,
-      title: 'Ürünü Sil',
+      title: 'Ürünü Pasife Al',
       message:
-          '${product.name} ürün kaydını silmek istediğinizden emin misiniz?',
+          '${product.selectionLabel} pasife alınacak. Yeni tekliflerde '
+          'seçilemez; geçmiş teklifler etkilenmez.',
+      confirmLabel: 'Pasife Al',
     );
     if (!confirmed || !mounted) {
       return;
@@ -645,198 +661,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       final product = filteredItems[index];
                       return Padding(
                         padding: EdgeInsets.only(
-                          bottom: index == filteredItems.length - 1 ? 88 : 10,
+                          bottom: index == filteredItems.length - 1 ? 88 : 8,
                         ),
-                        child: Card(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(24),
-                            onTap: () =>
-                                context.push('/products/${product.id}'),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ProductImage(product: product),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              product.catalogName,
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppTheme.textDark,
-                                              ),
-                                            ),
-                                            _ChipLabel(label: product.sku),
-                                            if (product.taxonomyPath.isNotEmpty)
-                                              _ChipLabel(
-                                                label: product.taxonomyPath,
-                                                color: const Color(0xFF0F766E),
-                                              )
-                                            else if ((product.category ?? '')
-                                                .isNotEmpty)
-                                              _ChipLabel(
-                                                label: product.category!,
-                                                color: const Color(0xFF0F766E),
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          [
-                                            product.typeLabel,
-                                            if ((product.brand ?? '')
-                                                .isNotEmpty)
-                                              product.brand!,
-                                            'Birim: ${product.unit}',
-                                          ].join(' • '),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: AppTheme.textMedium,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        if ((product.offerDescription ?? '')
-                                            .trim()
-                                            .isNotEmpty) ...[
-                                          Text(
-                                            product.offerDescription!,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textMedium,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                        ],
-                                        Wrap(
-                                          spacing: 10,
-                                          runSpacing: 6,
-                                          children: [
-                                            _meta(
-                                              Icons.payments_outlined,
-                                              'Servis: ${_money.format(product.servicePriceUsd)} ${product.priceCurrency}',
-                                            ),
-                                            _meta(
-                                              Icons.storefront_outlined,
-                                              'Site: ${_money.format(product.sitePriceUsd)} ${product.priceCurrency}',
-                                            ),
-                                            if (product.listPrice != null)
-                                              _meta(
-                                                Icons.sell_outlined,
-                                                'Liste: ${_money.format(product.listPrice)} ${product.priceCurrency}',
-                                              ),
-                                            if ((product.supplier ?? '')
-                                                .isNotEmpty)
-                                              _meta(
-                                                Icons.local_shipping_outlined,
-                                                product.supplier!,
-                                              ),
-                                            _meta(
-                                              Icons.percent_outlined,
-                                              'KDV %${_qty.format(product.vatRate)}',
-                                            ),
-                                            if (product.trackInventory)
-                                              _meta(
-                                                product.isLowStock
-                                                    ? Icons
-                                                          .warning_amber_outlined
-                                                    : Icons.inventory_outlined,
-                                                'Stok: ${_qty.format(product.stockQuantity)}',
-                                                color: product.isLowStock
-                                                    ? const Color(0xFFEF4444)
-                                                    : AppTheme.textMedium,
-                                              )
-                                            else
-                                              _meta(
-                                                Icons.inventory_2_outlined,
-                                                'Stok takibi kapalı',
-                                              ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      PopupMenuButton<String>(
-                                        icon: const Icon(
-                                          Icons.more_vert_rounded,
-                                        ),
-                                        tooltip: 'Ürün işlemleri',
-                                        onSelected: (selected) {
-                                          if (selected == 'show') {
-                                            context.push(
-                                              '/products/${product.id}',
-                                            );
-                                          } else if (selected == 'edit') {
-                                            context.go(
-                                              '/products/${product.id}/edit',
-                                            );
-                                          } else if (selected == 'delete') {
-                                            _confirmDelete(product);
-                                          }
-                                        },
-                                        itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                            value: 'show',
-                                            child: ActionMenuRow(
-                                              icon: Icons.visibility_outlined,
-                                              label: 'Ürünü Göster',
-                                            ),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'edit',
-                                            child: ActionMenuRow(
-                                              icon: Icons.edit_outlined,
-                                              label: 'Düzenle',
-                                            ),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'delete',
-                                            child: ActionMenuRow(
-                                              icon: Icons.delete_outline,
-                                              label: 'Sil',
-                                              color: Color(0xFFEF4444),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      _StatusBadge(
-                                        label: product.isActive
-                                            ? 'Aktif'
-                                            : 'Pasif',
-                                        color: product.isActive
-                                            ? AppTheme.success
-                                            : AppTheme.textLight,
-                                      ),
-                                      if (product.isLowStock) ...[
-                                        const SizedBox(height: 8),
-                                        const _StatusBadge(
-                                          label: 'Kritik Stok',
-                                          color: Color(0xFFEF4444),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        child: ProductCatalogRow(
+                          key: ValueKey('product-row-${product.id}'),
+                          product: product,
+                          onAction: (action) =>
+                              _handleRowAction(product, action),
                         ),
                       );
                     }),
@@ -845,20 +676,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ),
     );
   }
-
-  Widget _meta(IconData icon, String text, {Color? color}) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 14, color: color ?? AppTheme.textLight),
-      const SizedBox(width: 4),
-      Flexible(
-        child: Text(
-          text,
-          style: TextStyle(fontSize: 12, color: color ?? AppTheme.textMedium),
-        ),
-      ),
-    ],
-  );
 }
 
 class _FilterCard extends StatelessWidget {
@@ -1265,33 +1082,6 @@ class _ChipLabel extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w700,
           color: accent,
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _StatusBadge({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
         ),
       ),
     );

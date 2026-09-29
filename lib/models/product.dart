@@ -229,9 +229,7 @@ class Product {
     }
 
     final cleanSku = sku.trim();
-    final isInternalSku = cleanSku.contains('|') ||
-        cleanSku.startsWith('v07') ||
-        cleanSku.toLowerCase().contains('imported');
+    final isInternalSku = _isInternalSku(cleanSku);
 
     // 1. Hikvision veya benzeri gerçek model kalıbı name içinde aranır
     final nameMatch = _hikvisionModelRegex.firstMatch(name);
@@ -271,6 +269,18 @@ class Product {
     return '';
   }
 
+  /// Import/seed tarafından üretilen dahili SKU (`seed|...|hash`, `v075|...`).
+  /// Eşleştirme için DB'de kalır, kullanıcıya gösterilmez ve düzenlenmez.
+  static bool _isInternalSku(String value) {
+    final s = value.trim().toLowerCase();
+    return s.contains('|') || s.startsWith('v07') || s.contains('imported');
+  }
+
+  bool get hasInternalSku => _isInternalSku(sku);
+
+  /// Kullanıcıya gösterilebilecek temiz SKU; dahili anahtarlarda boş döner.
+  String get displaySku => hasInternalSku ? '' : sku.trim();
+
   static bool _isInternalToken(String value) {
     final lower = value.trim().toLowerCase();
     if (lower.isEmpty) return true;
@@ -284,7 +294,8 @@ class Product {
   static String? _extractCleanTokenFromPipeString(String raw) {
     if (!raw.contains('|')) return null;
     final parts = raw.split('|');
-    if (parts.first.trim().toLowerCase().startsWith('v07')) {
+    final source = parts.first.trim().toLowerCase();
+    if (source == 'seed' || source.startsWith('v07')) {
       if (parts.length < 3) return null;
       final modelToken = parts[2].trim();
       if (modelToken.isEmpty ||
@@ -299,6 +310,7 @@ class Product {
       if (token.isEmpty) continue;
       final lower = token.toLowerCase();
       if (lower.startsWith('v07') ||
+          lower == 'seed' ||
           lower == 'imported' ||
           lower == 'hikvision' ||
           lower.length >= 32 ||
@@ -344,35 +356,67 @@ class Product {
     return false;
   }
 
+  /// Kullanıcıya gösterilecek temiz marka. Dahili/yer tutucu değerler boş döner.
+  String get presentationBrand {
+    final cleanBrand = (brand ?? '').trim();
+    if (cleanBrand.isEmpty ||
+        _isInternalToken(cleanBrand) ||
+        cleanBrand.toLowerCase() == 'model seçilecek') {
+      return '';
+    }
+    return cleanBrand;
+  }
+
+  /// Marka · Model · Kısa ad üçlüsünün tek kaynağı. Katalog satırı, ürün
+  /// seçicileri ve detay ekranı aynı çekirdeği kullanır; dahili SKU/hash asla
+  /// buradan geçmez.
+  ({String brand, String code, String title}) get _identity {
+    final cleanBrand = presentationBrand;
+    final code = presentationCode.trim();
+    final title = catalogName.trim();
+    final brandLower = cleanBrand.toLowerCase();
+    return (
+      brand:
+          cleanBrand.isNotEmpty &&
+              !code.toLowerCase().startsWith(brandLower) &&
+              !title.toLowerCase().startsWith(brandLower)
+          ? cleanBrand
+          : '',
+      code: code.isNotEmpty && !_isInternalToken(code) ? code : '',
+      title:
+          title.isNotEmpty &&
+              !_isInternalToken(title) &&
+              _normalizeLineKey(title) != _normalizeLineKey(code)
+          ? title
+          : '',
+    );
+  }
+
+  /// Katalog satırı ana başlığı: "Marka · Model". Model yoksa kısa ürün adı,
+  /// o da yoksa "Ürün #id".
+  String get catalogHeadline {
+    final identity = _identity;
+    final head = [identity.brand, identity.code].where((p) => p.isNotEmpty);
+    if (head.isNotEmpty) return head.join(' · ');
+    return identity.title.isNotEmpty ? identity.title : 'Ürün #$id';
+  }
+
+  /// Başlığın altındaki kısa ürün adı. Başlıkta zaten kullanılmışsa boştur.
+  String get catalogSubtitle {
+    final identity = _identity;
+    return identity.brand.isEmpty && identity.code.isEmpty ? '' : identity.title;
+  }
+
   /// Internal SKU/slug/hash dizilerini asla göstermeyen kullanıcı dostu seçim etiketi.
   /// Öncelik: Marka · Model · kısa ürün adı.
   String get selectionLabel {
-    final cleanBrand = (brand ?? '').trim();
-    final code = presentationCode.trim();
-    final title = catalogName.trim();
-
-    final parts = <String>[];
-    if (cleanBrand.isNotEmpty &&
-        !_isInternalToken(cleanBrand) &&
-        cleanBrand.toLowerCase() != 'model seçilecek' &&
-        !code.toLowerCase().startsWith(cleanBrand.toLowerCase()) &&
-        !title.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
-      parts.add(cleanBrand);
-    }
-    if (code.isNotEmpty && !_isInternalToken(code)) {
-      parts.add(code);
-    }
-    if (title.isNotEmpty && !_isInternalToken(title)) {
-      final normTitle = _normalizeLineKey(title);
-      final normCode = _normalizeLineKey(code);
-      if (normTitle != normCode) {
-        parts.add(title);
-      }
-    }
-    if (parts.isEmpty) {
-      return 'Ürün #$id';
-    }
-    return parts.join(' · ');
+    final identity = _identity;
+    final parts = [
+      identity.brand,
+      identity.code,
+      identity.title,
+    ].where((p) => p.isNotEmpty);
+    return parts.isEmpty ? 'Ürün #$id' : parts.join(' · ');
   }
 
   /// Teklif/kalem açıklaması için tekrarlayan ürün başlığı/açıklama satırlarını tekilleştirir.

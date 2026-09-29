@@ -19,6 +19,9 @@ bool matchesProductSearch(Product product, String query) {
   final text = normalizeProductSearch(
     [
       product.name,
+      product.presentationCode,
+      product.presentationBrand,
+      product.catalogName,
       product.displayName ?? '',
       product.offerDescription ?? '',
       product.sku,

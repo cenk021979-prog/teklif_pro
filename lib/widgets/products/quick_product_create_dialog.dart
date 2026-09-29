@@ -339,7 +339,7 @@ class _QuickProductCreateDialogState extends State<QuickProductCreateDialog> {
                                   const SizedBox(height: 4),
                                   Text(
                                     'Bu isimde bir ürün katalogda zaten mevcut:\n'
-                                    '${_matchedDuplicate!.name} (SKU: ${_matchedDuplicate!.sku})',
+                                    '${_matchedDuplicate!.selectionLabel}',
                                     style: const TextStyle(
                                       color: Color(0xFF613400),
                                       fontSize: 12,

@@ -1,3 +1,25 @@
+/// Kullanıcının forma eklediği görseller DB'de `local:<dosya>` referansı olarak
+/// (`image_url` alanında) tutulur; `source_image_path` katalog orijinali kalır.
+const productLocalImagePrefix = 'local:';
+
+final RegExp _localImageName = RegExp(
+  r'^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(?:png|jpg|jpeg|webp)$',
+  caseSensitive: false,
+);
+
+/// `local:<dosya>` referansını yalnız güvenli bir dosya adına çevirir.
+/// Klasör, `..`, şema veya sürücü içeren değerler reddedilir.
+String? productLocalImageName(String? source) {
+  final value = source?.trim();
+  if (value == null || !value.startsWith(productLocalImagePrefix)) return null;
+  final name = value.substring(productLocalImagePrefix.length);
+  if (name.contains('..') || !_localImageName.hasMatch(name)) return null;
+  return name;
+}
+
+String productLocalImageRef(String fileName) =>
+    '$productLocalImagePrefix$fileName';
+
 /// Maps catalog paths to bundled images without loading arbitrary local/network files.
 String? productImageAssetPath(String? source) {
   if (source == null || source.trim().isEmpty) return null;
