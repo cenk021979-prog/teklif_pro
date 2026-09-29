@@ -18,24 +18,10 @@ class QuoteDocumentService {
   static final NumberFormat _quantity = NumberFormat('#,##0.##', 'tr_TR');
   static Future<pw.ThemeData>? _themeFuture;
   static pw.ThemeData? _loadedTheme;
-  static final Map<int, bool> _quoteShowVatOverrides = {};
 
-  static void setQuoteVatVisibility(int? quoteId, bool showVat) {
-    if (quoteId != null && quoteId > 0) {
-      _quoteShowVatOverrides[quoteId] = showVat;
-    }
-  }
-
-  static void clearVatVisibilityOverrides() {
-    _quoteShowVatOverrides.clear();
-  }
-
-  static bool shouldShowVat(Quote quote) {
-    if (quote.id > 0 && _quoteShowVatOverrides.containsKey(quote.id)) {
-      return _quoteShowVatOverrides[quote.id]!;
-    }
-    return quote.showVat;
-  }
+  /// Teklifin tek KDV anahtarı (kayıtlı `show_vat`). Ayrı bir istemci tarafı
+  /// geçersiz kılma tutulmaz; belge her zaman kaydedilen değeri izler.
+  static bool shouldShowVat(Quote quote) => quote.vatIncluded;
 
   static Future<Uint8List> buildQuotePdf({
     required Quote quote,
@@ -425,7 +411,7 @@ class QuoteDocumentService {
         1: pw.IntrinsicColumnWidth(),
       },
       children: [
-        for (final e in _summaryEntries(quote, showVat))
+        for (final e in summaryEntries(quote, showVat: showVat))
           _summaryRow(
             e.label,
             e.value,
@@ -567,14 +553,27 @@ class QuoteDocumentService {
     final document = pw.Document();
     final config = style.config;
     final theme = await _loadTheme();
+    // Her alt teklif kendi KDV anahtarıyla toplanır (müşteriye görünen toplam).
     final totalTry = snapshot.sections.fold(
       0.0,
-      (v, s) => v + s.quote.totalAmount,
+      (v, s) => v + s.quote.customerTotal,
     );
     final totalUsd = snapshot.sections.fold(
       0.0,
-      (v, s) => v + s.quote.totalAmountUsd,
+      (v, s) => v + s.quote.customerTotalUsd,
     );
+    final sectionNativeTotals = <String, double>{};
+    for (final section in snapshot.sections) {
+      section.quote
+          .nativeTotalsFor(withVat: section.quote.vatIncluded)
+          .forEach(
+            (currency, value) => sectionNativeTotals.update(
+              currency,
+              (current) => current + value,
+              ifAbsent: () => value,
+            ),
+          );
+    }
     document.addPage(
       pw.MultiPage(
         pageTheme: pw.PageTheme(
@@ -653,13 +652,15 @@ class QuoteDocumentService {
                     ),
                     _cell(
                       _currency.format(
-                        snapshot.sections[i].quote.totalAmountUsd,
+                        snapshot.sections[i].quote.customerTotalUsd,
                       ),
                       config,
                       align: pw.TextAlign.right,
                     ),
                     _cell(
-                      _currency.format(snapshot.sections[i].quote.totalAmount),
+                      _currency.format(
+                        snapshot.sections[i].quote.customerTotal,
+                      ),
                       config,
                       align: pw.TextAlign.right,
                     ),
@@ -674,9 +675,9 @@ class QuoteDocumentService {
               width: config.gridLineWidth,
             ),
             children: [
-              for (final entry in snapshot.nativeTotals.entries)
+              for (final entry in sectionNativeTotals.entries)
                 _summaryRow(
-                  '${entry.key} kalemleri (KDV dahil)',
+                  '${entry.key} kalemleri',
                   entry.value,
                   config,
                   currency: entry.key,
@@ -741,12 +742,14 @@ class QuoteDocumentService {
     'Toplam TL',
   ];
 
-  /// Toplamlar bloğunun tek kaynağı: hem PDF satırlarını hem de
-  /// [summaryRowLabels] sözleşmesini besler.
+  /// Toplamlar bloğunun tek kaynağı: PDF satırlarını ve [summaryRowLabels]
+  /// sözleşmesini besler.
+  /// KDV açık: ara toplam + KDV + genel toplam (KDV bir kez eklenir).
+  /// KDV kapalı: genel toplam KDV hariçtir; KDV hiçbir satıra eklenmez.
   static List<({String label, double value, String currency, bool highlighted})>
-  _summaryEntries(Quote quote, bool showVat) => [
+  summaryEntries(Quote quote, {required bool showVat}) => [
     if (quote.hasForeignCurrency)
-      for (final entry in quote.nativeTotals.entries)
+      for (final entry in quote.nativeTotalsFor(withVat: showVat).entries)
         (
           label: showVat
               ? '${entry.key} kalemleri (KDV dahil)'
@@ -783,13 +786,13 @@ class QuoteDocumentService {
     ],
     (
       label: 'Genel Toplam (USD karşılığı)',
-      value: quote.totalAmountUsd,
+      value: showVat ? quote.totalAmountUsd : quote.subtotalUsd,
       currency: 'USD',
       highlighted: false,
     ),
     (
       label: 'Genel Toplam (TL)',
-      value: quote.totalAmount,
+      value: showVat ? quote.totalAmount : quote.subtotal,
       currency: 'TRY',
       highlighted: true,
     ),
@@ -797,19 +800,20 @@ class QuoteDocumentService {
 
   static List<String> summaryRowLabels(Quote quote, {bool? showVat}) {
     final effectiveShowVat = showVat ?? shouldShowVat(quote);
-    return [for (final e in _summaryEntries(quote, effectiveShowVat)) e.label];
+    return [
+      for (final e in summaryEntries(quote, showVat: effectiveShowVat)) e.label,
+    ];
   }
+
+  /// KDV cümleleri; bir belgede yalnız biri bulunur.
+  static const vatIncludedText = 'Fiyatlara KDV dahildir.';
+  static const vatExcludedText = 'Fiyatlar KDV hariçtir.';
 
   static List<String> conditionTexts(Quote quote, {bool? showVat}) {
     final effectiveShowVat = showVat ?? shouldShowVat(quote);
     return [
-      if (effectiveShowVat) ...[
-        'Kalem fiyatları belirtilen para biriminde ve KDV hariçtir. TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
-        quote.pricesIncludeVat
-            ? 'Fiyatlara KDV dahildir.'
-            : 'Fiyatlara KDV dahil değildir.',
-      ] else
-        'TL karşılıklar teklifin kayıtlı kurları ile hesaplanır.',
+      effectiveShowVat ? vatIncludedText : vatExcludedText,
+      'TL tutarlar teklifin kayıtlı kuruyla hesaplanmıştır.',
       if (quote.eurExchangeRate != null)
         'EUR kur kaynağı: ${quote.eurExchangeRateSource ?? '-'}',
       if ((quote.exchangeRateSource ?? '').trim().isNotEmpty)
@@ -1010,7 +1014,7 @@ class QuoteDocumentService {
                 align: pw.TextAlign.center,
               ),
             _numCell(
-              '${_currency.format(item.totalPrice)} ₺',
+              '${_currency.format(item.lineTotal(withVat: showVat))} ₺',
               config,
               bold: true,
             ),

@@ -916,20 +916,25 @@ void main() {
         );
         expect(find.text('Ürün görseli bulunmuyor'), findsNothing);
 
-        // 5. VAT (KDV) display toggle in summary panel
+        // 5. TP-018A: tek KDV anahtarı; yeni teklifte varsayılan KAPALI
         final showVatSwitch =
             find.byKey(const ValueKey('quote_show_vat_switch'));
         await tester.ensureVisible(showVatSwitch);
         await tester.pumpAndSettle();
+        expect(find.text('KDV: Kapalı'), findsOneWidget);
+        expect(find.text('KDV (USD karşılığı)'), findsNothing);
+        expect(find.text('Toplam KDV (TL)'), findsNothing);
+        expect(find.text('Genel Toplam (USD karşılığı)'), findsOneWidget);
+
+        await tester.tap(showVatSwitch);
+        await tester.pumpAndSettle();
+        expect(find.text('KDV: Açık'), findsOneWidget);
         expect(find.text('KDV (USD karşılığı)'), findsOneWidget);
         expect(find.text('Toplam KDV (TL)'), findsOneWidget);
 
         await tester.tap(showVatSwitch);
         await tester.pumpAndSettle();
-
         expect(find.text('KDV (USD karşılığı)'), findsNothing);
-        expect(find.text('Toplam KDV (TL)'), findsNothing);
-        expect(find.text('Genel Toplam (USD karşılığı)'), findsOneWidget);
 
         // 6. Attempting to save when Firma is not selected shows warning, scrolls, and acquires focus
         await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
@@ -1046,10 +1051,13 @@ void main() {
           QuoteDocumentService.summaryRowLabels(parsedHiddenVat),
           equals(['Genel Toplam (USD karşılığı)', 'Genel Toplam (TL)']),
         );
+        // TP-018A: KDV kapalı teklif belgesi açıkça "KDV hariçtir" der,
+        // hiçbir yerde "dahildir" demez.
         final conditionsHidden =
             QuoteDocumentService.conditionTexts(parsedHiddenVat);
+        expect(conditionsHidden, contains('Fiyatlar KDV hariçtir.'));
         expect(
-          conditionsHidden.any((line) => line.contains('KDV')),
+          conditionsHidden.any((line) => line.contains('dahildir')),
           isFalse,
         );
 
@@ -1115,8 +1123,6 @@ void main() {
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1440, 900));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        QuoteDocumentService.clearVatVisibilityOverrides();
 
         final r0 = Quote(
           id: 100,

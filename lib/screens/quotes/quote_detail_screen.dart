@@ -314,12 +314,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                       accentColor: statusColor,
                     ),
                     AppIntroStatCard(
-                      label: 'Toplam TL',
-                      value: '${_currency.format(quote.totalAmount)} ₺',
+                      label: quote.vatIncluded
+                          ? 'Toplam TL (KDV dahil)'
+                          : 'Toplam TL (KDV hariç)',
+                      value: '${_currency.format(quote.customerTotal)} ₺',
                     ),
                     AppIntroStatCard(
                       label: 'USD karşılığı',
-                      value: '${_currency.format(quote.totalAmountUsd)} USD',
+                      value: '${_currency.format(quote.customerTotalUsd)} USD',
                     ),
                   ],
                 ),
@@ -479,7 +481,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '${_currency.format(rev.totalAmount)} ₺',
+                                '${_currency.format(rev.customerTotal)} ₺',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.textMedium,
@@ -537,11 +539,12 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                     value: quote.deliveryTime ?? '-',
                   ),
                   _InfoPanel(label: 'Ödeme', value: quote.paymentTerms ?? '-'),
-                  if (QuoteDocumentService.shouldShowVat(quote))
-                    _InfoPanel(
-                      label: 'KDV Dahil',
-                      value: quote.pricesIncludeVat ? 'Evet' : 'Hayır',
-                    ),
+                  _InfoPanel(
+                    label: 'KDV',
+                    value: quote.vatIncluded
+                        ? 'Açık (toplama dahil)'
+                        : 'Kapalı (KDV hariç)',
+                  ),
                   _InfoPanel(
                     label: 'TCMB USD/TRY',
                     value: quote.hasExchangeRate
@@ -609,10 +612,10 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                           if (QuoteDocumentService.shouldShowVat(quote))
                             _MiniPill('KDV %${item.vatRate}'),
                           _MiniPill(
-                            'Toplam ${_currency.format(item.nativeTotalPrice)} ${item.priceCurrency}',
+                            'Toplam ${_currency.format(item.nativeLineTotal(withVat: quote.vatIncluded))} ${item.priceCurrency}',
                           ),
                           _MiniPill(
-                            'TL Karşılık ${_currency.format(item.totalPrice)} ₺',
+                            'TL Karşılık ${_currency.format(item.lineTotal(withVat: quote.vatIncluded))} ₺',
                           ),
                         ],
                       ),
@@ -627,47 +630,18 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
                 ),
                 child: Column(
                   children: [
-                    for (final entry in quote.nativeTotals.entries) ...[
+                    for (final entry in QuoteDocumentService.summaryEntries(
+                      quote,
+                      showVat: quote.vatIncluded,
+                    )) ...[
+                      if (entry.highlighted) const Divider(height: 24),
                       _SummaryRow(
-                        QuoteDocumentService.shouldShowVat(quote)
-                            ? '${entry.key} kalemleri (KDV dahil)'
-                            : '${entry.key} kalemleri',
-                        '${_currency.format(entry.value)} ${entry.key}',
+                        entry.label,
+                        '${_currency.format(entry.value)} ${entry.currency == 'TRY' ? '₺' : entry.currency}',
+                        highlighted: entry.highlighted,
                       ),
-                      const SizedBox(height: 8),
+                      if (!entry.highlighted) const SizedBox(height: 8),
                     ],
-                    if (QuoteDocumentService.shouldShowVat(quote)) ...[
-                      _SummaryRow(
-                        'Ara Toplam (USD karşılığı)',
-                        '${_currency.format(quote.subtotalUsd)} USD',
-                      ),
-                      const SizedBox(height: 8),
-                      _SummaryRow(
-                        'Ara Toplam (TL)',
-                        '${_currency.format(quote.subtotal)} ₺',
-                      ),
-                      const SizedBox(height: 8),
-                      _SummaryRow(
-                        'KDV (USD karşılığı)',
-                        '${_currency.format(quote.vatTotalUsd)} USD',
-                      ),
-                      const SizedBox(height: 8),
-                      _SummaryRow(
-                        'KDV (TL)',
-                        '${_currency.format(quote.vatTotal)} ₺',
-                      ),
-                      const Divider(height: 24),
-                    ],
-                    _SummaryRow(
-                      'Genel Toplam (USD karşılığı)',
-                      '${_currency.format(quote.totalAmountUsd)} USD',
-                    ),
-                    const Divider(height: 24),
-                    _SummaryRow(
-                      'Genel Toplam (TL)',
-                      '${_currency.format(quote.totalAmount)} ₺',
-                      highlighted: true,
-                    ),
                   ],
                 ),
               ),

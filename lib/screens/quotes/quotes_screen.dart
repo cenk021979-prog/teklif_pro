@@ -270,12 +270,12 @@ class _QuotesScreenState extends State<QuotesScreen> {
                                         ),
                                       _meta(
                                         Icons.payments_outlined,
-                                        '${_currency.format(quote.totalAmount)} ₺',
+                                        '${_currency.format(quote.customerTotal)} ₺',
                                       ),
-                                      if (quote.totalAmountUsd > 0)
+                                      if (quote.customerTotalUsd > 0)
                                         _meta(
                                           Icons.attach_money_outlined,
-                                          '${_currency.format(quote.totalAmountUsd)} USD',
+                                          '${_currency.format(quote.customerTotalUsd)} USD',
                                         ),
                                       if (quote.hasExchangeRate)
                                         _meta(

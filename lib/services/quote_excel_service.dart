@@ -10,6 +10,7 @@ import '../core/branding.dart';
 import '../models/customer.dart';
 import '../models/quote.dart';
 import '../models/user.dart';
+import 'quote_document_service.dart';
 
 class QuoteExcelService {
   static final DateFormat _dateFormat = DateFormat('dd.MM.yyyy', 'tr_TR');
@@ -62,6 +63,7 @@ class QuoteExcelService {
     required Customer? customer,
     required User? user,
   }) {
+    final withVat = quote.vatIncluded;
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
     buffer.writeln(
@@ -201,7 +203,7 @@ class QuoteExcelService {
         '    ${_cellStr("I$rowIdx", item.priceCurrency, style: 4)}',
       );
       buffer.writeln(
-        '    ${_cellNum("J$rowIdx", item.nativeTotalPrice, style: 6)}',
+        '    ${_cellNum("J$rowIdx", item.nativeLineTotal(withVat: withVat), style: 6)}',
       );
       buffer.writeln('  </row>');
       rowIdx++;
@@ -210,15 +212,15 @@ class QuoteExcelService {
     // Spacer row
     rowIdx++;
 
-    // Currency totals breakdown
-    final nativeTotals = quote.nativeTotals;
+    // Currency totals breakdown (KDV anahtarına göre net veya brüt)
+    final nativeTotals = quote.nativeTotalsFor(withVat: withVat);
     for (final entry in nativeTotals.entries) {
       final cur = entry.key;
       final total = entry.value;
 
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln(
-        '    ${_cellStr("I$rowIdx", "$cur Kalemleri (KDV Dahil):", style: 8)}',
+        '    ${_cellStr("I$rowIdx", withVat ? "$cur Kalemleri (KDV Dahil):" : "$cur Kalemleri (KDV Hariç):", style: 8)}',
       );
       buffer.writeln('    ${_cellNum("J$rowIdx", total, style: 9)}');
       buffer.writeln('  </row>');
@@ -230,18 +232,20 @@ class QuoteExcelService {
     buffer.writeln(
       '    ${_cellStr("I$rowIdx", "Genel Toplam (TL):", style: 8)}',
     );
-    buffer.writeln('    ${_cellNum("J$rowIdx", quote.totalAmount, style: 9)}');
+    buffer.writeln(
+      '    ${_cellNum("J$rowIdx", quote.customerTotal, style: 9)}',
+    );
     buffer.writeln('  </row>');
     rowIdx++;
 
     // USD Grand Total Equivalent
-    if (quote.hasForeignCurrency || quote.totalAmountUsd > 0) {
+    if (quote.hasForeignCurrency || quote.customerTotalUsd > 0) {
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln(
         '    ${_cellStr("I$rowIdx", "Genel Toplam (USD):", style: 8)}',
       );
       buffer.writeln(
-        '    ${_cellNum("J$rowIdx", quote.totalAmountUsd, style: 9)}',
+        '    ${_cellNum("J$rowIdx", quote.customerTotalUsd, style: 9)}',
       );
       buffer.writeln('  </row>');
       rowIdx++;
@@ -260,9 +264,9 @@ class QuoteExcelService {
 
     final conditions = <String>[];
     conditions.add(
-      quote.pricesIncludeVat
-          ? 'Fiyatlara KDV dahildir.'
-          : 'Fiyatlara KDV dahil değildir.',
+      withVat
+          ? QuoteDocumentService.vatIncludedText
+          : QuoteDocumentService.vatExcludedText,
     );
     if ((quote.deliveryTime ?? '').trim().isNotEmpty) {
       conditions.add('Teslimat Süresi: ${quote.deliveryTime!.trim()}');

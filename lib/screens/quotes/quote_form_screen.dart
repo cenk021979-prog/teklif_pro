@@ -52,8 +52,10 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   String _status = 'draft';
   DateTime _issuedAt = DateTime.now();
   DateTime? _validUntil = DateTime.now().add(const Duration(days: 7));
-  bool _pricesIncludeVat = true;
-  bool _showVatInSummary = true;
+
+  /// Tek KDV anahtarı. Açık: KDV hesaplanır ve toplama bir kez eklenir.
+  /// Kapalı (varsayılan): fiyatlar KDV hariçtir.
+  bool _vatOn = false;
   bool _saving = false;
   bool _rateLoading = false;
   String? _rateError;
@@ -157,8 +159,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       _status = quote.status;
       _issuedAt = quote.issuedAt ?? quote.createdAt;
       _validUntil = quote.validUntil;
-      _pricesIncludeVat = quote.pricesIncludeVat;
-      _showVatInSummary = quote.showVat;
+      _vatOn = quote.vatIncluded;
       if (quote.hasExchangeRate) {
         _exchangeRate = ExchangeRateSnapshot(
           baseCurrency: quote.baseCurrency,
@@ -600,8 +601,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       termsAndConditions: _termsCtrl.text.trim().isEmpty
           ? null
           : _termsCtrl.text.trim(),
-      pricesIncludeVat: _pricesIncludeVat,
-      showVat: _showVatInSummary,
+      pricesIncludeVat: _vatOn,
+      showVat: _vatOn,
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       createdAt: _loadedQuote?.createdAt ?? DateTime.now(),
       items: items,
@@ -650,9 +651,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       return;
     }
 
-    if (!_isEdit) {
-      QuoteDocumentService.setQuoteVatVisibility(quote.id, _showVatInSummary);
-    }
     try {
       await QuoteUiActions.printQuote(
         context,
@@ -725,8 +723,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       'terms_and_conditions': _termsCtrl.text.trim().isEmpty
           ? null
           : _termsCtrl.text.trim(),
-      'prices_include_vat': _pricesIncludeVat,
-      'show_vat': _showVatInSummary,
+      // Kullanıcı tek KDV anahtarı görür; iki kayıt alanı aynı tutulur.
+      'prices_include_vat': _vatOn,
+      'show_vat': _vatOn,
       'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       'status': _status,
       if (_eurExchangeRate != null) ...{
@@ -758,18 +757,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       final provider = context.read<QuoteProvider>();
       if (_isEdit) {
         await provider.update(widget.quoteId!, data);
-        final savedId = provider.lastSavedQuote?.id ?? widget.quoteId!;
-        QuoteDocumentService.setQuoteVatVisibility(savedId, _showVatInSummary);
       } else {
         await provider.create(data);
-        final createdId =
-            provider.lastSavedQuote?.id ?? provider.items.firstOrNull?.id;
-        if (createdId != null) {
-          QuoteDocumentService.setQuoteVatVisibility(
-            createdId,
-            _showVatInSummary,
-          );
-        }
       }
 
       if (mounted) {
@@ -1262,37 +1251,6 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                           ),
                         ],
                       ),
-                      SwitchListTile.adaptive(
-                        key: const ValueKey('quote_prices_include_vat_switch'),
-                        value: _pricesIncludeVat,
-                        onChanged: (value) =>
-                            setState(() => _pricesIncludeVat = value),
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Fiyatlara KDV dahildir'),
-                        subtitle: const Text(
-                          'Çıktı belgesindeki koşul satırına otomatik olarak yansıtılır.',
-                        ),
-                      ),
-                      SwitchListTile.adaptive(
-                        key: const ValueKey('quote_show_vat_switch'),
-                        value: _showVatInSummary,
-                        onChanged: (value) {
-                          setState(() {
-                            _showVatInSummary = value;
-                            QuoteDocumentService.setQuoteVatVisibility(
-                              widget.quoteId,
-                              value,
-                            );
-                          });
-                        },
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'KDV satırını özette ve çıktıda göster',
-                        ),
-                        subtitle: const Text(
-                          'Kapalı olduğunda form özetinde ve PDF çıktısında ayrı KDV satırları gizlenir.',
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -1300,7 +1258,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     icon: Icons.view_list_outlined,
                     title: 'Teklif Kalemleri',
                     description:
-                        'Kalem fiyatını kendi para biriminde ve KDV hariç girin. Para birimini değiştirmek tutarı dönüştürmez.',
+                        'Fiyatları kendi para biriminde ve KDV hariç girin. KDV açıksa genel toplama eklenir.',
                     trailing: Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -1349,6 +1307,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                           canDelete: _items.length > 1,
                           fmt: _fmt,
                           exchangeRate: _rowRate(entry.value),
+                          vatOn: _vatOn,
                           onDelete: () => _removeItem(entry.key),
                           onMoveUp: entry.key > 0
                               ? () => _moveItem(entry.key, -1)
@@ -1366,17 +1325,22 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                                 .firstOrNull,
                           ),
                         ),
+                      _VatSwitch(
+                        value: _vatOn,
+                        onChanged: (value) => setState(() => _vatOn = value),
+                      ),
                       _SummaryPanel(
                         fmt: _fmt,
-                        nativeTotals: _buildDraftQuote(null).nativeTotals,
+                        nativeTotals: _buildDraftQuote(
+                          null,
+                        ).nativeTotalsFor(withVat: _vatOn),
                         subtotalUsd: _subtotalUsd,
                         subtotalTry: _subtotalTry,
                         vatTotalUsd: _vatTotalUsd,
                         vatTotalTry: _vatTotalTry,
                         grandTotalUsd: _grandTotalUsd,
                         grandTotalTry: _grandTotalTry,
-                        showVat: _showVatInSummary,
-                        pricesIncludeVat: _pricesIncludeVat,
+                        showVat: _vatOn,
                       ),
                     ],
                   ),
@@ -1440,7 +1404,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                'Genel Toplam: ${_fmt.format(_grandTotalUsd)} USD',
+                                '${_vatOn ? 'KDV dahil' : 'KDV hariç'}: ${_fmt.format(_vatOn ? _grandTotalUsd : _subtotalUsd)} USD',
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -1448,7 +1412,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                                 ),
                               ),
                               Text(
-                                '${_fmt.format(_grandTotalTry)} ₺',
+                                '${_fmt.format(_vatOn ? _grandTotalTry : _subtotalTry)} ₺',
                                 style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
@@ -1506,6 +1470,7 @@ class _QuoteItemCard extends StatelessWidget {
   final bool canDelete;
   final NumberFormat fmt;
   final double exchangeRate;
+  final bool vatOn;
   final VoidCallback onDelete;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
@@ -1520,6 +1485,7 @@ class _QuoteItemCard extends StatelessWidget {
     required this.canDelete,
     required this.fmt,
     required this.exchangeRate,
+    required this.vatOn,
     required this.onDelete,
     this.onMoveUp,
     this.onMoveDown,
@@ -1602,8 +1568,8 @@ class _QuoteItemCard extends StatelessWidget {
             ),
             child: Text(
               exchangeRate > 0
-                  ? 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}  •  ${fmt.format(row.totalPriceTry(exchangeRate))} ₺'
-                  : 'Toplam: ${fmt.format(row.totalPrice)} ${row.currency}',
+                  ? 'Toplam: ${fmt.format(row.lineTotal(vatOn))} ${row.currency}  •  ${fmt.format(row.lineTotalTry(vatOn, exchangeRate))} ₺'
+                  : 'Toplam: ${fmt.format(row.lineTotal(vatOn))} ${row.currency}',
               style: const TextStyle(
                 color: Color(0xFF1F5EA8),
                 fontSize: 13,
@@ -1828,18 +1794,19 @@ class _QuoteItemCard extends StatelessWidget {
       ),
       onChanged: (_) => onChanged(),
     ),
-    const SizedBox(height: 12),
-    TextFormField(
-      controller: row.vatCtrl,
-      validator: (value) =>
-          _validateAmount(value, maximum: 100, decimalPlaces: 2),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: const InputDecoration(
-        labelText: 'KDV %',
-        prefixIcon: Icon(Icons.percent_outlined),
+    if (vatOn) const SizedBox(height: 12),
+    if (vatOn)
+      TextFormField(
+        controller: row.vatCtrl,
+        validator: (value) =>
+            _validateAmount(value, maximum: 100, decimalPlaces: 2),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'KDV %',
+          prefixIcon: Icon(Icons.percent_outlined),
+        ),
+        onChanged: (_) => onChanged(),
       ),
-      onChanged: (_) => onChanged(),
-    ),
   ];
 
   List<Widget> _wideValueFields(_ItemRow row, VoidCallback onChanged) {
@@ -1881,23 +1848,51 @@ class _QuoteItemCard extends StatelessWidget {
           onChanged: (_) => onChanged(),
         ),
       ),
-      const SizedBox(width: 12, height: 12),
-      Expanded(
-        child: TextFormField(
-          controller: row.vatCtrl,
-          validator: (value) =>
-              _validateAmount(value, maximum: 100, decimalPlaces: 2),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'KDV %',
-            prefixIcon: Icon(Icons.percent_outlined),
+      if (vatOn) const SizedBox(width: 12, height: 12),
+      if (vatOn)
+        Expanded(
+          child: TextFormField(
+            controller: row.vatCtrl,
+            validator: (value) =>
+                _validateAmount(value, maximum: 100, decimalPlaces: 2),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'KDV %',
+              prefixIcon: Icon(Icons.percent_outlined),
+            ),
+            onChanged: (_) => onChanged(),
           ),
-          onChanged: (_) => onChanged(),
         ),
-      ),
     ];
 
     return children;
+  }
+}
+
+/// Kullanıcının gördüğü tek KDV kontrolü.
+class _VatSwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _VatSwitch({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile.adaptive(
+      key: const ValueKey('quote_show_vat_switch'),
+      value: value,
+      onChanged: onChanged,
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        value ? 'KDV: Açık' : 'KDV: Kapalı',
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        value
+            ? 'KDV hesaplanır ve genel toplama eklenir. Çıktıda "Fiyatlara KDV dahildir" yazar.'
+            : 'Fiyatlar KDV hariç verilir, toplama KDV eklenmez. Çıktıda "Fiyatlar KDV hariçtir" yazar.',
+      ),
+    );
   }
 }
 
@@ -1911,7 +1906,6 @@ class _SummaryPanel extends StatelessWidget {
   final double grandTotalUsd;
   final double grandTotalTry;
   final bool showVat;
-  final bool pricesIncludeVat;
 
   const _SummaryPanel({
     required this.fmt,
@@ -1923,7 +1917,6 @@ class _SummaryPanel extends StatelessWidget {
     required this.grandTotalUsd,
     required this.grandTotalTry,
     this.showVat = true,
-    this.pricesIncludeVat = true,
   });
 
   @override
@@ -1962,11 +1955,15 @@ class _SummaryPanel extends StatelessWidget {
           ],
           _summaryRow(
             'Genel Toplam (USD karşılığı)',
-            grandTotalUsd,
+            showVat ? grandTotalUsd : subtotalUsd,
             currency: 'USD',
           ),
           const Divider(height: 24),
-          _summaryRow('Genel Toplam (TL)', grandTotalTry, highlighted: true),
+          _summaryRow(
+            showVat ? 'Genel Toplam (TL)' : 'Genel Toplam (TL, KDV hariç)',
+            showVat ? grandTotalTry : subtotalTry,
+            highlighted: true,
+          ),
         ],
       ),
     );
@@ -2052,8 +2049,13 @@ class _ItemRow {
     return sub + QuoteCalculation.money(sub * vatRate / 100);
   }
 
-  double totalPriceTry(double exchangeRate) =>
-      QuoteCalculation.money(totalPrice * exchangeRate);
+  double get netTotal => QuoteCalculation.money(quantity * netPrice);
+
+  /// KDV anahtarına göre satır toplamı (satırın para biriminde).
+  double lineTotal(bool withVat) => withVat ? totalPrice : netTotal;
+
+  double lineTotalTry(bool withVat, double exchangeRate) =>
+      QuoteCalculation.money(lineTotal(withVat) * exchangeRate);
 
   void dispose() {
     codeCtrl.dispose();
