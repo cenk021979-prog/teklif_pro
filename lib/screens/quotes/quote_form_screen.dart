@@ -22,6 +22,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'quote_ui_actions.dart';
+import 'widgets/product_search_field.dart';
 import 'widgets/quick_quote_dialog.dart';
 import 'widgets/saved_quote_templates_dialog.dart';
 
@@ -295,7 +296,11 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   }
 
   void _addItem() {
-    setState(() => _items.add(_ItemRow.empty()));
+    final row = _ItemRow.empty();
+    setState(() => _items.add(row));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) row.searchFocus.request();
+    });
   }
 
   bool _openingQuickQuote = false;
@@ -495,6 +500,17 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
           : '';
       row.vatCtrl.text = _formatProductNumber(product.vatRate);
     });
+    if (product != null) {
+      // Klavye akışı: ürün seçildi → miktar.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        row.qtyFocus.requestFocus();
+        row.qtyCtrl.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: row.qtyCtrl.text.length,
+        );
+      });
+    }
   }
 
   Future<void> _openQuickProductDialog({_ItemRow? targetRow}) async {
@@ -1715,38 +1731,21 @@ class _QuoteItemCard extends StatelessWidget {
         : products
               .where((product) => product.id == row.selectedProductId)
               .firstOrNull;
-    final selectedValue = selectedProduct?.id;
-
-    final dropdown = DropdownButtonFormField<int?>(
-      key: ValueKey(selectedValue),
-      initialValue: selectedValue,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Kayıtlı Ürün',
-        prefixIcon: Icon(Icons.inventory_2_outlined),
-      ),
-      items: [
-        const DropdownMenuItem<int?>(
-          value: null,
-          child: Text('Manuel kalem gir'),
-        ),
-        ...products.map(
-          (product) => DropdownMenuItem<int?>(
-            value: product.id,
-            child: Text(
-              product.selectionLabel,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-      ],
-      onChanged: onProductSelected,
+    final dropdown = ProductSearchField(
+      products: products,
+      selected: selectedProduct,
+      focusRequest: row.searchFocus,
+      onSelected: (product) => onProductSelected(product.id),
+      onClear: () => onProductSelected(null),
     );
 
-    if (selectedProduct != null && selectedProduct.hasValidImage) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
+    // Ağaç şekli sabit: görsel gelip gidince odaktaki arama alanı yeniden
+    // yaratılmaz (yalnız yanına görsel eklenir).
+    final showImage = selectedProduct != null && selectedProduct.hasValidImage;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (showImage) ...[
           ProductImage(
             key: ValueKey('quote_item_image_${selectedProduct.id}'),
             product: selectedProduct,
@@ -1754,17 +1753,16 @@ class _QuoteItemCard extends StatelessWidget {
             showPlaceholder: false,
           ),
           const SizedBox(width: 10),
-          Expanded(child: dropdown),
         ],
-      );
-    }
-
-    return dropdown;
+        Expanded(key: const ValueKey('product_search_slot'), child: dropdown),
+      ],
+    );
   }
 
   List<Widget> _compactValueFields(_ItemRow row, VoidCallback onChanged) => [
     TextFormField(
       controller: row.qtyCtrl,
+      focusNode: row.qtyFocus,
       validator: (value) =>
           _validateAmount(value, positive: true, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1814,6 +1812,7 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.qtyCtrl,
+          focusNode: row.qtyFocus,
           validator: (value) =>
               _validateAmount(value, positive: true, decimalPlaces: 4),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -2013,6 +2012,8 @@ class _ItemRow {
   final TextEditingController vatCtrl;
   int? selectedProductId;
   String currency;
+  final SearchFocusRequest searchFocus = SearchFocusRequest();
+  final FocusNode qtyFocus = FocusNode();
 
   _ItemRow({
     required this.codeCtrl,
@@ -2065,6 +2066,8 @@ class _ItemRow {
     priceCtrl.dispose();
     discountCtrl.dispose();
     vatCtrl.dispose();
+    searchFocus.dispose();
+    qtyFocus.dispose();
   }
 }
 

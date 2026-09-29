@@ -882,14 +882,11 @@ void main() {
         tester.view.physicalSize = const Size(1440, 1000);
         await tester.pumpAndSettle();
 
-        // 4. Select product with image -> thumbnail appears, internal v075 is hidden, description is deduplicated
-        final productDropdown = find.widgetWithText(
-          DropdownButtonFormField<int?>,
-          'Kayıtlı Ürün',
-        );
-        await tester.ensureVisible(productDropdown);
+        // 4. TP-018B: search product by typing -> thumbnail appears, internal v075 is hidden
+        final productSearch = find.widgetWithText(TextField, 'Ürün ara');
+        await tester.ensureVisible(productSearch);
         await tester.pumpAndSettle();
-        await tester.tap(productDropdown);
+        await tester.enterText(productSearch, 'DS-2CD2T43G2');
         await tester.pumpAndSettle();
         expect(find.textContaining('v075|'), findsNothing);
         await tester.tap(find.textContaining('DS-2CD2T43G2-2I').last);
@@ -901,7 +898,10 @@ void main() {
         );
 
         // Switch to product without image -> thumbnail disappears without placeholder
-        await tester.tap(productDropdown);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Ürün ara'),
+          'devreye',
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('Devreye Alma Hizmeti').last);
         await tester.pumpAndSettle();

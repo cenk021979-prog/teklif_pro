@@ -1,0 +1,351 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
+import 'package:teklif_pro/core/product_search.dart';
+import 'package:teklif_pro/models/customer.dart';
+import 'package:teklif_pro/models/product.dart';
+import 'package:teklif_pro/models/quote.dart';
+import 'package:teklif_pro/providers/customer_provider.dart';
+import 'package:teklif_pro/providers/product_provider.dart';
+import 'package:teklif_pro/providers/quote_provider.dart';
+import 'package:teklif_pro/screens/quotes/quote_form_screen.dart';
+
+Product catalogProduct(
+  int id, {
+  required String name,
+  String? sku,
+  String? brand,
+  String? displayName,
+  double listPrice = 100,
+  bool isActive = true,
+}) => Product.fromJson({
+  'id': id,
+  'name': name,
+  'sku': sku ?? 'v075|hikvision|${name.toLowerCase()}|a1b2c3d4e5f6',
+  'brand': brand,
+  'display_name': displayName,
+  'model_code': name.startsWith('DS-') ? name : null,
+  'list_price': listPrice,
+  'price_currency': 'USD',
+  'vat_rate': 20,
+  'unit': 'Adet',
+  'is_active': isActive,
+  'created_at': '2026-01-01T12:00:00Z',
+});
+
+final catalog = <Product>[
+  catalogProduct(
+    1,
+    name: 'DS-2CD1023G2-LIUF',
+    brand: 'Hikvision',
+    displayName: '2MP Fixed Bullet Network Kamera',
+    listPrice: 55,
+  ),
+  catalogProduct(
+    2,
+    name: 'DS-2CD1043G2-LIUF',
+    brand: 'Hikvision',
+    displayName: '4MP Fixed Bullet Network Kamera',
+    listPrice: 75,
+  ),
+  catalogProduct(
+    3,
+    name: 'DS-7608NI-Q2/8P',
+    brand: 'Hikvision',
+    displayName: '8 Kanal PoE NVR',
+    listPrice: 185,
+  ),
+  catalogProduct(4, name: 'Montaj Hizmeti', sku: 'SRV-01', listPrice: 20),
+  catalogProduct(
+    5,
+    name: 'DS-2CD1023G0-IUF',
+    brand: 'Hikvision',
+    displayName: 'Pasif Eski Bullet',
+    isActive: false,
+  ),
+];
+
+class StubCustomers extends CustomerProvider {
+  final List<Customer> list;
+  final created = <Map<String, dynamic>>[];
+  Object? createError;
+
+  StubCustomers([List<Customer>? initial])
+    : list = [
+        ...(initial ??
+            const [Customer(id: 1, fullName: 'Güde Teknoloji Ltd. Şti.')]),
+      ];
+
+  @override
+  List<Customer> get items => list;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<Customer> create(Map<String, dynamic> data) async {
+    if (createError != null) throw createError!;
+    created.add(data);
+    final customer = Customer(
+      id: 100 + created.length,
+      fullName: data['full_name'] as String,
+      contactName: data['contact_name'] as String?,
+      phone: data['phone'] as String?,
+      email: data['email'] as String?,
+    );
+    list.insert(0, customer);
+    notifyListeners();
+    return customer;
+  }
+}
+
+class StubProducts extends ProductProvider {
+  final List<Product> list;
+  StubProducts(this.list);
+
+  @override
+  List<Product> get items => list;
+
+  @override
+  Future<void> load() async {}
+}
+
+class StubQuotes extends QuoteProvider {
+  final List<Quote> list;
+  Map<String, dynamic>? created;
+  Map<String, dynamic>? updated;
+  final statusCalls = <(int, String)>[];
+
+  StubQuotes([List<Quote>? initial]) : list = [...?initial];
+
+  @override
+  List<Quote> get items => list;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<List<Quote>> loadRevisions(int id) async => const [];
+
+  @override
+  Future<void> create(Map<String, dynamic> data) async {
+    created = data;
+  }
+
+  @override
+  Future<void> update(int id, Map<String, dynamic> data) async {
+    updated = data;
+  }
+}
+
+Future<({StubQuotes quotes, StubCustomers customers, GoRouter router})>
+pumpForm(
+  WidgetTester tester, {
+  List<Customer>? customers,
+  List<Quote>? quotes,
+  String initial = '/quotes/new',
+  Size size = const Size(1440, 1000),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final quoteProvider = StubQuotes(quotes);
+  final customerProvider = StubCustomers(customers);
+  final router = GoRouter(
+    initialLocation: initial,
+    routes: [
+      GoRoute(
+        path: '/quotes',
+        builder: (_, _) => const Scaffold(body: Text('TEKLIF_LISTESI')),
+      ),
+      GoRoute(path: '/quotes/new', builder: (_, _) => const QuoteFormScreen()),
+      GoRoute(
+        path: '/quotes/:id/edit',
+        builder: (_, s) =>
+            QuoteFormScreen(quoteId: int.parse(s.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/panel',
+        builder: (_, _) => const Scaffold(body: Text('PANEL')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<CustomerProvider>.value(value: customerProvider),
+        ChangeNotifierProvider<ProductProvider>(
+          create: (_) => StubProducts(catalog),
+        ),
+        ChangeNotifierProvider<QuoteProvider>.value(value: quoteProvider),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (quotes: quoteProvider, customers: customerProvider, router: router);
+}
+
+Finder productSearchField() => find.widgetWithText(TextField, 'Ürün ara');
+
+String fieldText(WidgetTester tester, Finder finder) =>
+    tester.widget<TextField>(finder).controller!.text;
+
+void main() {
+  setUpAll(() async => initializeDateFormatting('tr_TR'));
+
+  group('TP-018B arama sıralaması', () {
+    List<String> codes(String query) =>
+        searchProducts(catalog.where((p) => p.isActive), query)
+            .map(
+              (p) => p.presentationCode.isEmpty ? p.name : p.presentationCode,
+            )
+            .toList();
+
+    test('model parçası, tam model, marka ve tip ile bulur', () {
+      expect(codes('1023'), ['DS-2CD1023G2-LIUF']);
+      expect(codes('DS-2CD1023G2-LIUF'), ['DS-2CD1023G2-LIUF']);
+      expect(codes('ds-2cd1023g2-liuf'), ['DS-2CD1023G2-LIUF']);
+      expect(codes('Hikvision'), hasLength(3));
+      expect(codes('bullet'), ['DS-2CD1023G2-LIUF', 'DS-2CD1043G2-LIUF']);
+      expect(codes('montaj'), ['SRV-01']);
+    });
+
+    test('model koduyla başlayan sonuç öne gelir; boş sorgu sonuç vermez', () {
+      expect(codes('DS-76').first, 'DS-7608NI-Q2/8P');
+      expect(searchProducts(catalog, ''), isEmpty);
+      expect(searchProducts(catalog, '   '), isEmpty);
+    });
+  });
+
+  group('TP-018B teklif satırında ürün arama', () {
+    testWidgets(
+      'yaz → ok → Enter ile seçer, dahili SKU görünmez, imleç miktara geçer',
+      (tester) async {
+        await pumpForm(tester);
+        final search = productSearchField();
+        await tester.ensureVisible(search);
+        await tester.enterText(search, 'bullet');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Hikvision · DS-2CD1023G2-LIUF'), findsOneWidget);
+        expect(find.text('Hikvision · DS-2CD1043G2-LIUF'), findsOneWidget);
+        expect(find.textContaining('v075'), findsNothing);
+        expect(find.textContaining('Pasif Eski'), findsNothing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        // Enter: masaüstünde TextField gönder işlemini tetikler.
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+
+        // İkinci sonuç (4MP) seçildi; satır alanları dolduruldu.
+        expect(
+          find.widgetWithText(TextFormField, 'DS-2CD1043G2-LIUF'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(TextFormField, '4MP Fixed Bullet Network Kamera'),
+          findsOneWidget,
+        );
+        expect(find.widgetWithText(TextFormField, '75'), findsOneWidget);
+        expect(
+          fieldText(tester, productSearchField()),
+          'Hikvision · DS-2CD1043G2-LIUF · 4MP Fixed Bullet Network Kamera',
+        );
+        final qty = tester.widget<TextField>(
+          find.descendant(
+            of: find.widgetWithText(TextFormField, 'Miktar'),
+            matching: find.byType(TextField),
+          ),
+        );
+        expect(qty.focusNode!.hasFocus, isTrue);
+      },
+    );
+
+    testWidgets('fare ile tıklayarak seçer; pasif ürün listelenmez', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      await tester.ensureVisible(productSearchField());
+      await tester.enterText(productSearchField(), '1023');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Pasif Eski'), findsNothing);
+      await tester.tap(find.text('Hikvision · DS-2CD1023G2-LIUF'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextFormField, 'DS-2CD1023G2-LIUF'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('manuel kalem: ürün seçmeden yazılan satır korunur', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      // Aramada sonuç yok; kullanıcı açıklamayı elle girer.
+      await tester.ensureVisible(productSearchField());
+      await tester.enterText(productSearchField(), 'olmayan ürün xyz');
+      await tester.pumpAndSettle();
+      expect(find.text('Hikvision · DS-2CD1023G2-LIUF'), findsNothing);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Ürün / Hizmet Adı'),
+        'Özel kablo çekimi',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Liste Fiyatı (USD)'),
+        '40',
+      );
+      await tester.pumpAndSettle();
+      // Arama metni odak kaybında temizlenir; manuel satır bozulmaz.
+      expect(fieldText(tester, productSearchField()), '');
+      expect(
+        find.widgetWithText(TextFormField, 'Özel kablo çekimi'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextFormField, '40'), findsOneWidget);
+    });
+
+    testWidgets('✕ ürün bağlantısını kaldırır, satır değerleri kalır', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      await tester.ensureVisible(productSearchField());
+      await tester.enterText(productSearchField(), '7608');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hikvision · DS-7608NI-Q2/8P'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byTooltip('Ürün bağlantısını kaldır (manuel kalem)'),
+      );
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, productSearchField()), '');
+      expect(
+        find.widgetWithText(TextFormField, '8 Kanal PoE NVR'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Kalem Ekle yeni satırın arama kutusuna odaklanır', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      await tester.ensureVisible(find.text('Kalem Ekle'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kalem Ekle'));
+      await tester.pumpAndSettle();
+      final fields = tester
+          .widgetList<TextField>(productSearchField())
+          .toList();
+      expect(fields, hasLength(2));
+      expect(fields.last.focusNode!.hasFocus, isTrue);
+    });
+  });
+}
