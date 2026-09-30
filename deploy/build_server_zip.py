@@ -79,7 +79,7 @@ def build(out_dir: Path) -> Path:
     files = {src: dst for src, dst in files.items() if dst}
     required = [f"{ROOT}/{name}" for name in (
         "install.sh", "update.sh", "backup.sh", "diagnose.sh", "healthcheck.sh", "uninstall.sh",
-        "teklifpro-admin", "lib/common.sh", "README_SERVER.md", "SERVER_OWNER_FEEDBACK.md",
+        "import_db.sh", "teklifpro-admin", "lib/common.sh", "README_SERVER.md", "SERVER_OWNER_FEEDBACK.md",
         "systemd/teklifpro.service", "backend/app/main.py", "backend/alembic.ini",
     )] + [f"{ROOT}/.env.example", f"{ROOT}/backend/requirements-server.txt"]
     missing = [r for r in required if r not in files.values()]

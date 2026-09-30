@@ -146,6 +146,21 @@ sudo /opt/teklifpro/current/backup.sh restore /var/lib/teklifpro/backups/pre_upd
   çakışma olmaz (SQLite dosyasını çalışırken kopyalamak yerine
   `backups/daily/` altındaki tutarlı kopyaları almanız önerilir).
 
+## 8a. Başka kurulumdan veri alma (bir kez)
+
+Windows'taki (ya da başka bir sunucudaki) Teklif Pro veritabanını taşımak için:
+
+```bash
+sudo /opt/teklifpro/current/import_db.sh /home/<kullanıcı>/teklif_pro_kaynak.db
+```
+
+Kaynak salt okunur açılır, bütünlük kontrolünden geçer ve tablo sayımları
+gösterilir. `EVET` onayından sonra servis durur, mevcut DB
+`backups/pre_import/` altına kopyalanır, kaynak yerleşir, migration çalışır ve
+servis başlar. Sonunda sayımlar karşılaştırılır. Hata olursa önceki DB geri
+konur. Taşınan hesapların şifreleri kaynaktakiyle aynıdır; dışarı açmadan önce
+hepsi `teklifpro-admin set-password` ile değiştirilmelidir.
+
 ## 9. Tanı
 
 ```bash
