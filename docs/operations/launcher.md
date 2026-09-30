@@ -5,9 +5,19 @@ Günlük kullanım debug derlemesiyle değil, **release** uygulamayla yapılır.
 ## İlk kurulum / her kod güncellemesinden sonra
 
 ```powershell
-launcher\build_release.ps1            # release derle (127.0.0.1:8055'e bağlı)
-launcher\build_release.ps1 -Shortcut  # + masaüstüne "Teklif Pro" kısayolu
+launcher\prepare_release.ps1             # durum + analiz + hedefli testler + release derleme
+launcher\prepare_release.ps1 -Shortcut   # + masaüstüne "Teklif Pro" kısayolu
+launcher\prepare_release.ps1 -SkipChecks # acil durumda kontrolleri atla
 ```
+
+(`build_release.ps1` eski ad; aynı betiği çağırır.) Betik HEAD'i, kirli ve
+untracked dosya sayısını gösterir, `flutter analyze` ve hedefli Flutter/backend
+testlerini koşar, sonra release'i yerel sunucuya bağlı derler. Sürüm, commit,
+derleme tarihi ve "dirty" bilgisi uygulamaya `--dart-define` ile verilir
+(kaynak koda dosya yazılmaz) ve exe yanına `build_info.json` olarak yazılır.
+Kirli working tree ile derleme engellenmez ama uygulamada **Yedek & Sistem**
+ekranında ve `logs\launcher.log`'da "(dirty)" görünür: temiz HEAD derlemesi
+olmadığı anlaşılır. Push, deploy veya working tree temizliği yapmaz.
 
 ## Her gün
 

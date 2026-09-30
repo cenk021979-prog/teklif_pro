@@ -113,6 +113,14 @@ if ($Stop) {
 }
 
 Write-Log '---- Teklif Pro başlatılıyor'
+$buildInfo = Join-Path (Split-Path -Parent $App) 'build_info.json'
+if (Test-Path $buildInfo) {
+    try {
+        $bi = Get-Content -Path $buildInfo -Raw -Encoding UTF8 | ConvertFrom-Json
+        $tag = if ($bi.dirty) { "$($bi.commit) (dirty)" } else { $bi.commit }
+        Write-Log "Uygulama derlemesi: $($bi.version) · $tag · $($bi.build_date)"
+    } catch { Write-Log 'build_info.json okunamadı.' }
+}
 $server = $null
 
 if (Test-Health) {
