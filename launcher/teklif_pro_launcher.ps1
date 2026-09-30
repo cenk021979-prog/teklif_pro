@@ -6,6 +6,8 @@
 #      (uvicorn, gizli) -> /health bekler.
 #   3. Release Windows uygulamasını açar; uygulama kapanınca yalnız kendi
 #      başlattığı sunucuyu durdurur.
+#   Merkezi sürümde (build_info.json server_mode=central) 1-2 atlanır: sunucu
+#   https://teklifpro.gudeteknoloji.com.tr'dedir, burada yalnız uygulama açılır.
 # Hata olursa "Sunucu başlatılamadı" kutusu kayıt dosyasının yolunu gösterir.
 #
 #   TeklifPro.bat          -> normal açılış
@@ -114,16 +116,22 @@ if ($Stop) {
 
 Write-Log '---- Teklif Pro başlatılıyor'
 $buildInfo = Join-Path (Split-Path -Parent $App) 'build_info.json'
+$centralApi = $null
 if (Test-Path $buildInfo) {
     try {
         $bi = Get-Content -Path $buildInfo -Raw -Encoding UTF8 | ConvertFrom-Json
         $tag = if ($bi.dirty) { "$($bi.commit) (dirty)" } else { $bi.commit }
         Write-Log "Uygulama derlemesi: $($bi.version) · $tag · $($bi.build_date)"
+        if ($bi.server_mode -eq 'central') { $centralApi = $bi.api_base_url }
     } catch { Write-Log 'build_info.json okunamadı.' }
 }
 $server = $null
 
-if (Test-Health) {
+if ($centralApi) {
+    # Merkezi sunucu: bu bilgisayarda yedek, migration ve sunucu yok. Bağlantı
+    # yoksa uygulamanın kendi "Sunucuya ulaşılamıyor" ekranı yeniden dener.
+    Write-Log "Merkezi sunucu: $centralApi (yerel sunucu başlatılmadı)."
+} elseif (Test-Health) {
     Write-Log 'Sunucu zaten çalışıyor; yeniden başlatılmadı.'
 } else {
     $owner = Get-PortOwner

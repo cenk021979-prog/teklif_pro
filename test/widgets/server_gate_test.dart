@@ -9,7 +9,7 @@ import 'package:teklif_pro/providers/auth_provider.dart';
 class _FakeServer extends InternetHealthService {
   bool up;
   int calls = 0;
-  _FakeServer(this.up);
+  _FakeServer(this.up, {bool local = true}) : super(localServer: local);
 
   @override
   Future<bool> isServerUp() async {
@@ -49,6 +49,26 @@ void main() {
     expect(find.textContaining(r'logs\backend.err.log'), findsOneWidget);
     expect(find.text('Ayarları Aç'), findsNothing);
     expect(find.text('UYGULAMA'), findsNothing);
+  });
+
+  testWidgets('merkezi sunucu: TeklifPro.bat/yerel kayıt yolu önerilmez', (
+    tester,
+  ) async {
+    await pump(tester, _FakeServer(false, local: false));
+    expect(find.text('Sunucuya ulaşılamıyor'), findsOneWidget);
+    expect(find.textContaining('İnternet bağlantınızı kontrol'), findsOneWidget);
+    expect(find.textContaining('TeklifPro.bat'), findsNothing);
+    expect(find.textContaining(r'logs\backend.err.log'), findsNothing);
+    expect(find.text('UYGULAMA'), findsNothing);
+  });
+
+  test('yerel/merkezi adres ayrımı', () {
+    expect(InternetHealthService.isLocalUrl('http://127.0.0.1:8055/api/v1'), isTrue);
+    expect(InternetHealthService.isLocalUrl('http://localhost:8055/api/v1'), isTrue);
+    expect(
+      InternetHealthService.isLocalUrl('https://teklifpro.gudeteknoloji.com.tr/api/v1'),
+      isFalse,
+    );
   });
 
   testWidgets('sunucu sonradan açılınca kendiliğinden uygulamaya geçer', (

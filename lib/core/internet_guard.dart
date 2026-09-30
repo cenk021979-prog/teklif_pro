@@ -16,8 +16,9 @@ import 'storage.dart';
 /// sunucu gerekir. Eskiden dış web sitesine istek atılıp internet yoksa
 /// program "İnternet bağlantısı gerekli" diye kilitleniyordu.
 class InternetHealthService {
-  InternetHealthService({Dio? client})
-    : _client =
+  InternetHealthService({Dio? client, bool? localServer})
+    : localServer = localServer ?? isLocalUrl(AppConstants.baseUrl),
+      _client =
           client ??
           Dio(
             BaseOptions(
@@ -29,6 +30,15 @@ class InternetHealthService {
           );
 
   final Dio _client;
+
+  /// true: sunucu bu bilgisayarda (TeklifPro.bat açar). false: merkezi
+  /// sunucu (ör. https://teklifpro.gudeteknoloji.com.tr) — internet gerekir.
+  final bool localServer;
+
+  static bool isLocalUrl(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    return host == '127.0.0.1' || host == 'localhost' || host == '::1';
+  }
 
   /// Sunucu kapalıyken bu aralıkla kendiliğinden yeniden denenir.
   static const retryInterval = Duration(seconds: 4);
@@ -126,16 +136,35 @@ class _AppInternetGateState extends State<AppInternetGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_serverUp) return widget.child;
-    return ServerUnavailableScreen(onRetry: _retryNow);
+    return ServerUnavailableScreen(
+      onRetry: _retryNow,
+      localServer: _service.localServer,
+    );
   }
 }
 
 class ServerUnavailableScreen extends StatelessWidget {
   final Future<void> Function() onRetry;
+  final bool localServer;
 
-  const ServerUnavailableScreen({super.key, required this.onRetry});
+  const ServerUnavailableScreen({
+    super.key,
+    required this.onRetry,
+    this.localServer = true,
+  });
 
   static const logHint = r'Teklif Pro klasöründe logs\backend.err.log';
+  static const localMessage =
+      'Teklif Pro sunucusu bu bilgisayarda çalışmıyor ya da henüz açılıyor. '
+      'İnternet gerekmez. Programı masaüstündeki "Teklif Pro" '
+      'kısayolu (TeklifPro.bat) ile açın; birkaç saniyede bir '
+      'kendiliğinden yeniden denenir.';
+  static const centralMessage =
+      'Teklif Pro sunucusuna bağlanılamadı. İnternet bağlantınızı kontrol '
+      'edin; birkaç saniyede bir kendiliğinden yeniden denenir.';
+  static const centralHint =
+      'Sorun sürerse sistem yöneticisine haber verin. Girdiğiniz kayıtlar '
+      'sunucuda saklanır; bağlantı gelince kaldığınız yerden devam edersiniz.';
 
   @override
   Widget build(BuildContext context) {
@@ -187,13 +216,10 @@ class ServerUnavailableScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        const Text(
-                          'Teklif Pro sunucusu bu bilgisayarda çalışmıyor ya da henüz açılıyor. '
-                          'İnternet gerekmez. Programı masaüstündeki "Teklif Pro" '
-                          'kısayolu (TeklifPro.bat) ile açın; birkaç saniyede bir '
-                          'kendiliğinden yeniden denenir.',
+                        Text(
+                          localServer ? localMessage : centralMessage,
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 14,
                             color: AppTheme.textMedium,
                             height: 1.55,
@@ -208,9 +234,11 @@ class ServerUnavailableScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(color: const Color(0xFFD8E3EE)),
                           ),
-                          child: const Text(
-                            'Sorun sürerse sunucu kaydına bakın:\n$logHint',
-                            style: TextStyle(
+                          child: Text(
+                            localServer
+                                ? 'Sorun sürerse sunucu kaydına bakın:\n$logHint'
+                                : centralHint,
+                            style: const TextStyle(
                               fontSize: 13,
                               color: AppTheme.textDark,
                               height: 1.45,
