@@ -11,8 +11,4 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/lib/common.sh"
 require_root "$@"
 RELEASE="$(readlink -f "$CURRENT_LINK")"
-exec systemd-run --quiet --wait --pty --collect \
-  --uid="$SERVICE_USER" --gid="$SERVICE_USER" \
-  -p EnvironmentFile="$ENV_FILE" \
-  -p WorkingDirectory="$RELEASE/backend" \
-  "$RELEASE/venv/bin/python" tools/create_user.py "$@"
+run_as_service "$RELEASE" tools/create_user.py "$@"

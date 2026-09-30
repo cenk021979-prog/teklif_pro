@@ -37,14 +37,12 @@ port_in_use() {
 }
 
 # Servisle aynı kullanıcı, aynı ortam dosyası ve aynı sürüm klasöründe çalıştırır.
-# systemd, ortam dosyasını servisle birebir aynı biçimde okur.
+# runuser (util-linux) + run_with_env.py: D-Bus gerekmez, ortam dosyası kabukta
+# çalıştırılmaz; ortam temiz başlar. TTY varsa korunur (şifre istemi için).
 run_as_service() {
   local release="$1"; shift
-  systemd-run --quiet --wait --pipe --collect \
-    --uid="$SERVICE_USER" --gid="$SERVICE_USER" \
-    -p EnvironmentFile="$ENV_FILE" \
-    -p WorkingDirectory="$release/backend" \
-    "$release/venv/bin/python" "$@"
+  runuser -u "$SERVICE_USER" -- /usr/bin/python3 "$release/lib/run_with_env.py" \
+    "$ENV_FILE" "$release/backend" -- "$release/venv/bin/python" "$@"
 }
 
 health_ok() {

@@ -33,7 +33,7 @@ def test_zip_contains_server_files_only(package):
         names = set(zf.namelist())
         root = "TeklifPro_Server/"
         for required in ("install.sh", "update.sh", "backup.sh", "diagnose.sh", "healthcheck.sh",
-                         "uninstall.sh", "teklifpro-admin", "lib/common.sh", ".env.example",
+                         "uninstall.sh", "teklifpro-admin", "lib/common.sh", "lib/run_with_env.py", ".env.example",
                          "README_SERVER.md", "SERVER_OWNER_FEEDBACK.md", "VERSION", "VERSION.env",
                          "systemd/teklifpro.service", "systemd/teklifpro-backup.timer",
                          "proxy/nginx.conf.example", "proxy/Caddyfile.example",
@@ -125,3 +125,28 @@ def test_server_mode_refuses_the_dev_secret(package, tmp_path):
                          cwd=tmp_path / "TeklifPro_Server" / "backend", capture_output=True,
                          text=True, encoding="utf-8", errors="replace")
     assert res.returncode != 0 and "SECRET_KEY" in res.stderr
+
+
+def test_env_file_parser_matches_systemd_style(tmp_path):
+    sys.path.insert(0, str(REPO / "deploy" / "server" / "lib"))
+    try:
+        import run_with_env
+    finally:
+        sys.path.pop(0)
+    env = tmp_path / "t.env"
+    env.write_text(
+        "\n".join([
+            "# yorum",
+            "",
+            "ENVIRONMENT=test",
+            "SECRET_KEY='abc def'",
+            'export CORS_ORIGINS="https://x"',
+            "BOZUK SATIR",
+            "TEKLIFPRO_PORT=8055",
+        ]),
+        encoding="utf-8",
+    )
+    assert run_with_env.parse(str(env)) == {
+        "ENVIRONMENT": "test", "SECRET_KEY": "abc def",
+        "CORS_ORIGINS": "https://x", "TEKLIFPRO_PORT": "8055",
+    }

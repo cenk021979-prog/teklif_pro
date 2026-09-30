@@ -20,7 +20,7 @@ log "Teklif Pro $VERSION kuruluyor (TEST / PILOT)."
 # ---------------------------------------------------------------- ön koşullar
 [ -e "$CURRENT_LINK" ] && die "Teklif Pro zaten kurulu ($(cat "$CURRENT_LINK/VERSION" 2>/dev/null)). Güncelleme için: sudo ./update.sh <yeni.zip>"
 command -v systemctl >/dev/null || die "systemd gerekli (systemctl bulunamadı)."
-command -v systemd-run >/dev/null || die "systemd-run gerekli."
+command -v runuser >/dev/null || die "runuser gerekli (util-linux)."
 command -v ss >/dev/null || die "ss komutu gerekli (iproute2)."
 command -v python3 >/dev/null || die "python3 gerekli (3.11+)."
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
