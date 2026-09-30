@@ -98,6 +98,12 @@ join -t $'\t' -a 1 -a 2 -e '-' -o 0,1.2,2.2 <(sort "$WORK/before.tsv") <(sort "$
   | awk -F'\t' '{flag = ($1 == "alembic_version" || $2 == $3) ? "" : "  <-- FARKLI"; printf "    %-28s %12s %12s%s\n", $1, $2, $3, flag}'
 log "Kullanıcılar:"
 run_as_service "$RELEASE" tools/create_user.py list | sed 's/^/    /'
+# Günlük yedek günde bir alınır; bugünkü kopya içe alma öncesine ait olabilir.
+if run_as_service "$RELEASE" tools/backup.py now >/dev/null; then
+  log "İçe alınan verinin yedeği alındı: $BACKUP_DIR/manual/"
+else
+  warn "İçe alma sonrası yedek alınamadı; elle: sudo $CURRENT_LINK/backup.sh now"
+fi
 log "İÇE ALMA TAMAM."
 warn "Taşınan hesapların şifreleri kaynaktakiyle aynıdır. Dışarı açmadan önce her hesabın şifresini değiştirin:"
 warn "  sudo $CURRENT_LINK/teklifpro-admin set-password --username <ad>   (kullanılmayanlar: deactivate)"

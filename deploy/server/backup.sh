@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teklif Pro — elle yedek (zamanlayıcı her gün 03:15'te zaten alır).
-#   sudo /opt/teklifpro/current/backup.sh          # yedek al
+#   sudo /opt/teklifpro/current/backup.sh          # günlük yedek (günde bir kez; bugünkü varsa atlar)
+#   sudo /opt/teklifpro/current/backup.sh now      # hemen ek kopya (manual/, son 5)
 #   sudo /opt/teklifpro/current/backup.sh list     # yedekleri listele
 #   sudo /opt/teklifpro/current/backup.sh verify <dosya.db.gz>
 #   sudo /opt/teklifpro/current/backup.sh restore <dosya.db.gz>
@@ -19,6 +20,7 @@ require_root "$@"
 RELEASE="$(readlink -f "$CURRENT_LINK")"
 case "${1:-run}" in
   run)    run_as_service "$RELEASE" tools/backup.py run --no-external ;;
+  now)    run_as_service "$RELEASE" tools/backup.py now ;;
   list)   run_as_service "$RELEASE" tools/backup.py list ;;
   verify) [ -n "${2:-}" ] || die "Kullanım: $0 verify <dosya>"; run_as_service "$RELEASE" tools/backup.py verify "$2" ;;
   restore)
@@ -36,5 +38,5 @@ case "${1:-run}" in
     systemctl start teklifpro.service
     wait_health && log "Servis sağlıklı." || warn "Sağlık kontrolü geçmedi: sudo $CURRENT_LINK/diagnose.sh"
     ;;
-  *) die "Kullanım: $0 [run|list|verify <dosya>|restore <dosya>]" ;;
+  *) die "Kullanım: $0 [run|now|list|verify <dosya>|restore <dosya>]" ;;
 esac

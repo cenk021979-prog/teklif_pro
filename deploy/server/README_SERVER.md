@@ -138,7 +138,8 @@ sudo /opt/teklifpro/current/backup.sh restore /var/lib/teklifpro/backups/pre_upd
 - `teklifpro-backup.timer` her gün ~03:15: SQLite online backup →
   `integrity_check` → gzip → `/var/lib/teklifpro/backups/{daily,weekly,monthly}`
   (7 / 5 / 12 adet). Güncelleme öncesi kopyalar `pre_update/`.
-- Elle: `sudo .../backup.sh` · liste: `backup.sh list` · doğrula: `backup.sh verify <dosya>`.
+- Elle: `sudo .../backup.sh` (günde bir) · hemen ek kopya: `backup.sh now` ·
+  liste: `backup.sh list` · doğrula: `backup.sh verify <dosya>`.
 - Geri yükle: `sudo .../backup.sh restore <dosya>` (onay ister, önce mevcut
   DB'nin güvenlik kopyasını alır, servisi durdurup başlatır).
 - Budama yalnız aracın kendi adlandırdığı dosyalarda yapılır. Kendi
