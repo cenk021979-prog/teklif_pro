@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Başlangıç: 2026-09-30 · Durum: **Faz 2 — yönetici komutları bekleniyor**
+Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ — Faz 3 (nginx + sertifika) onay bekliyor**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -32,6 +32,24 @@ Durum işaretleri: ⬜ yapılmadı · 🔄 sürüyor · ✅ tamam · ⛔ engel �
 - dışarıdan erişilebilen sitelerin durum kodları: `api` 200, `evotomasyon` 404 (kök).
 
 Kapanışta aynı ölçüm tekrarlanır.
+
+Root ile ön durum (2026-09-30 17:04 UTC, salt okunur) ve Faz 2 sonrası karşılaştırması:
+
+| Konu | Durum |
+|---|---|
+| pm2 | `kapi-api` (→ `api.`, 8080), `ev-api` (→ `evotomasyon.`, 5000), eski `teklif-pro-api` (8001) |
+| docker | ev_otomasyon (emqx, redis, postgres), dijitarla, my_ai, site_kapi_kontrol_postgres |
+| Faz 2 etkisi | pm2, docker, portlar, `nginx -T` özeti (`2f4ce37b…`) ve site kodları aynı. Yalnız `teklifpro*` eklemeleri var. |
+
+Gözlemler (bizim değil, **dokunulmadı**):
+- `ev-api` pm2'de 26.888 kez yeniden başlamış.
+- `certbot.service` başarısız. Süresi dolmuş sertifikalar: dijitarla, myai, remotedesktop, workflow. Bu adların DNS kaydı olmadığı için yenilenemiyorlar.
+- `teklif.gudeteknoloji.com.tr` sertifikası 2026-10-19'da doluyor; o da yenilenemeyecek.
+
+`teklif.gudeteknoloji.com` bu sunucuya geliyor (kanıt):
+- Yerel makineden atılan benzersiz deneme istekleri bu sunucunun `/var/log/nginx/access.log` kaydında göründü.
+- HTTPS'te şu an bu ada ait sertifika yok. İstek ilk sunucu bloğuna düşüyor: `api.gudeteknoloji.com.tr` sertifikası sunuluyor ve istek kapı kontrol uygulamasına gidiyor.
+- Bu yüzden Faz 3'teki sertifika **zorunlu**.
 
 ## 2. Kararlar
 
@@ -123,8 +141,8 @@ sudo /opt/teklifpro/current/teklifpro-admin create --username kurulumtest \
 |---|---|---|---|
 | S1 | Ön durum kaydı | Alındı (bkz. §1) | ✅ |
 | S2 | Paket yükleme + hash | Eşleşiyor | ✅ |
-| S3–S4 | 2.1 + 2.2 | "KURULUM TAMAM" | ⬜ |
-| S5 | 2.3 | production, 401 | ⬜ |
+| S3–S4 | 2.1 + 2.2 | "KURULUM TAMAM" (2026-09-30, `1.0.0+1-d5aabc2`) | ✅ |
+| S5 | 2.3 | production, 401, `/docs` 404, izinler 0640/0750, ~59 MB | ✅ |
 | S6 | 2.4 geçici hesap | `teklifpro-admin list` | ⬜ |
 
 Geri dönüş: `sudo /opt/teklifpro/current/uninstall.sh` servisi ve kodu kaldırır, veri kalır. Başka hiçbir şey değişmez.
