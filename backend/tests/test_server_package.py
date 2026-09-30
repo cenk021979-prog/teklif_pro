@@ -50,6 +50,7 @@ def test_zip_contains_server_files_only(package):
             info = zf.getinfo(root + script)
             data = zf.read(info)
             assert b"\r\n" not in data, script
+            assert info.create_system == 3, f"{script}: unzip izinleri uygulamaz"
             if script != "lib/common.sh":
                 assert (info.external_attr >> 16) & 0o111, f"{script} çalıştırılabilir değil"
         env = zf.read(root + ".env.example").decode()

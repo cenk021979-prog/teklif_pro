@@ -108,6 +108,8 @@ def build(out_dir: Path) -> Path:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             mode = 0o755 if EXECUTABLE.search(name) else 0o644
             info.external_attr = (0o100000 | mode) << 16
+            # Unix olarak işaretlenmezse unzip izinleri yok sayar (MS-DOS varsayılanı).
+            info.create_system = 3
             info.compress_type = zipfile.ZIP_DEFLATED
             if name.endswith((".sh", "teklifpro-admin", ".service", ".timer", ".example", ".txt", ".env")):
                 data = data.replace(b"\r\n", b"\n")  # Linux satır sonu
