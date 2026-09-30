@@ -10,6 +10,7 @@ import '../../providers/invoice_provider.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
+import '../widgets/unsaved_changes_dialog.dart';
 
 class InvoiceFormScreen extends StatefulWidget {
   final int? invoiceId;
@@ -20,7 +21,8 @@ class InvoiceFormScreen extends StatefulWidget {
   State<InvoiceFormScreen> createState() => _InvoiceFormScreenState();
 }
 
-class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
+class _InvoiceFormScreenState extends State<InvoiceFormScreen>
+    with UnsavedChangesGuard {
   final _formKey = GlobalKey<FormState>();
   final _titleCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
@@ -35,6 +37,29 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   double get _total =>
       _items.fold(0, (sum, item) => sum + (item.qty * item.price));
+
+  @override
+  String formSignature() => [
+    _customerId,
+    _titleCtrl.text,
+    _notesCtrl.text,
+    _status,
+    _dueDate?.toIso8601String(),
+    for (final row in _items) ...[
+      row.descCtrl.text,
+      row.qtyCtrl.text,
+      row.priceCtrl.text,
+    ],
+  ].join('');
+
+  @override
+  String get unsavedSubject => 'Faturada';
+
+  @override
+  String get unsavedKeyPrefix => 'invoice';
+
+  @override
+  String get leaveFallbackRoute => '/invoices';
 
   @override
   void initState() {
@@ -73,9 +98,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
             }
           });
         }
+        markSaved();
       });
     } else {
       _items.add(_ItemRow.empty());
+      markSaved();
     }
   }
 
@@ -138,6 +165,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       }
 
       if (mounted) {
+        approveLeave();
         context.go('/invoices');
       }
     } catch (_) {
@@ -157,260 +185,265 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   Widget build(BuildContext context) {
     final customers = context.watch<CustomerProvider>().items;
 
-    return Scaffold(
-      appBar: AppOperationAppBar(
-        title: _isEdit ? 'Faturayı Düzenle' : 'Yeni Fatura',
-        parentTitle: 'Faturalar',
-        parentRoute: '/invoices',
-      ),
-      body: Form(
-        key: _formKey,
-        child: AppScrollableBody(
-          maxWidth: 1020,
-          children: [
-            AppPageIntro(
-              badge: _isEdit ? 'Düzenleme Modu' : 'Yeni Fatura',
-              icon: _isEdit
-                  ? Icons.receipt_long_outlined
-                  : Icons.add_card_outlined,
-              title: _isEdit
-                  ? 'Fatura kaydını güncelleyin'
-                  : 'Yeni fatura hazırlayın',
-              subtitle:
-                  'Müşteri seçimi, vade tarihi ve kalem detayları kontrollü şekilde düzenlenir. Tüm alanlar mobilde tek sütuna uyum sağlar.',
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.receipt_outlined,
-              title: 'Fatura Özeti',
-              description:
-                  'Fatura başlığını ve ilgili müşteriyi belirleyerek tahsilat akışını düzenleyin.',
-              children: [
-                AdaptiveFieldRow(
-                  children: [
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(_customerId),
-                      initialValue: _customerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Müşteri',
-                        prefixIcon: Icon(Icons.person_outline),
-                      ),
-                      items: customers
-                          .map(
-                            (customer) => DropdownMenuItem(
-                              value: customer.id,
-                              child: Text(
-                                customer.fullName,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() => _customerId = value),
-                      validator: (value) =>
-                          value == null ? 'Müşteri seçin' : null,
-                    ),
-                    TextFormField(
-                      controller: _titleCtrl,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Fatura Başlığı',
-                        hintText: 'Örn. Aylık bakım faturası',
-                        prefixIcon: Icon(Icons.title_outlined),
-                      ),
-                      validator: (value) =>
-                          value!.isEmpty ? 'Zorunlu alan' : null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.schedule_outlined,
-              title: 'Durum ve Vade',
-              description:
-                  'Tahsilat takibini kolaylaştırmak için vade ve durum alanlarını güncel tutun.',
-              children: [
-                AdaptiveFieldRow(
-                  children: [
-                    if (_isEdit)
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(_status),
-                        initialValue: _status,
+    return guardUnsavedChanges(
+      Scaffold(
+        appBar: AppOperationAppBar(
+          title: _isEdit ? 'Faturayı Düzenle' : 'Yeni Fatura',
+          parentTitle: 'Faturalar',
+          parentRoute: '/invoices',
+          confirmLeave: confirmLeave,
+        ),
+        body: Form(
+          key: _formKey,
+          child: AppScrollableBody(
+            maxWidth: 1020,
+            children: [
+              AppPageIntro(
+                badge: _isEdit ? 'Düzenleme Modu' : 'Yeni Fatura',
+                icon: _isEdit
+                    ? Icons.receipt_long_outlined
+                    : Icons.add_card_outlined,
+                title: _isEdit
+                    ? 'Fatura kaydını güncelleyin'
+                    : 'Yeni fatura hazırlayın',
+                subtitle:
+                    'Müşteri seçimi, vade tarihi ve kalem detayları kontrollü şekilde düzenlenir. Tüm alanlar mobilde tek sütuna uyum sağlar.',
+              ),
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.receipt_outlined,
+                title: 'Fatura Özeti',
+                description:
+                    'Fatura başlığını ve ilgili müşteriyi belirleyerek tahsilat akışını düzenleyin.',
+                children: [
+                  AdaptiveFieldRow(
+                    children: [
+                      DropdownButtonFormField<int>(
+                        key: ValueKey(_customerId),
+                        initialValue: _customerId,
                         isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Durum',
-                          prefixIcon: Icon(Icons.info_outline),
+                          labelText: 'Müşteri',
+                          prefixIcon: Icon(Icons.person_outline),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'draft',
-                            child: Text('Taslak'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'sent',
-                            child: Text('Gönderildi'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'paid',
-                            child: Text('Ödendi'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'overdue',
-                            child: Text('Gecikmiş'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'cancelled',
-                            child: Text('İptal'),
-                          ),
-                        ],
-                        onChanged: (value) => setState(() => _status = value!),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppTheme.primary.withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.info_outline, color: AppTheme.primary),
-                            SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Yeni faturalar taslak olarak başlar ve gönderim sonrası durum güncellenebilir.',
-                                style: TextStyle(
-                                  color: AppTheme.textMedium,
-                                  height: 1.4,
+                        items: customers
+                            .map(
+                              (customer) => DropdownMenuItem(
+                                value: customer.id,
+                                child: Text(
+                                  customer.fullName,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _customerId = value),
+                        validator: (value) =>
+                            value == null ? 'Müşteri seçin' : null,
                       ),
-                    AppDatePickerField(
-                      label: 'Vade Tarihi',
-                      icon: Icons.event_outlined,
-                      value: _dueDate == null
-                          ? null
-                          : DateFormat('dd.MM.yyyy').format(_dueDate!),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate:
-                              _dueDate ??
-                              DateTime.now().add(const Duration(days: 30)),
-                          firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(
-                            const Duration(days: 365),
-                          ),
-                        );
-                        if (picked != null) {
-                          setState(() => _dueDate = picked);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.list_alt_outlined,
-              title: 'Fatura Kalemleri',
-              description:
-                  'Kalem satırları miktar ve birim fiyat üzerinden toplamı hesaplar. Dar ekranlarda alanlar alt alta yerleşir.',
-              trailing: TextButton.icon(
-                onPressed: _addItem,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Kalem Ekle'),
-              ),
-              children: [
-                for (final entry in _items.asMap().entries)
-                  _ItemCard(
-                    row: entry.value,
-                    fmt: _fmt,
-                    canDelete: _items.length > 1,
-                    onDelete: () => _removeItem(entry.key),
-                    onChanged: () => setState(() {}),
-                  ),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Genel Toplam',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textDark,
-                          ),
+                      TextFormField(
+                        controller: _titleCtrl,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Fatura Başlığı',
+                          hintText: 'Örn. Aylık bakım faturası',
+                          prefixIcon: Icon(Icons.title_outlined),
                         ),
-                      ),
-                      Text(
-                        '${_fmt.format(_total)} ₺',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.primary,
-                        ),
+                        validator: (value) =>
+                            value!.isEmpty ? 'Zorunlu alan' : null,
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.sticky_note_2_outlined,
-              title: 'Ek Notlar',
-              description:
-                  'Ödeme şekli, özel anlaşmalar veya müşteri için bırakılacak notları kaydedin.',
-              children: [
-                TextFormField(
-                  controller: _notesCtrl,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Notlar',
-                    hintText: 'Tahsilat ve teslimat notları',
-                    prefixIcon: Icon(Icons.edit_note_outlined),
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : _submit,
-              icon: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+                ],
+              ),
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.schedule_outlined,
+                title: 'Durum ve Vade',
+                description:
+                    'Tahsilat takibini kolaylaştırmak için vade ve durum alanlarını güncel tutun.',
+                children: [
+                  AdaptiveFieldRow(
+                    children: [
+                      if (_isEdit)
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(_status),
+                          initialValue: _status,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Durum',
+                            prefixIcon: Icon(Icons.info_outline),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'draft',
+                              child: Text('Taslak'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'sent',
+                              child: Text('Gönderildi'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'paid',
+                              child: Text('Ödendi'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'overdue',
+                              child: Text('Gecikmiş'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'cancelled',
+                              child: Text('İptal'),
+                            ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _status = value!),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppTheme.primary.withValues(alpha: 0.14),
+                            ),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.info_outline, color: AppTheme.primary),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Yeni faturalar taslak olarak başlar ve gönderim sonrası durum güncellenebilir.',
+                                  style: TextStyle(
+                                    color: AppTheme.textMedium,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      AppDatePickerField(
+                        label: 'Vade Tarihi',
+                        icon: Icons.event_outlined,
+                        value: _dueDate == null
+                            ? null
+                            : DateFormat('dd.MM.yyyy').format(_dueDate!),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate:
+                                _dueDate ??
+                                DateTime.now().add(const Duration(days: 30)),
+                            firstDate: DateTime.now(),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 365),
+                            ),
+                          );
+                          if (picked != null) {
+                            setState(() => _dueDate = picked);
+                          }
+                        },
                       ),
-                    )
-                  : Icon(
-                      _isEdit
-                          ? Icons.save_outlined
-                          : Icons.receipt_long_outlined,
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.list_alt_outlined,
+                title: 'Fatura Kalemleri',
+                description:
+                    'Kalem satırları miktar ve birim fiyat üzerinden toplamı hesaplar. Dar ekranlarda alanlar alt alta yerleşir.',
+                trailing: TextButton.icon(
+                  onPressed: _addItem,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Kalem Ekle'),
+                ),
+                children: [
+                  for (final entry in _items.asMap().entries)
+                    _ItemCard(
+                      row: entry.value,
+                      fmt: _fmt,
+                      canDelete: _items.length > 1,
+                      onDelete: () => _removeItem(entry.key),
+                      onChanged: () => setState(() {}),
                     ),
-              label: Text(_isEdit ? 'Faturayı Güncelle' : 'Faturayı Kaydet'),
-            ),
-          ],
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Genel Toplam',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textDark,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${_fmt.format(_total)} ₺',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.sticky_note_2_outlined,
+                title: 'Ek Notlar',
+                description:
+                    'Ödeme şekli, özel anlaşmalar veya müşteri için bırakılacak notları kaydedin.',
+                children: [
+                  TextFormField(
+                    controller: _notesCtrl,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Notlar',
+                      hintText: 'Tahsilat ve teslimat notları',
+                      prefixIcon: Icon(Icons.edit_note_outlined),
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _saving ? null : _submit,
+                icon: _saving
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        _isEdit
+                            ? Icons.save_outlined
+                            : Icons.receipt_long_outlined,
+                      ),
+                label: Text(_isEdit ? 'Faturayı Güncelle' : 'Faturayı Kaydet'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import '../../providers/customer_provider.dart';
 import '../../providers/service_request_provider.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/unsaved_changes_dialog.dart';
 
 class ServiceRequestFormScreen extends StatefulWidget {
   final int? requestId;
@@ -18,7 +19,8 @@ class ServiceRequestFormScreen extends StatefulWidget {
       _ServiceRequestFormScreenState();
 }
 
-class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
+class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen>
+    with UnsavedChangesGuard {
   final _formKey = GlobalKey<FormState>();
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
@@ -32,8 +34,29 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
   bool get _isEdit => widget.requestId != null;
 
   @override
+  String formSignature() => [
+    _customerId,
+    _titleCtrl.text,
+    _descCtrl.text,
+    _locationCtrl.text,
+    _status,
+    _priority,
+    _scheduledDate?.toIso8601String(),
+  ].join('');
+
+  @override
+  String get unsavedSubject => 'Servis talebinde';
+
+  @override
+  String get unsavedKeyPrefix => 'service_request';
+
+  @override
+  String get leaveFallbackRoute => '/service-requests';
+
+  @override
   void initState() {
     super.initState();
+    if (!_isEdit) markSaved();
     if (_isEdit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final request = context
@@ -52,6 +75,7 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
             _scheduledDate = request.scheduledDate;
           });
         }
+        markSaved();
       });
     }
   }
@@ -104,6 +128,7 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
       }
 
       if (mounted) {
+        approveLeave();
         context.go('/service-requests');
       }
     } catch (_) {
@@ -123,182 +148,194 @@ class _ServiceRequestFormScreenState extends State<ServiceRequestFormScreen> {
   Widget build(BuildContext context) {
     final customers = context.watch<CustomerProvider>().items;
 
-    return Scaffold(
-      appBar: AppOperationAppBar(
-        title: _isEdit ? 'Talebi Düzenle' : 'Yeni Servis Talebi',
-        parentTitle: 'Servis Talepleri',
-        parentRoute: '/service-requests',
-      ),
-      body: Form(
-        key: _formKey,
-        child: AppScrollableBody(
-          maxWidth: 980,
-          children: [
-            AppPageIntro(
-              badge: _isEdit ? 'Düzenleme Modu' : 'Yeni Talep',
-              icon: _isEdit
-                  ? Icons.build_circle_outlined
-                  : Icons.add_task_rounded,
-              title: _isEdit
-                  ? 'Servis talebini güncelleyin'
-                  : 'Yeni servis talebi oluşturun',
-              subtitle:
-                  'Talep başlığı, müşteri seçimi, öncelik ve planlanan tarih tek akışta kalır. Bu yapı ekip koordinasyonunu kolaylaştırır.',
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.assignment_outlined,
-              title: 'Talep Özeti',
-              description:
-                  'Talebin hangi müşteri için açıldığını ve hangi konuyu kapsadığını belirleyin.',
-              children: [
-                AdaptiveFieldRow(
-                  children: [
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(_customerId),
-                      initialValue: _customerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Müşteri',
-                        prefixIcon: Icon(Icons.person_outline),
-                      ),
-                      items: customers
-                          .map(
-                            (customer) => DropdownMenuItem(
-                              value: customer.id,
-                              child: Text(
-                                customer.fullName,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(() => _customerId = value),
-                      validator: (value) =>
-                          value == null ? 'Müşteri seçin' : null,
-                    ),
-                    DropdownButtonFormField<String>(
-                      initialValue: _priority,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Öncelik',
-                        prefixIcon: Icon(Icons.flag_outlined),
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 'low', child: Text('Düşük')),
-                        DropdownMenuItem(
-                          value: 'normal',
-                          child: Text('Normal'),
+    return guardUnsavedChanges(
+      Scaffold(
+        appBar: AppOperationAppBar(
+          title: _isEdit ? 'Talebi Düzenle' : 'Yeni Servis Talebi',
+          parentTitle: 'Servis Talepleri',
+          parentRoute: '/service-requests',
+          confirmLeave: confirmLeave,
+        ),
+        body: Form(
+          key: _formKey,
+          child: AppScrollableBody(
+            maxWidth: 980,
+            children: [
+              AppPageIntro(
+                badge: _isEdit ? 'Düzenleme Modu' : 'Yeni Talep',
+                icon: _isEdit
+                    ? Icons.build_circle_outlined
+                    : Icons.add_task_rounded,
+                title: _isEdit
+                    ? 'Servis talebini güncelleyin'
+                    : 'Yeni servis talebi oluşturun',
+                subtitle:
+                    'Talep başlığı, müşteri seçimi, öncelik ve planlanan tarih tek akışta kalır. Bu yapı ekip koordinasyonunu kolaylaştırır.',
+              ),
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.assignment_outlined,
+                title: 'Talep Özeti',
+                description:
+                    'Talebin hangi müşteri için açıldığını ve hangi konuyu kapsadığını belirleyin.',
+                children: [
+                  AdaptiveFieldRow(
+                    children: [
+                      DropdownButtonFormField<int>(
+                        key: ValueKey(_customerId),
+                        initialValue: _customerId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Müşteri',
+                          prefixIcon: Icon(Icons.person_outline),
                         ),
-                        DropdownMenuItem(value: 'high', child: Text('Yüksek')),
-                        DropdownMenuItem(value: 'urgent', child: Text('Acil')),
-                      ],
-                      onChanged: (value) => setState(() => _priority = value!),
-                    ),
-                  ],
-                ),
-                TextFormField(
-                  controller: _titleCtrl,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Başlık',
-                    hintText: 'Örn. Klima bakım talebi',
-                    prefixIcon: Icon(Icons.title_outlined),
-                  ),
-                  validator: (value) => value!.isEmpty ? 'Zorunlu alan' : null,
-                ),
-                TextFormField(
-                  controller: _descCtrl,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklama',
-                    hintText: 'Talep kapsamı, arıza veya servis detayları',
-                    prefixIcon: Icon(Icons.notes_outlined),
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            AppSectionCard(
-              icon: Icons.tune_outlined,
-              title: 'Planlama Detayları',
-              description:
-                  'Saha ekibinin planlama yapabilmesi için konum, tarih ve durum alanlarını yönetin.',
-              children: [
-                AdaptiveFieldRow(
-                  children: [
-                    TextFormField(
-                      controller: _locationCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Konum',
-                        hintText: 'İlçe, tesis veya adres bilgisi',
-                        prefixIcon: Icon(Icons.location_on_outlined),
+                        items: customers
+                            .map(
+                              (customer) => DropdownMenuItem(
+                                value: customer.id,
+                                child: Text(
+                                  customer.fullName,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _customerId = value),
+                        validator: (value) =>
+                            value == null ? 'Müşteri seçin' : null,
                       ),
-                    ),
-                    AppDatePickerField(
-                      label: 'Planlanan Tarih',
-                      icon: Icons.calendar_today_outlined,
-                      value: _scheduledDate == null
-                          ? null
-                          : DateFormat('dd.MM.yyyy').format(_scheduledDate!),
-                      onTap: _pickDate,
-                    ),
-                  ],
-                ),
-                if (_isEdit)
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(_status),
-                    initialValue: _status,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Durum',
-                      prefixIcon: Icon(Icons.info_outline),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'new', child: Text('Yeni')),
-                      DropdownMenuItem(
-                        value: 'quoted',
-                        child: Text('Teklif Verildi'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'in_progress',
-                        child: Text('Devam Ediyor'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'completed',
-                        child: Text('Tamamlandı'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'cancelled',
-                        child: Text('İptal'),
+                      DropdownButtonFormField<String>(
+                        initialValue: _priority,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Öncelik',
+                          prefixIcon: Icon(Icons.flag_outlined),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'low', child: Text('Düşük')),
+                          DropdownMenuItem(
+                            value: 'normal',
+                            child: Text('Normal'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'high',
+                            child: Text('Yüksek'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'urgent',
+                            child: Text('Acil'),
+                          ),
+                        ],
+                        onChanged: (value) =>
+                            setState(() => _priority = value!),
                       ),
                     ],
-                    onChanged: (value) => setState(() => _status = value!),
                   ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving ? null : _submit,
-              icon: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Icon(
-                      _isEdit ? Icons.save_outlined : Icons.add_task_outlined,
+                  TextFormField(
+                    controller: _titleCtrl,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Başlık',
+                      hintText: 'Örn. Klima bakım talebi',
+                      prefixIcon: Icon(Icons.title_outlined),
                     ),
-              label: Text(
-                _isEdit ? 'Talebi Güncelle' : 'Servis Talebini Kaydet',
+                    validator: (value) =>
+                        value!.isEmpty ? 'Zorunlu alan' : null,
+                  ),
+                  TextFormField(
+                    controller: _descCtrl,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Açıklama',
+                      hintText: 'Talep kapsamı, arıza veya servis detayları',
+                      prefixIcon: Icon(Icons.notes_outlined),
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              AppSectionCard(
+                icon: Icons.tune_outlined,
+                title: 'Planlama Detayları',
+                description:
+                    'Saha ekibinin planlama yapabilmesi için konum, tarih ve durum alanlarını yönetin.',
+                children: [
+                  AdaptiveFieldRow(
+                    children: [
+                      TextFormField(
+                        controller: _locationCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Konum',
+                          hintText: 'İlçe, tesis veya adres bilgisi',
+                          prefixIcon: Icon(Icons.location_on_outlined),
+                        ),
+                      ),
+                      AppDatePickerField(
+                        label: 'Planlanan Tarih',
+                        icon: Icons.calendar_today_outlined,
+                        value: _scheduledDate == null
+                            ? null
+                            : DateFormat('dd.MM.yyyy').format(_scheduledDate!),
+                        onTap: _pickDate,
+                      ),
+                    ],
+                  ),
+                  if (_isEdit)
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(_status),
+                      initialValue: _status,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Durum',
+                        prefixIcon: Icon(Icons.info_outline),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'new', child: Text('Yeni')),
+                        DropdownMenuItem(
+                          value: 'quoted',
+                          child: Text('Teklif Verildi'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'in_progress',
+                          child: Text('Devam Ediyor'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'completed',
+                          child: Text('Tamamlandı'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'cancelled',
+                          child: Text('İptal'),
+                        ),
+                      ],
+                      onChanged: (value) => setState(() => _status = value!),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _saving ? null : _submit,
+                icon: _saving
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        _isEdit ? Icons.save_outlined : Icons.add_task_outlined,
+                      ),
+                label: Text(
+                  _isEdit ? 'Talebi Güncelle' : 'Servis Talebini Kaydet',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
