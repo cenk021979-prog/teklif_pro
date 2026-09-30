@@ -9,6 +9,7 @@ from .routers.projects import router as projects_router
 from .routers.quote_templates import router as quote_templates_router
 from .routers.exchange_rates import router as exchange_rates_router
 from .routers.accounting import router as accounting_router
+from .routers.system import router as system_router
 
 
 def create_app() -> FastAPI:
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     router.include_router(quote_templates_router)
     router.include_router(exchange_rates_router)
     router.include_router(accounting_router)
+    router.include_router(system_router)
     application.include_router(router)
     return application
 

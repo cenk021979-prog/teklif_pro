@@ -27,6 +27,7 @@ Git bu klasörü yok sayar (`.gitignore: /backups/`).
 | `daily\` | `teklif_pro_YYYY-MM-DD.db.gz` | son 7 gün |
 | `weekly\` | `teklif_pro_YYYY-Www.db.gz` (haftanın ilk kopyası) | son 5 hafta |
 | `monthly\` | `teklif_pro_YYYY-MM.db.gz` (ayın ilk kopyası) | son 12 ay |
+| `manual\` | "Şimdi Yedekle" kopyaları (Yedek & Sistem ekranı) | son 5 |
 | `pre_restore\` | geri yüklemeden hemen önceki durum | son 3 |
 | `photos\` | servis fotoğraf arşivinin aynası (bkz. aşağı) | silinmez |
 | `code\` | `git bundle` kod yedekleri | son 4 |
@@ -60,21 +61,61 @@ günlük yedekten geri yüklendi; bütünlük `ok`, sayımlar canlıyla aynı
 Backend bu dosyayla ayrı portta açıldı; API girişten sonra 15 teklifi ve
 servisin 4.400 TL final bedelini döndürdü.
 
-## Kod yedeği
+## Harici (makine dışı) yedek — TP-020, varsayılan KAPALI
 
-`backup.py code-bundle [--dest KLASÖR]` tüm dal ve etiketleri tek bir
-`git bundle` dosyasına yazar ve doğrular (~4 MB). Varsayılan hedef
-`backups\auto\code\` makinenin içidir; **makine dışı değildir**.
+Açmak için: uygulamada **Menü → Yedek & Sistem → Harici Yedek**. Klasör seçilir
+(OneDrive/Google Drive Desktop senkron klasörü, USB disk, NAS...), **Test Et**
+yazma iznini dener, anahtar açılır. Teklif Pro yalnız dosya yolu görür: bulut
+API'si, OAuth, kimlik bilgisi yok. Ayar: `%LOCALAPPDATA%\TeklifPro\config.json`
+(sır içermez). Komut satırı: `backup.py external-test <klasör>`,
+`backup.py external-set --enable --path <klasör>` / `--disable`.
 
-Öneri (henüz uygulanmadı, karar sizin): haftada bir
-`--dest "%USERPROFILE%\OneDrive\TeklifPro_Kod"` ile OneDrive'a ya da bir USB
-diske yazmak. Bundle'dan geri dönüş: `git clone teklif_pro_code_….bundle teklif_pro`.
-Push/uzak depo kullanılmıyor.
+Başlatıcı her açılışta yerel yedekten sonra, bu hafta/ay için harici snapshot
+yoksa oluşturur; **Şimdi Yedekle** bu haftanınkini tazeler.
+
+```
+<klasör>\TeklifPro_Backup\            (.teklifpro-backup-root işaretli)
+  weekly_2026-W40\    son 5
+  monthly_2026-09\    son 12
+    teklif_pro.db.gz          veritabanı (online backup, gzip)
+    backup_manifest.json      tarih, makine, build/commit, DB sha256 + boyut,
+                              integrity, alembic, sayımlar, kaynak bilgisi
+    source\
+      TeklifPro_source.bundle  commit'li kod (HEAD + dallar + etiketler)
+      HEAD.txt, git_status.txt
+      working_tree.patch       commit edilmemiş tracked değişiklikler (varsa)
+      untracked_manifest.txt   untracked dosyaların LİSTESİ (içerik kopyalanmaz)
+```
+
+- Hedefe yazılan kopya geri okunup bütünlük ve özet kontrolünden geçmeden
+  manifest'e "verified" yazılmaz; yarım kalan iş `.tmp_*` klasöründe kalır ve
+  sonraki çalıştırmada temizlenir.
+- Budama yalnız `TeklifPro_Backup` içinde, `weekly_*`/`monthly_*` adlı **ve**
+  Teklif Pro manifest'i taşıyan klasörlerde yapılır. Hedef kökündeki diğer
+  dosyalar, tanınmayan ve manifestsiz klasörler silinmez.
+- Hedefe ulaşılamazsa (USB takılı değil, senkron klasörü yok): program yine
+  açılır, yerel yedek alınır; `logs\backup_external.log` ve Yedek & Sistem
+  ekranı "Harici yedek alınamadı. Yerel yedek başarıyla oluşturuldu." der;
+  "son başarılı" tarihi güncellenmez.
+- Doğrulama: `backup.py verify <klasör>\TeklifPro_Backup\weekly_2026-W40`
+- Geri yükleme: `backup.py restore <aynı klasör>` (manifest ve bütünlük
+  kontrolünden sonra; diğer kurallar yukarıdaki gibi).
+
+### Kod yedeği neyi korur, neyi korumaz?
+
+| Korunur | Korunmaz |
+|---|---|
+| Commit edilmiş kod ve geçmiş: `git clone TeklifPro_source.bundle teklif_pro` | Untracked dosyaların içeriği (yalnız listesi var): ör. `baslat.bat`, `tools\*.py`, `kaynak_listeler\`, `assets\product_images*`, `GudeTeklif_v0_7_9_paket\` |
+| Commit edilmemiş tracked değişiklikler: `git apply working_tree.patch` | `backend\.env` (sır; bilerek hariç), `.venv`, `build`, `.dart_tool` |
+| Git durumu (`git_status.txt`) | Ürün görselleri (`%LOCALAPPDATA%\TeklifPro\product_images`) |
+
+Önemli bir untracked dosya varsa tek güvenli yol onu commit etmektir.
+
+Yerel kod paketi: `backup.py code-bundle [--dest KLASÖR]` (varsayılan
+`backups\auto\code\`, makinenin içi).
 
 ## Bilinçli sınırlar
 
-- Veritabanı ile yedek aynı diskte (E:). Disk arızasına karşı haftalık/aylık
-  klasörün makine dışına (OneDrive/USB) kopyalanması önerilir; araç bunu kendi
-  yapmaz.
+- Harici yedek kapalıyken veritabanı ile yedekler aynı diskte (E:) durur.
 - Ürün görselleri (`%LOCALAPPDATA%\TeklifPro\product_images`) ve derleme
   çıktıları yedeğe dahil değil; kaynak katalogdan yeniden üretilebilirler.
