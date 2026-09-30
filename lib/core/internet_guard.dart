@@ -32,7 +32,7 @@ class InternetHealthService {
   final Dio _client;
 
   /// true: sunucu bu bilgisayarda (TeklifPro.bat açar). false: merkezi
-  /// sunucu (ör. https://teklifpro.gudeteknoloji.com.tr) — internet gerekir.
+  /// sunucu (ör. https://teklif.gudeteknoloji.com) — internet gerekir.
   final bool localServer;
 
   static bool isLocalUrl(String url) {

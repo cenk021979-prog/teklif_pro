@@ -23,7 +23,8 @@ Durum işaretleri: ⬜ yapılmadı · 🔄 sürüyor · ✅ tamam · ⛔ engel �
 | Port 8055 | Boş | Varsayılan port kullanılır |
 | Diğer | docker, postgres, redis, mosquitto/emqx, php-fpm, fail2ban, unattended-upgrades | Dokunulmaz |
 | Giden erişim | PyPI 200, TCMB 200 | pip kurulumu ve kur servisi çalışır |
-| DNS | `gudeteknoloji.com.tr` NS: trdns.com; joker (*) kayıt yok | `teklifpro` A kaydı elle açılmalı |
+| DNS | Alan adımız **`gudeteknoloji.com`** (NS: natrohost). `teklif.gudeteknoloji.com` → A `178.210.161.55` kaydı **açık**; Google, Cloudflare ve sunucu aynı adresi çözüyor. AAAA ve CAA kaydı yok. | Sertifika için engel yok |
+| Ad çakışması | Etkin sitelerin tümü `.com.tr` altında; `teklif.gudeteknoloji.com` (`.tr`'siz) adını hiçbir site kullanmıyor, default_server yok | Karışmasın diye nginx dosyası ve sertifika adı **`teklifpro`** |
 
 Ön durum kaydı (S1, root gerektirmeyen kısım) alındı:
 - dinlenen portlar ve 7 etkin site;
@@ -37,7 +38,7 @@ Kapanışta aynı ölçüm tekrarlanır.
 | # | Karar | Seçim |
 |---|---|---|
 | **K1** | Root erişimi | Komutları **sunucu yöneticisi** çalıştırır; bu belgedeki bloklar ona göre yazıldı. |
-| **K2** | Alan adı | **`teklifpro.gudeteknoloji.com.tr`** (eski `teklif.` adına dokunulmaz) |
+| **K2** | Alan adı | **`teklif.gudeteknoloji.com`** (`.tr`'siz; DNS natrohost'ta). Eski uygulamanın `teklif.gudeteknoloji.com.tr` adına ve dosyasına dokunulmaz. |
 | **K3** | Python | Uygulama **3.10**'a uyarlandı; sunucuya sistem paketi eklenmez. |
 | **K4** | Veri | Windows'taki gerçek DB **geçiş gününde** taşınır (Faz 4). |
 | **K5** | İstemciler | Windows uygulaması merkezi adrese bağlanan sürümle değişir (Faz 5). Kişi ve bilgisayar listesi gerekli. |
@@ -114,7 +115,7 @@ sudo /opt/teklifpro/current/diagnose.sh | tail -40                          # gi
 
 # 2.4 Geçici test hesabı (Faz 5a denemesi için; geçiş günü DB değişince kendiliğinden gider)
 sudo /opt/teklifpro/current/teklifpro-admin create --username kurulumtest \
-     --email kurulumtest@gudeteknoloji.com.tr --full-name "Kurulum Test"
+     --email kurulumtest@gudeteknoloji.com --full-name "Kurulum Test"
 #   şifre görünmeyen istemle sorulur (en az 10 karakter)
 ```
 
@@ -130,25 +131,28 @@ Geri dönüş: `sudo /opt/teklifpro/current/uninstall.sh` servisi ve kodu kaldı
 
 ### Faz 3 — Alan adı + HTTPS
 
-**3.0 (siz):** trdns panelinde `teklifpro` → A → `178.210.161.55` kaydını açın.
-Kontrol: `nslookup teklifpro.gudeteknoloji.com.tr` → `178.210.161.55`.
+**3.0 DNS:** `teklif.gudeteknoloji.com` → A → `178.210.161.55` kaydı natrohost'ta
+zaten açık ve dünyadan çözülüyor (2026-09-30 doğrulandı).
 
-**3.1 (yönetici):** DNS çözüldükten sonra.
+**3.1 (yönetici):** Faz 2 bittikten sonra. Dosya ve sertifika adı
+`teklifpro`'dur. Bu ad, eski uygulamanın `teklif.gudeteknoloji.com.tr`
+dosyasıyla karışmasın diye seçildi.
 
 ```bash
-sudo test -e /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr && echo "VAR - DUR" || echo "yok, devam"
-sudo sed 's/teklif\.example\.com/teklifpro.gudeteknoloji.com.tr/g' \
+sudo test -e /etc/nginx/sites-available/teklifpro && echo "VAR - DUR" || echo "yok, devam"
+sudo sed 's/teklif\.example\.com/teklif.gudeteknoloji.com/g' \
      /opt/teklifpro/current/proxy/nginx.conf.example \
-  | sudo tee /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr > /dev/null
-sudo ln -s /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr /etc/nginx/sites-enabled/
+  | sudo tee /etc/nginx/sites-available/teklifpro > /dev/null
+sudo grep -n server_name /etc/nginx/sites-available/teklifpro      # yalnız: teklif.gudeteknoloji.com
+sudo ln -s /etc/nginx/sites-available/teklifpro /etc/nginx/sites-enabled/teklifpro
 sudo nginx -t && sudo systemctl reload nginx          # nginx -t hata verirse reload YAPILMAZ
-sudo certbot --nginx -d teklifpro.gudeteknoloji.com.tr --redirect
-sudo nginx -t && sudo certbot certificates 2>/dev/null | grep -A4 teklifpro
+sudo certbot --nginx --cert-name teklifpro -d teklif.gudeteknoloji.com --redirect
+sudo nginx -t && sudo certbot certificates --cert-name teklifpro
 ```
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| Y1 | DNS A kaydı (**siz**) | Dışarıdan çözülür | ⬜ |
+| Y1 | DNS A kaydı | Google/Cloudflare/sunucu → `178.210.161.55` | ✅ |
 | Y2 | Site dosyası + `nginx -t` + reload | OK | ⬜ |
 | Y3 | certbot (yalnız bu ad) | Sertifika listede | ⬜ |
 | Y4 | Dış test (**ben**): health 200, veri ucu 401, `/docs` 404, `http://` → 301, hız sınırı | curl | ⬜ |
@@ -157,7 +161,7 @@ sudo nginx -t && sudo certbot certificates 2>/dev/null | grep -A4 teklifpro
 Geri dönüş:
 
 ```bash
-sudo rm /etc/nginx/sites-enabled/teklifpro.gudeteknoloji.com.tr
+sudo rm /etc/nginx/sites-enabled/teklifpro
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -168,7 +172,7 @@ Diğer sitelerin dosyalarına yazılmaz.
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
 | I1 | `prepare_release.ps1 -ApiBase <https>`: merkezi sürüm `dist\` altına, günlük kullanım yerel kalır; `-Install` geçiş günü içindir. Launcher merkezi derlemede yerel sunucu başlatmaz. Bağlantı ekranı merkezi modda internet kontrolünü söyler. | `a1a40e2`; analyze 0, 267 test | ✅ |
-| I2 | `launcher\prepare_release.ps1 -ApiBase https://teklifpro.gudeteknoloji.com.tr/api/v1` → `dist\TeklifPro_Windows_…_central\teklif_pro.exe` geçici hesapla denenir | Giriş, listeler, PDF | ⬜ |
+| I2 | `launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1` → `dist\TeklifPro_Windows_…_central\teklif_pro.exe` geçici hesapla denenir | Giriş, listeler, PDF | ⬜ |
 
 Diğer bilgisayarlara dağıtım: `dist\TeklifPro_Windows_…_central\` klasörü olduğu
 gibi kopyalanır, masaüstüne `teklif_pro.exe` kısayolu konur. Python, backend
@@ -185,7 +189,7 @@ Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
 | V3 | yönetici | `sudo /opt/teklifpro/current/import_db.sh /home/gudeteknoloji/teklifpro_deploy/<dosya>.db` → `EVET` | "İÇE ALMA TAMAM", FARKLI satırı yok | ⬜ |
 | V4 | yönetici | **Zorunlu:** `sudo /opt/teklifpro/current/teklifpro-admin set-password --username cenk` | Windows'taki `cenk` hesabının şifresi zayıf ve biliniyor | ⬜ |
 | V5 | ben | Yüklenen kopya sunucudan silinir; API'den sayım kontrolü | Birebir | ⬜ |
-| I3 | siz/ben | Bu bilgisayarda `launcher\prepare_release.ps1 -ApiBase https://teklifpro.gudeteknoloji.com.tr/api/v1 -Install`; diğer bilgisayarlara `dist\…_central` kopyası. Duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
+| I3 | siz/ben | Bu bilgisayarda `launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1 -Install`; diğer bilgisayarlara `dist\…_central` kopyası. Duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
 | V6 | siz | Windows'taki `backend/dev_teklif_pro.db` arşiv olarak kalır; yerel backend artık başlatılmaz | — | ⬜ |
 
 Geri dönüş (geçiş günü): eski Windows istemcisi ve DB'si değişmeden duruyor;
@@ -197,7 +201,7 @@ istemciler eski kısayola döner. Sunucuda `backups/pre_import/` kopyası vardı
 |---|---|---|---|
 | O1 | İlk gece yedeği: `sudo /opt/teklifpro/current/backup.sh list` | daily var, `verify` ok | ⬜ |
 | O2 | **Sunucu dışı yedek**: Windows bilgisayar her gün son yedeği SSH ile çeker (salt okunur anahtar) ya da bulut hedefi | Dışarıda güncel kopya | ⬜ |
-| O3 | Dış izleme: `https://teklifpro.gudeteknoloji.com.tr/api/v1/health` 5 dakikada bir (ör. UptimeRobot) | Uyarı geliyor | ⬜ |
+| O3 | Dış izleme: `https://teklif.gudeteknoloji.com/api/v1/health` 5 dakikada bir (ör. UptimeRobot) | Uyarı geliyor | ⬜ |
 | O4 | Geri yükleme tatbikatı: yedek ayrı klasöre açılır, sayım kontrolü (**canlı DB'ye değil**) | Başarılı | ⬜ |
 
 ### Faz 7 — Kapanış

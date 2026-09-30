@@ -66,7 +66,7 @@ void main() {
     expect(InternetHealthService.isLocalUrl('http://127.0.0.1:8055/api/v1'), isTrue);
     expect(InternetHealthService.isLocalUrl('http://localhost:8055/api/v1'), isTrue);
     expect(
-      InternetHealthService.isLocalUrl('https://teklifpro.gudeteknoloji.com.tr/api/v1'),
+      InternetHealthService.isLocalUrl('https://teklif.gudeteknoloji.com/api/v1'),
       isFalse,
     );
   });

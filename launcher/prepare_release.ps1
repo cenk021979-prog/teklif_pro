@@ -8,7 +8,7 @@
 #   launcher\prepare_release.ps1 -SkipChecks  -> analiz/testleri atla (acil durum)
 #
 # Merkezi sunucu (docs\operations\production_go_live.md):
-#   launcher\prepare_release.ps1 -ApiBase https://teklifpro.gudeteknoloji.com.tr/api/v1
+#   launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1
 #       -> merkezi sürüm dist\TeklifPro_Windows_<sürüm>_<commit>_central\ klasörüne
 #          kopyalanır; build\ klasörü yerel sürümle yeniden derlenir (günlük
 #          kullanım etkilenmez).

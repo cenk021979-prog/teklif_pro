@@ -7,7 +7,7 @@
 #   3. Release Windows uygulamasını açar; uygulama kapanınca yalnız kendi
 #      başlattığı sunucuyu durdurur.
 #   Merkezi sürümde (build_info.json server_mode=central) 1-2 atlanır: sunucu
-#   https://teklifpro.gudeteknoloji.com.tr'dedir, burada yalnız uygulama açılır.
+#   https://teklif.gudeteknoloji.com'dedir, burada yalnız uygulama açılır.
 # Hata olursa "Sunucu başlatılamadı" kutusu kayıt dosyasının yolunu gösterir.
 #
 #   TeklifPro.bat          -> normal açılış
