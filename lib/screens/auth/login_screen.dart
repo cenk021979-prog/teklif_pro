@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/constants.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/app_shell.dart';
 import 'qr_login_dialog.dart';
@@ -89,20 +90,23 @@ class _LoginScreenState extends State<LoginScreen> {
               'Tüm istekler doğrulanmış oturum üzerinden ilerler; yeni cihazlar ayrıca yönetilebilir.',
         ),
       ],
-      footer: Column(
-        children: [
-          const Divider(height: 1),
-          const SizedBox(height: 14),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primary,
-              textStyle: _linkTextStyle,
-            ),
-            onPressed: () => context.go('/register'),
-            child: const Text('Hesabınız yok mu? Kayıt olun'),
-          ),
-        ],
-      ),
+      // Kayıt ucu sunucuda yok; hesapları yönetici açar (AppConstants).
+      footer: AppConstants.selfRegistration
+          ? Column(
+              children: [
+                const Divider(height: 1),
+                const SizedBox(height: 14),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.primary,
+                    textStyle: _linkTextStyle,
+                  ),
+                  onPressed: () => context.go('/register'),
+                  child: const Text('Hesabınız yok mu? Kayıt olun'),
+                ),
+              ],
+            )
+          : const SizedBox.shrink(),
       child: Form(
         key: _formKey,
         child: Column(
@@ -163,7 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     )
                   : const Text('Giriş Yap'),
             ),
-            if (kIsWeb) ...[
+            if (kIsWeb && AppConstants.deviceSessions) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: loading

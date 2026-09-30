@@ -1,0 +1,11 @@
+# flutter run -d chrome (geliştirme sunucusu) ayarı.
+# Web sürümü API'yi kendi kökeninden çağırır (/api/v1, bkz. lib/core/constants.dart).
+# Geliştirmede /api/ istekleri canlı sunucuya iletilir; CORS gerekmez.
+# DİKKAT: yapılan her kayıt CANLI veriye yazılır.
+# Yerel sunucuyla (baslat.bat, 127.0.0.1:8055) denemek için bunun yerine:
+#   flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8055/api/v1
+# (yerel sunucu development ortamında CORS'a izin verir).
+server:
+  proxy:
+    - prefix: "/api/"
+      target: "https://teklif.gudeteknoloji.com"

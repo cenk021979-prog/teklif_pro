@@ -33,7 +33,7 @@ def test_zip_contains_server_files_only(package):
         names = set(zf.namelist())
         root = "TeklifPro_Server/"
         for required in ("install.sh", "update.sh", "backup.sh", "diagnose.sh", "healthcheck.sh",
-                         "uninstall.sh", "import_db.sh", "teklifpro-admin", "lib/common.sh", "lib/run_with_env.py", ".env.example",
+                         "uninstall.sh", "import_db.sh", "install_web.sh", "teklifpro-admin", "lib/common.sh", "lib/run_with_env.py", ".env.example",
                          "README_SERVER.md", "SERVER_OWNER_FEEDBACK.md", "VERSION", "VERSION.env",
                          "systemd/teklifpro.service", "systemd/teklifpro-backup.timer",
                          "proxy/nginx.conf.example", "proxy/Caddyfile.example",
@@ -46,7 +46,7 @@ def test_zip_contains_server_files_only(package):
             assert not name.endswith((".db", ".pyc", "/.env")), name
             for banned in ("/tests/", "/.venv/", "/build/", "/backups/", "__pycache__", "lib/screens", "pubspec"):
                 assert banned not in name, name
-        for script in ("install.sh", "update.sh", "import_db.sh", "teklifpro-admin", "lib/common.sh"):
+        for script in ("install.sh", "update.sh", "import_db.sh", "install_web.sh", "teklifpro-admin", "lib/common.sh"):
             info = zf.getinfo(root + script)
             data = zf.read(info)
             assert b"\r\n" not in data, script

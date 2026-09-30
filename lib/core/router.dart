@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'constants.dart';
 import '../providers/auth_provider.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
@@ -35,6 +36,7 @@ import '../screens/system/system_status_screen.dart';
 /// Oturuma göre yönlendirme. Oturum açıksa tanıtım sayfası ve giriş
 /// ekranları atlanır: program açılır → panel → tek tık ile teklif.
 String? appRedirect({required bool loggedIn, required String location}) {
+  if (isDisabledFeatureRoute(location)) return loggedIn ? '/panel' : '/login';
   final onAuth = location == '/login' || location == '/register';
   final isPublic = location == '/' || onAuth;
 
@@ -42,6 +44,13 @@ String? appRedirect({required bool loggedIn, required String location}) {
   if (loggedIn && (onAuth || location == '/')) return '/panel';
   return null;
 }
+
+/// Sunucuda karşılığı olmayan özelliklerin ekranları (bkz. [AppConstants]).
+/// Web'de adres çubuğundan da açılamazlar.
+bool isDisabledFeatureRoute(String location) =>
+    (!AppConstants.selfRegistration && location == '/register') ||
+    (!AppConstants.deviceSessions && location.startsWith('/devices')) ||
+    (!AppConstants.pushNotifications && location == '/notifications');
 
 GoRouter buildRouter(BuildContext context) {
   final auth = Provider.of<AuthProvider>(context, listen: false);

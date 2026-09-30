@@ -19,6 +19,13 @@ void main() {
     }
   });
 
+  test('sunucuda karşılığı olmayan ekranlar açılmaz', () {
+    for (final location in ['/register', '/devices', '/devices/qr-login', '/notifications']) {
+      expect(appRedirect(loggedIn: false, location: location), '/login', reason: location);
+      expect(appRedirect(loggedIn: true, location: location), '/panel', reason: location);
+    }
+  });
+
   test('oturum yokken korumalı ekranlar girişe, tanıtım açık kalır', () {
     expect(appRedirect(loggedIn: false, location: '/panel'), '/login');
     expect(appRedirect(loggedIn: false, location: '/quotes/new'), '/login');

@@ -88,9 +88,10 @@ Kurulumdan sonra ayar: `/etc/teklifpro/teklifpro.env` → `sudo systemctl restar
 
 `/opt/teklifpro/current/proxy/` içinde `nginx.conf.example` ve
 `Caddyfile.example` var. Kurulum bunları **uygulamaz**; kendi düzeninize ekleyin.
-Örnekler yalnız `/api/` yolunu yayınlar, diğer her şey 404'tür; gövde sınırı
-25 MB (Excel içe aktarma); giriş ucunda IP başına hız sınırı vardır. Nginx
-örneği yalnız 80'i dinler, 443 ve yönlendirmeyi `certbot --nginx` ekler.
+Nginx örneği `/api/`'yi uygulamaya iletir, kök adresten web istemcisini
+(`/opt/teklifpro/web/current`, bkz. 8b) sunar; gövde sınırı 25 MB (Excel içe
+aktarma); giriş ucunda IP başına hız sınırı vardır. Örnek yalnız 80'i dinler,
+443 ve yönlendirmeyi `certbot --nginx` ekler.
 HTTPS proxy'de sonlanır; uygulama `X-Forwarded-*` başlıklarına yalnız
 127.0.0.1'den güvenir.
 
@@ -161,6 +162,22 @@ gösterilir. `EVET` onayından sonra servis durur, mevcut DB
 servis başlar. Sonunda sayımlar karşılaştırılır. Hata olursa önceki DB geri
 konur. Taşınan hesapların şifreleri kaynaktakiyle aynıdır; dışarı açmadan önce
 hepsi `teklifpro-admin set-password` ile değiştirilmelidir.
+
+## 8b. Web istemcisi
+
+Tarayıcıdan kullanım için Flutter web sürümü aynı alan adının kökünden
+sunulur; API ile aynı köken olduğundan CORS gerekmez. Paket geliştirme
+bilgisayarında üretilir (`deploy/build_web_bundle.py` →
+`TeklifPro_Web_<sürüm>.zip`) ve sunucuda kurulur:
+
+```bash
+sudo /opt/teklifpro/current/install_web.sh /yol/TeklifPro_Web_<sürüm>.zip
+```
+
+Dosyalar `/opt/teklifpro/web/releases/<sürüm>/` altına açılır,
+`/opt/teklifpro/web/current` tek adımda yeni sürüme döner (son 3 sürüm
+kalır). API servisi yeniden başlamaz. Geri dönüş:
+`sudo ln -sfn /opt/teklifpro/web/releases/<eski> /opt/teklifpro/web/current`.
 
 ## 9. Tanı
 

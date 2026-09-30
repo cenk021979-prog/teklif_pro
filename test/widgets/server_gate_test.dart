@@ -69,6 +69,8 @@ void main() {
       InternetHealthService.isLocalUrl('https://teklif.gudeteknoloji.com/api/v1'),
       isFalse,
     );
+    // flutter run -d chrome: yerel geliştirme sunucusu, API canlıya iletilir.
+    expect(InternetHealthService.isLocalUrl('http://localhost:55507/api/v1'), isFalse);
   });
 
   testWidgets('sunucu sonradan açılınca kendiliğinden uygulamaya geçer', (

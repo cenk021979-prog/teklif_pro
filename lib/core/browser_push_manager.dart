@@ -12,7 +12,9 @@ class BrowserPushManager {
 
   final BrowserPushService _service = createBrowserPushService();
 
-  bool get isSupported => kIsWeb && _service.isSupported;
+  // Web push uçları sunucuda yok (AppConstants.pushNotifications).
+  bool get isSupported =>
+      AppConstants.pushNotifications && kIsWeb && _service.isSupported;
 
   Future<String> permissionStatus() async {
     if (!isSupported) return 'unsupported';

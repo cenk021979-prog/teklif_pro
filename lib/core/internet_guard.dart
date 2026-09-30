@@ -35,9 +35,14 @@ class InternetHealthService {
   /// sunucu (ör. https://teklif.gudeteknoloji.com) — internet gerekir.
   final bool localServer;
 
+  /// Bu bilgisayardaki Teklif Pro sunucusu (port 8055). `flutter run -d chrome`
+  /// gibi yerel geliştirme sunucuları (başka port, /api/ canlıya iletilir) değil.
   static bool isLocalUrl(String url) {
-    final host = Uri.tryParse(url)?.host ?? '';
-    return host == '127.0.0.1' || host == 'localhost' || host == '::1';
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final host = uri.host;
+    final local = host == '127.0.0.1' || host == 'localhost' || host == '::1';
+    return local && uri.port == 8055;
   }
 
   /// Sunucu kapalıyken bu aralıkla kendiliğinden yeniden denenir.

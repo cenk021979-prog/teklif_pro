@@ -31,7 +31,6 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Yalnız API yayınlanır; kök ve diğer yollar kapalı.
     location /api/ {
         proxy_pass http://127.0.0.1:8055;
         proxy_http_version 1.1;
@@ -41,7 +40,24 @@ server {
         proxy_read_timeout 60s;
     }
 
+    # Web istemcisi (install_web.sh kurar). Kurulu değilse 404.
+    # API ile aynı köken: tarayıcı /api/v1'i doğrudan çağırır, CORS gerekmez.
+    root /opt/teklifpro/web/current;
+    index index.html;
+    gzip on;
+    gzip_types text/css application/javascript application/json application/wasm image/svg+xml;
     location / {
-        return 404;
+        try_files $uri $uri/ /index.html;
+        # Sürüm değişince tarayıcı eski main.dart.js'i kullanmasın (ETag ile doğrular).
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Referrer-Policy "same-origin" always;
+    }
+    # nginx 1.18 mime.types'ta wasm yok; CanvasKit için doğru tür.
+    location ~* \.wasm$ {
+        types { }
+        default_type application/wasm;
+        add_header Cache-Control "no-cache" always;
     }
 }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/branding.dart';
+import '../../core/constants.dart';
 import '../../providers/auth_provider.dart';
 import 'feedback_dialog.dart';
 
@@ -132,25 +133,27 @@ class AppDrawer extends StatelessWidget {
                   currentRoute: currentRoute,
                 ),
                 const _DrawerDivider(label: 'TERCİHLER'),
-                _DrawerItem(
-                  icon: Icons.devices_other_outlined,
-                  label: 'Cihazlar',
-                  route: '/devices',
-                  currentRoute: currentRoute,
-                ),
-                if (!kIsWeb)
+                if (AppConstants.deviceSessions)
+                  _DrawerItem(
+                    icon: Icons.devices_other_outlined,
+                    label: 'Cihazlar',
+                    route: '/devices',
+                    currentRoute: currentRoute,
+                  ),
+                if (AppConstants.deviceSessions && !kIsWeb)
                   _DrawerItem(
                     icon: Icons.qr_code_scanner_outlined,
                     label: 'Karekodla Web Girişi',
                     route: '/devices/qr-login',
                     currentRoute: currentRoute,
                   ),
-                _DrawerItem(
-                  icon: Icons.notifications_outlined,
-                  label: 'Bildirimler',
-                  route: '/notifications',
-                  currentRoute: currentRoute,
-                ),
+                if (AppConstants.pushNotifications)
+                  _DrawerItem(
+                    icon: Icons.notifications_outlined,
+                    label: 'Bildirimler',
+                    route: '/notifications',
+                    currentRoute: currentRoute,
+                  ),
                 _DrawerItem(
                   icon: Icons.health_and_safety_outlined,
                   label: 'Yedek & Sistem',
