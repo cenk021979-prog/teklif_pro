@@ -1,7 +1,8 @@
-# Teklif Pro API — Sunucu Kurulumu (TEST / PILOT)
+# Teklif Pro API — Sunucu Kurulumu
 
-> Bu paket **test / pilot** içindir, production değildir. Gerçek müşteri
-> verisi bu sunucuya taşınmadı; test verisiyle çalışır.
+> Aynı paket test ve production için kullanılır; fark `.env` içindeki
+> `ENVIRONMENT` değeridir. Gerçek verinin taşınması ayrı bir adımdır
+> (bkz. `docs/operations/production_go_live.md`, Faz 4).
 
 ## 1. Sistem nedir?
 
@@ -37,7 +38,7 @@ da web sunucusu ayarına dokunulmaz.
 
 ## 3. Kurulum
 
-Gereken: Python 3.11+, `python3-venv`, systemd, `iproute2` (`ss`), pip için
+Gereken: Python 3.10+ (Ubuntu 22.04 / Debian 12), `python3-venv`, systemd, `iproute2` (`ss`), pip için
 giden internet (PyPI).
 
 ```bash
@@ -66,8 +67,8 @@ sudo /opt/teklifpro/current/teklifpro-admin create --username cenk \
 
 Kontrol: `/opt/teklifpro/current/healthcheck.sh` → `OK`.
 
-Veritabanı **boş** başlar (ürün kataloğu, müşteri yok). Test verisi istemci
-üzerinden girilir; gerçek Windows verisi bu aşamada taşınmaz.
+Veritabanı **boş** başlar (ürün kataloğu, müşteri yok). Gerçek Windows
+verisi kurulumla taşınmaz; taşıma planlı bir kesinti adımıdır.
 
 ## 4. `.env`
 
@@ -88,11 +89,13 @@ Kurulumdan sonra ayar: `/etc/teklifpro/teklifpro.env` → `sudo systemctl restar
 `/opt/teklifpro/current/proxy/` içinde `nginx.conf.example` ve
 `Caddyfile.example` var. Kurulum bunları **uygulamaz**; kendi düzeninize ekleyin.
 Örnekler yalnız `/api/` yolunu yayınlar, diğer her şey 404'tür; gövde sınırı
-25 MB (Excel içe aktarma). HTTPS proxy'de sonlanır; uygulama `X-Forwarded-*`
-başlıklarına yalnız 127.0.0.1'den güvenir.
+25 MB (Excel içe aktarma); giriş ucunda IP başına hız sınırı vardır. Nginx
+örneği yalnız 80'i dinler, 443 ve yönlendirmeyi `certbot --nginx` ekler.
+HTTPS proxy'de sonlanır; uygulama `X-Forwarded-*` başlıklarına yalnız
+127.0.0.1'den güvenir.
 
-Test: `curl -s https://teklif-test.<domain>/api/v1/health` →
-`{"status":"ok",...,"environment":"test"}`; `.../api/v1/customers/` → **401**.
+Test: `curl -s https://<alan-adı>/api/v1/health` →
+`{"status":"ok",...,"environment":"production"}`; `.../api/v1/customers/` → **401**.
 
 ## 6. Servis yönetimi
 
@@ -163,13 +166,13 @@ sudo /opt/teklifpro/current/uninstall.sh --purge-data  # + veri, ayar, kayıt, k
 
 ## Bilinen sınırlar (bilinçli)
 
-- SQLite tek yazar kabul eder; pilot yükü (1–3 kullanıcı) için yeterli.
+- SQLite tek yazar kabul eder; küçük ekip yükü (1–5 kullanıcı) için yeterli.
   Uvicorn'u **birden çok worker ile çalıştırmayın**.
 - Rol/yetki yok: her kullanıcı her şeyi görür ve düzenler.
 - Oturum kapatma sunucu tarafında token'ı iptal etmez; token süresi dolana
   kadar geçerlidir. Acil durumda SECRET_KEY değiştirip servisi yeniden
   başlatmak tüm oturumları düşürür.
-- Giriş denemelerinde hız sınırı uygulamada yok; gerekirse proxy'de
-  (`limit_req` / Caddy rate limit) ekleyin.
+- Giriş denemelerinde hız sınırı uygulamada yok; proxy'de uygulanır
+  (Nginx örneğindeki `limit_req`; Caddy için eklenti gerekir).
 
 Değerlendirmeniz bizim için önemli: `SERVER_OWNER_FEEDBACK.md`.

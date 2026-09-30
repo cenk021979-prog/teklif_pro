@@ -184,8 +184,12 @@ def _log(root: Path, **event) -> None:
 
 
 def _sha256(path: Path) -> str:
+    # hashlib.file_digest 3.11+; sunucu (Ubuntu 22.04) Python 3.10 çalıştırır.
+    digest = hashlib.sha256()
     with open(path, "rb") as fh:
-        return hashlib.file_digest(fh, "sha256").hexdigest()
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # ----------------------------------------------------------------- doğrulama

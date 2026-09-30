@@ -1,5 +1,5 @@
 [Unit]
-Description=Teklif Pro API (TEST / PILOT)
+Description=Teklif Pro API
 Documentation=file:///opt/teklifpro/current/README_SERVER.md
 After=network-online.target
 Wants=network-online.target

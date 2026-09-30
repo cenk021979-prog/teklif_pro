@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Teklif Pro — ilk kurulum (TEST / PILOT).
+# Teklif Pro — ilk kurulum (ortam .env içindeki ENVIRONMENT ile: test / production).
 #   cp .env.example .env && nano .env && sudo ./install.sh
 #
 # Yapar: teklifpro sistem kullanıcısı, /opt/teklifpro (kod + kendi venv),
@@ -15,16 +15,16 @@ require_root "$@"
 
 VERSION="$(cat "$HERE/VERSION" 2>/dev/null | head -n 1)"
 [ -n "$VERSION" ] || die "VERSION dosyası yok; paket eksik."
-log "Teklif Pro $VERSION kuruluyor (TEST / PILOT)."
+log "Teklif Pro $VERSION kuruluyor."
 
 # ---------------------------------------------------------------- ön koşullar
 [ -e "$CURRENT_LINK" ] && die "Teklif Pro zaten kurulu ($(head -n 1 "$CURRENT_LINK/VERSION" 2>/dev/null)). Güncelleme için: sudo $CURRENT_LINK/update.sh <yeni.zip>"
 command -v systemctl >/dev/null || die "systemd gerekli (systemctl bulunamadı)."
 command -v runuser >/dev/null || die "runuser gerekli (util-linux)."
 command -v ss >/dev/null || die "ss komutu gerekli (iproute2)."
-command -v python3 >/dev/null || die "python3 gerekli (3.11+)."
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
-  || die "Python 3.11+ gerekli; bulunan: $(python3 -V 2>&1)"
+command -v python3 >/dev/null || die "python3 gerekli (3.10+)."
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+  || die "Python 3.10+ gerekli; bulunan: $(python3 -V 2>&1)"
 python3 -c 'import venv, ensurepip' 2>/dev/null \
   || die "python3 venv modülü eksik (Debian/Ubuntu: apt install python3-venv)."
 
@@ -41,6 +41,7 @@ case "${ENVIRONMENT:-}" in
   test|production) ;;
   *) die "ENVIRONMENT test ya da production olmalı (bulunan: '${ENVIRONMENT:-boş}')." ;;
 esac
+log "Ortam: $ENVIRONMENT"
 HOST="$(env_value "$CHECK_ENV" TEKLIFPRO_HOST)"; HOST="${HOST:-127.0.0.1}"
 PORT="$(env_value "$CHECK_ENV" TEKLIFPRO_PORT)"; PORT="${PORT:-8055}"
 case "$HOST" in

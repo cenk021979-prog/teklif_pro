@@ -58,7 +58,7 @@ def test_zip_contains_server_files_only(package):
         reqs = zf.read(root + "backend/requirements-server.txt").decode()
         assert "aiosqlite==" in reqs and "asyncpg" not in reqs
         version = zf.read(root + "VERSION").decode()
-        assert "TEST / PILOT" in version
+        assert "channel: server" in version
 
 
 def test_package_runs_on_its_own(package, tmp_path):

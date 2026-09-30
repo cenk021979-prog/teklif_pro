@@ -96,7 +96,7 @@ def build(out_dir: Path) -> Path:
     extra = {
         f"{ROOT}/VERSION": (
             f"{version}\n"
-            "channel: TEST / PILOT (production değildir)\n"
+            "channel: server (ortam: .env ENVIRONMENT = test | production)\n"
             f"commit: {commit}\n"
             f"built: {built}\n"
             "source: git HEAD (commit edilmemiş değişiklikler dahil değil)\n"
