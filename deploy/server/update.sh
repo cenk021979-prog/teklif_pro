@@ -97,6 +97,7 @@ rollback() {
 ln -sfn "$NEW_RELEASE" "$CURRENT_LINK"
 log "Migration çalışıyor."
 run_as_service "$NEW_RELEASE" -m alembic upgrade head || rollback "Migration başarısız"
+[ -f "$DB_PATH" ] && chmod 0640 "$DB_PATH"
 systemctl start teklifpro.service
 wait_health "$PORT" || rollback "Yeni sürüm sağlık kontrolünü geçmedi"
 log "GÜNCELLEME TAMAM: $OLD_VERSION → $NEW_VERSION"

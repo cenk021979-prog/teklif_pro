@@ -40,6 +40,8 @@ def main() -> None:
         "PYTHONIOENCODING": "utf-8",
     }
     env.update(parse(env_file))
+    # Servisle aynı: oluşturulan dosyalar (DB, yedek) başkalarına kapalı.
+    os.umask(0o027)
     os.chdir(workdir)
     os.execve(command[0], command, env)
 

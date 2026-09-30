@@ -18,7 +18,7 @@ VERSION="$(cat "$HERE/VERSION" 2>/dev/null | head -n 1)"
 log "Teklif Pro $VERSION kuruluyor (TEST / PILOT)."
 
 # ---------------------------------------------------------------- ön koşullar
-[ -e "$CURRENT_LINK" ] && die "Teklif Pro zaten kurulu ($(cat "$CURRENT_LINK/VERSION" 2>/dev/null)). Güncelleme için: sudo ./update.sh <yeni.zip>"
+[ -e "$CURRENT_LINK" ] && die "Teklif Pro zaten kurulu ($(head -n 1 "$CURRENT_LINK/VERSION" 2>/dev/null)). Güncelleme için: sudo $CURRENT_LINK/update.sh <yeni.zip>"
 command -v systemctl >/dev/null || die "systemd gerekli (systemctl bulunamadı)."
 command -v runuser >/dev/null || die "runuser gerekli (util-linux)."
 command -v ss >/dev/null || die "ss komutu gerekli (iproute2)."
@@ -111,6 +111,7 @@ else
   log "Yeni boş veritabanı oluşturulacak: $DB_PATH"
 fi
 run_as_service "$RELEASE" -m alembic upgrade head
+chmod 0640 "$DB_PATH"
 log "Veritabanı şeması güncel."
 
 # ---------------------------------------------------------------- servisler
