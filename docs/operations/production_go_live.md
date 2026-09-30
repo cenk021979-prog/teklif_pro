@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Tarih: 2026-09-30 · Durum: **Faz 0 — kararlar bekleniyor**
+Başlangıç: 2026-09-30 · Durum: **Faz 2 — yönetici komutları bekleniyor**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -14,111 +14,206 @@ Durum işaretleri: ⬜ yapılmadı · 🔄 sürüyor · ✅ tamam · ⛔ engel �
 
 | Konu | Bulgu | Etkisi |
 |---|---|---|
-| İşletim sistemi | Ubuntu 22.04.5 LTS, kernel 5.15, 2 çekirdek, 1.9 GB RAM (+4 GB swap), diskte 22 GB boş | Yük açısından yeterli (servis ~80 MB) |
-| Python | Yalnız **3.10.12** (`python3.10-venv` kurulu) | Paket şu an 3.11+ istiyor → **K3** |
-| Yetki | Bağlanılan hesapta **sudo yok**; sudo yalnız başka bir yönetici hesabında | Kurulum, nginx ve sertifika root ister → **K1** |
-| Web sunucusu | nginx + certbot (Let's Encrypt, otomatik yenileme timer'ı açık) | Yeni site dosyası + sertifika eklenecek |
-| Mevcut siteler | `api.`, `dijitarla.`, `evotomasyon.`, `myai.`, `remotedesktop.`, `workflow.`, `teklif.gudeteknoloji.com.tr` | **Hiçbirine dokunulmayacak** |
-| `teklif.gudeteknoloji.com.tr` | nginx'te `127.0.0.1:8001`'e giden **başka bir teklif uygulaması** (`/opt/teklif_pro`, pm2). DNS kaydı yok, yani dışarıdan erişilemiyor. | Bu ad ve klasör bizim değil → **K2** |
-| Port 8055 | Boş | Varsayılan port kullanılabilir |
-| Diğer | docker, postgres, redis, mosquitto/emqx, php-fpm, fail2ban, unattended-upgrades çalışıyor | Dokunulmaz |
+| İşletim sistemi | Ubuntu 22.04.5 LTS, kernel 5.15, 2 çekirdek, 1.9 GB RAM (+4 GB swap), diskte 22 GB boş | Yük açısından yeterli (servis ~60 MB) |
+| Python | Yalnız **3.10.12** (`python3.10-venv` kurulu) | Uygulama 3.10'a uyarlandı (P1–P2) |
+| Yetki | Bağlanılan hesapta sudo yok | Root isteyen komutları **sunucu yöneticisi** çalıştırır (K1) |
+| Web sunucusu | nginx 1.18 + certbot (Let's Encrypt, yenileme timer'ı açık) | Yeni site dosyası + sertifika eklenecek |
+| Mevcut siteler | `api.`, `dijitarla.`, `evotomasyon.`, `myai.`, `remotedesktop.`, `workflow.`, `teklif.gudeteknoloji.com.tr` | **Hiçbirine dokunulmaz** |
+| `teklif.gudeteknoloji.com.tr` | nginx'te `127.0.0.1:8001`'e giden **başka bir teklif uygulaması** (`/opt/teklif_pro`, pm2). DNS kaydı yok. | Bizim değil; kullanılmaz |
+| Port 8055 | Boş | Varsayılan port kullanılır |
+| Diğer | docker, postgres, redis, mosquitto/emqx, php-fpm, fail2ban, unattended-upgrades | Dokunulmaz |
 | Giden erişim | PyPI 200, TCMB 200 | pip kurulumu ve kur servisi çalışır |
-| DNS | `gudeteknoloji.com.tr` NS: trdns.com; joker (*) kayıt yok | Yeni alt alan adı için A kaydı elle açılmalı |
+| DNS | `gudeteknoloji.com.tr` NS: trdns.com; joker (*) kayıt yok | `teklifpro` A kaydı elle açılmalı |
 
-## 2. Kararlar (Faz 0)
+Ön durum kaydı (S1, root gerektirmeyen kısım) alındı:
+- dinlenen portlar ve 7 etkin site;
+- nginx dosyalarının toplu özeti;
+- dışarıdan erişilebilen sitelerin durum kodları: `api` 200, `evotomasyon` 404 (kök).
 
-| # | Karar | Seçenekler | Öneri |
+Kapanışta aynı ölçüm tekrarlanır.
+
+## 2. Kararlar
+
+| # | Karar | Seçim |
+|---|---|---|
+| **K1** | Root erişimi | Komutları **sunucu yöneticisi** çalıştırır; bu belgedeki bloklar ona göre yazıldı. |
+| **K2** | Alan adı | **`teklifpro.gudeteknoloji.com.tr`** (eski `teklif.` adına dokunulmaz) |
+| **K3** | Python | Uygulama **3.10**'a uyarlandı; sunucuya sistem paketi eklenmez. |
+| **K4** | Veri | Windows'taki gerçek DB **geçiş gününde** taşınır (Faz 4). |
+| **K5** | İstemciler | Windows uygulaması merkezi adrese bağlanan sürümle değişir (Faz 5). Kişi ve bilgisayar listesi gerekli. |
+| **K6** | Kullanıcılar | Taşınan hesap: `cenk`. Ek hesaplar geçişten **sonra** açılır (taşıma DB'yi değiştirir). |
+
+## 3. Sıra
+
+```
+Faz 1 yerel hazırlık ✅ → Faz 2 kurulum (boş DB) → Faz 3 alan adı + HTTPS
+→ Faz 5a istemci sürümü (geçici test hesabıyla denenir)
+→ GEÇİŞ GÜNÜ: Faz 4 veri taşıma + Faz 5b istemcileri değiştirme → Faz 6 işletim → Faz 7 kapanış
+```
+
+Veri, istemciler değiştirilmeden hemen önce taşınır. Daha önce taşınırsa
+aradaki günlerde Windows'a girilen kayıtlar sunucuya geçmez.
+
+## 4. Aşamalar
+
+### Faz 1 — Yerel hazırlık ✅
+
+| # | Adım | Sonuç | Durum |
 |---|---|---|---|
-| **K1** | Root erişimi | (a) Sunucu yöneticisi kurulum süresince bu hesabı `sudo` grubuna ekler, iş bitince çıkarır. (b) Komutları yönetici kendisi çalıştırır. | **(a)**: Süre sınırlı ve iz bırakır. Kapanışta geri alınır. |
-| **K2** | Alan adı | (a) Yeni ad: `teklifpro.gudeteknoloji.com.tr`. (b) Eski `teklif.` adını devralmak, bu da eski uygulamanın nginx kaydını değiştirmek demek. | **(a)**: Eski sisteme hiç dokunulmaz. |
-| **K3** | Python sürümü | (a) Uygulamayı Python 3.10'da doğrulamak: tüm testler + Ubuntu 22.04 kurulum provası. Geçerse alt sınır 3.10'a iner. (b) deadsnakes PPA ile sistem geneline python3.11 kurmak. | **(a)**: Paylaşılan sunucuda sistem paketi değişmez. |
-| **K4** | Veri | (a) Boş başlanır; ürün kataloğu Excel'den yüklenir. (b) Windows'taki gerçek DB bir kerelik taşınır (Faz 4). | Gerçek kullanım için **(b)**. Taşıma anında Windows'ta veri girişi durur. |
-| **K5** | İstemciler | Windows uygulaması merkezi adrese bağlanan sürümle yeniden derlenir. Launcher yerel backend'i başlatmaz. | Kişi ve bilgisayar listesi gerekli. |
-| **K6** | Kullanıcılar | Açılacak hesaplar (kullanıcı adı, e-posta, ad) | Şifreyi her kişi kendisi, görünmeyen istemde girer. |
+| P1 | Backend testleri `python:3.10-slim` konteynerinde | 445 geçti, 11 atlandı. 2 başarısız test `G:\` katalog kaynağını arıyor (ortama özgü). Tek gerçek uyumsuzluk `hashlib.file_digest` idi, düzeltildi. | ✅ |
+| P2 | Alt sınır Python 3.10; TEST/PILOT ifadeleri kaldırıldı; `import_db.sh`, `backup.sh now` eklendi | `93a8b00`, `3c36c77`, `d5aabc2` | ✅ |
+| P3 | Ubuntu 22.04 + Python 3.10.12 + nginx 1.18 systemd konteynerinde prova | Hepsi geçti; ayrıntı aşağıda | ✅ |
+| P4 | nginx örneği: yalnız `/api/`, 25 MB gövde, giriş hız sınırı, 1.18 uyumlu | `nginx -t` OK; 30 MB → 413; 6 hızlı denemeden sonra 429 | ✅ |
+| P5 | Paket: `TeklifPro_Server_1.0.0_1-d5aabc2.zip` | sha256 `240707b47d16c3cd2fa1b549fc952c1968c618aa489051f04dbdf27349733524` | ✅ |
 
-## 3. Aşamalar
+P3 provasında doğrulananlar:
 
-### Faz 1 — Yerel hazırlık (sunucuya dokunmaz)
+| Konu | Sonuç |
+|---|---|
+| Ortam | production |
+| Ayar dosyası izni | 0640 root:teklifpro |
+| DB izni | 0640 |
+| SECRET_KEY | 64 karakter üretildi; ne tanı çıktısında ne kayıtlarda geçiyor |
+| `/docs`, `openapi.json` | 404 |
+| Token'sız veri ucu | 401 |
+| Kullanıcı yönetimi | Kısa şifre reddi, oluşturma, giriş, pasifleştirme (eski token 401) |
+| Harici yedek uçları | 403 |
+| Yedek | Timer açık |
+| Güncelleme zinciri | `93a8b00` → `3c36c77` → `d5aabc2` |
+
+İçe alma (gerçek Windows DB'sinin kopyasıyla):
+- 18 tablonun sayıları birebir aynı; API'den de aynı sayılar dönüyor;
+- onaysız ve bozuk kaynak reddedildi;
+- içe alma sonrası yedek gerçek veriyi içeriyor.
+
+Kopya konteyner silinerek imha edildi.
+
+### Faz 2 — Kurulum (boş DB) · yönetici
+
+Paket sunucuya yüklendi ve hash'i doğrulandı:
+`/home/gudeteknoloji/teklifpro_deploy/TeklifPro_Server_1.0.0_1-d5aabc2.zip`.
+
+```bash
+# 2.1 Paketi aç ve ayarı hazırla (SECRET_KEY boş kalır; kurulum üretir, ekrana basmaz)
+sudo install -d -m 0700 /root/teklifpro_kurulum
+sudo sha256sum /home/gudeteknoloji/teklifpro_deploy/TeklifPro_Server_1.0.0_1-d5aabc2.zip
+#   beklenen: 240707b47d16c3cd2fa1b549fc952c1968c618aa489051f04dbdf27349733524
+sudo unzip -q /home/gudeteknoloji/teklifpro_deploy/TeklifPro_Server_1.0.0_1-d5aabc2.zip -d /root/teklifpro_kurulum
+sudo cp /root/teklifpro_kurulum/TeklifPro_Server/.env.example /root/teklifpro_kurulum/TeklifPro_Server/.env
+sudo sed -i 's/^ENVIRONMENT=.*/ENVIRONMENT=production/' /root/teklifpro_kurulum/TeklifPro_Server/.env
+sudo grep -E '^(ENVIRONMENT|TEKLIFPRO_PORT|DATABASE_URL)=' /root/teklifpro_kurulum/TeklifPro_Server/.env
+
+# 2.2 Kurulum (başka hiçbir servise, porta, siteye dokunmaz; port doluysa durur)
+sudo /root/teklifpro_kurulum/TeklifPro_Server/install.sh
+#   son satır: "KURULUM TAMAM"
+
+# 2.3 Kontrol
+curl -s http://127.0.0.1:8055/api/v1/health; echo                         # "environment":"production"
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8055/api/v1/customers/   # 401
+sudo /opt/teklifpro/current/diagnose.sh | tail -40                          # gizli değer basmaz
+
+# 2.4 Geçici test hesabı (Faz 5a denemesi için; geçiş günü DB değişince kendiliğinden gider)
+sudo /opt/teklifpro/current/teklifpro-admin create --username kurulumtest \
+     --email kurulumtest@gudeteknoloji.com.tr --full-name "Kurulum Test"
+#   şifre görünmeyen istemle sorulur (en az 10 karakter)
+```
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| P1 | Backend testlerini Python 3.10 konteynerinde çalıştır (K3-a) | pytest tamamı yeşil | ⬜ |
-| P2 | Paketin Python alt sınırını 3.10'a indir. Metinlerdeki "TEST / PILOT" ifadesini ortama göre (test/production) yaz. | `test_server_package` yeşil | ⬜ |
-| P3 | Ubuntu 22.04 systemd konteynerinde kurulum provası: install, create_user, login, 401, yedek, update ve geri dönüş | Hepsi geçer; konteyner silinir | ⬜ |
-| P4 | nginx site dosyası taslağı: yalnız `/api/`, 25 MB gövde, `/api/v1/auth/login` için hız sınırı, `X-Forwarded-*` | `nginx -t` (provada) | ⬜ |
-| P5 | Paketi temiz HEAD'den üret (`deploy/build_server_zip.py`), sha256 al | zip taraması temiz | ⬜ |
+| S1 | Ön durum kaydı | Alındı (bkz. §1) | ✅ |
+| S2 | Paket yükleme + hash | Eşleşiyor | ✅ |
+| S3–S4 | 2.1 + 2.2 | "KURULUM TAMAM" | ⬜ |
+| S5 | 2.3 | production, 401 | ⬜ |
+| S6 | 2.4 geçici hesap | `teklifpro-admin list` | ⬜ |
 
-### Faz 2 — Sunucuya kurulum (K1 gerekli)
+Geri dönüş: `sudo /opt/teklifpro/current/uninstall.sh` servisi ve kodu kaldırır, veri kalır. Başka hiçbir şey değişmez.
 
-| # | Adım | Doğrulama | Durum |
-|---|---|---|---|
-| S1 | Ön durum kaydı: dinlenen portlar, `nginx -T` özeti, çalışan servisler, mevcut sitelerin HTTP kodları | Çıktı saklanır; sonda karşılaştırılır | ⬜ |
-| S2 | ZIP + sha256 kullanıcı evine yüklenir, hash doğrulanır | sha256 eşleşir | ⬜ |
-| S3 | `.env`: `ENVIRONMENT=production`, `TEKLIFPRO_PORT=8055`, `SECRET_KEY` boş (kurulumda üretilir) | — | ⬜ |
-| S4 | `sudo ./install.sh` | "KURULUM TAMAM" | ⬜ |
-| S5 | Yerel kontrol: `/api/v1/health` → `environment: production`; `/customers/` → 401; `/docs` → 404; `diagnose.sh` | Hepsi beklenen | ⬜ |
-| S6 | Kullanıcılar (K6): `teklifpro-admin create …`, şifreyi kişi girer | `teklifpro-admin list` | ⬜ |
+### Faz 3 — Alan adı + HTTPS
 
-Geri dönüş: `sudo /opt/teklifpro/current/uninstall.sh` servisi ve kodu kaldırır, veri kalır. Başka hiçbir şey değişmemiş olur.
+**3.0 (siz):** trdns panelinde `teklifpro` → A → `178.210.161.55` kaydını açın.
+Kontrol: `nslookup teklifpro.gudeteknoloji.com.tr` → `178.210.161.55`.
 
-### Faz 3 — Dışarıya açma (K2 gerekli)
+**3.1 (yönetici):** DNS çözüldükten sonra.
 
-| # | Adım | Doğrulama | Durum |
-|---|---|---|---|
-| Y1 | DNS: `teklifpro` A kaydı → `178.210.161.55` (trdns paneli, **sizin adımınız**) | Dışarıdan çözülür | ⬜ |
-| Y2 | `/etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr` + `sites-enabled` bağlantısı (önce yalnız 80) | `nginx -t` OK, sonra `systemctl reload nginx` | ⬜ |
-| Y3 | `certbot --nginx -d teklifpro.gudeteknoloji.com.tr` (yalnız bu ad; HTTP→HTTPS yönlendirmesi) | Sertifika listede, yenileme timer'ı kapsıyor | ⬜ |
-| Y4 | Dış test: health 200, veri ucu 401, `/docs` 404, `http://` → 301, giriş hız sınırı devrede | curl çıktıları | ⬜ |
-| Y5 | Diğer siteler S1'deki kodlarla aynı; başka port açılmadı | Karşılaştırma farksız | ⬜ |
-
-Geri dönüş: site bağlantısı silinir, `nginx -t && systemctl reload nginx`. Diğer sitelerin dosyalarına hiç yazılmaz.
-
-### Faz 4 — Gerçek veri (K4-b seçilirse)
+```bash
+sudo test -e /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr && echo "VAR - DUR" || echo "yok, devam"
+sudo sed 's/teklif\.example\.com/teklifpro.gudeteknoloji.com.tr/g' \
+     /opt/teklifpro/current/proxy/nginx.conf.example \
+  | sudo tee /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr > /dev/null
+sudo ln -s /etc/nginx/sites-available/teklifpro.gudeteknoloji.com.tr /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx          # nginx -t hata verirse reload YAPILMAZ
+sudo certbot --nginx -d teklifpro.gudeteknoloji.com.tr --redirect
+sudo nginx -t && sudo certbot certificates 2>/dev/null | grep -A4 teklifpro
+```
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| V1 | Taşıma saati belirlenir; Windows'ta veri girişi durur ve uygulama kapatılır | — | ⬜ |
-| V2 | Windows'ta son yedek + `integrity_check`; kayıt sayıları not edilir | ok + sayılar | ⬜ |
-| V3 | Sunucuda servis durur, boş DB `pre_update` klasörüne alınır, taşınan DB yerleşir (0640 teklifpro), `alembic upgrade head`, servis başlar | health OK | ⬜ |
-| V4 | Sayım karşılaştırması: müşteri, ürün, teklif, kalem, servis formu, kullanıcı. Örnek bir teklifin toplamı iki tarafta aynı. | Birebir | ⬜ |
-| V5 | Taşınan kullanıcıların şifreleri gerekirse `teklifpro-admin set-password` ile yenilenir | Giriş başarılı | ⬜ |
-| V6 | Windows'taki yerel DB salt-okunur arşiv olarak saklanır; yerel backend artık başlatılmaz | — | ⬜ |
+| Y1 | DNS A kaydı (**siz**) | Dışarıdan çözülür | ⬜ |
+| Y2 | Site dosyası + `nginx -t` + reload | OK | ⬜ |
+| Y3 | certbot (yalnız bu ad) | Sertifika listede | ⬜ |
+| Y4 | Dış test (**ben**): health 200, veri ucu 401, `/docs` 404, `http://` → 301, hız sınırı | curl | ⬜ |
+| Y5 | Diğer siteler ön durumla aynı, yeni dış port yok (**ben**) | Karşılaştırma | ⬜ |
 
-Geri dönüş: Windows DB'si değişmeden durur. Sunucuda `backup.sh restore` ile önceki kopyaya dönülür.
+Geri dönüş:
 
-### Faz 5 — İstemciler (K5)
+```bash
+sudo rm /etc/nginx/sites-enabled/teklifpro.gudeteknoloji.com.tr
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Diğer sitelerin dosyalarına yazılmaz.
+
+### Faz 5a — İstemci sürümü (geçişten önce)
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| I1 | `prepare_release.ps1`'e merkezi adres parametresi; launcher'a "merkezi mod" (yerel backend başlatmaz, yalnız uygulamayı açar) | Flutter testleri + analyze 0 | ⬜ |
-| I2 | `API_BASE_URL=https://teklifpro.gudeteknoloji.com.tr/api/v1` ile Windows sürümü | Uygulama sunucuya bağlanır | ⬜ |
-| I3 | Kullanıcı bilgisayarlarına dağıtım + duman testi: giriş, müşteri, teklif, PDF, servis formu, oturum süresi dolunca girişe dönüş | Kontrol listesi | ⬜ |
+| I1 | `prepare_release.ps1`'e merkezi adres parametresi; launcher'a "merkezi mod" (yerel backend başlatmaz) | Flutter testleri + analyze 0 | ⬜ |
+| I2 | `API_BASE_URL=https://teklifpro.gudeteknoloji.com.tr/api/v1` ile Windows sürümü | Geçici hesapla giriş, listeler, PDF | ⬜ |
+
+### GEÇİŞ GÜNÜ — Faz 4 (veri) + Faz 5b (istemciler)
+
+Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
+
+| # | Kim | Adım | Doğrulama | Durum |
+|---|---|---|---|---|
+| V1 | siz | Windows'ta Teklif Pro kapatılır (tüm bilgisayarlarda) | — | ⬜ |
+| V2 | ben | Windows DB'sinin tutarlı kopyası + `integrity_check` + sayımlar; sunucuya `0600` izniyle yükleme | Sayımlar not edilir | ⬜ |
+| V3 | yönetici | `sudo /opt/teklifpro/current/import_db.sh /home/gudeteknoloji/teklifpro_deploy/<dosya>.db` → `EVET` | "İÇE ALMA TAMAM", FARKLI satırı yok | ⬜ |
+| V4 | yönetici | **Zorunlu:** `sudo /opt/teklifpro/current/teklifpro-admin set-password --username cenk` | Windows'taki `cenk` hesabının şifresi zayıf ve biliniyor | ⬜ |
+| V5 | ben | Yüklenen kopya sunucudan silinir; API'den sayım kontrolü | Birebir | ⬜ |
+| I3 | siz/ben | Yeni istemci kurulur, eski kısayol kaldırılır; duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
+| V6 | siz | Windows'taki `backend/dev_teklif_pro.db` arşiv olarak kalır; yerel backend artık başlatılmaz | — | ⬜ |
+
+Geri dönüş (geçiş günü): eski Windows istemcisi ve DB'si değişmeden duruyor;
+istemciler eski kısayola döner. Sunucuda `backups/pre_import/` kopyası vardır.
 
 ### Faz 6 — İşletim
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| O1 | Günlük yedek timer'ı ilk gece çalıştı mı: `backup.sh list`, `verify` | Yedek var, bütünlük ok | ⬜ |
-| O2 | **Sunucu dışı yedek**: Windows bilgisayar her gün son yedeği SSH ile çeker (yalnız okuma yetkili anahtar), ya da bulut hedefi | Dışarıda en az 1 güncel kopya | ⬜ |
-| O3 | Dış izleme: health ucunu 5 dakikada bir yoklayan servis (ör. UptimeRobot) | Uyarı e-postası geliyor | ⬜ |
-| O4 | Geri yükleme tatbikatı: yedeği ayrı bir klasöre açıp sayım kontrolü (**canlı DB'ye değil**) | Başarılı | ⬜ |
+| O1 | İlk gece yedeği: `sudo /opt/teklifpro/current/backup.sh list` | daily var, `verify` ok | ⬜ |
+| O2 | **Sunucu dışı yedek**: Windows bilgisayar her gün son yedeği SSH ile çeker (salt okunur anahtar) ya da bulut hedefi | Dışarıda güncel kopya | ⬜ |
+| O3 | Dış izleme: `https://teklifpro.gudeteknoloji.com.tr/api/v1/health` 5 dakikada bir (ör. UptimeRobot) | Uyarı geliyor | ⬜ |
+| O4 | Geri yükleme tatbikatı: yedek ayrı klasöre açılır, sayım kontrolü (**canlı DB'ye değil**) | Başarılı | ⬜ |
 
 ### Faz 7 — Kapanış
 
 | # | Adım | Durum |
 |---|---|---|
-| C1 | Geçici sudo yetkisi kaldırılır (K1-a) | ⬜ |
+| C1 | `/home/gudeteknoloji/teklifpro_deploy` ve `/root/teklifpro_kurulum` temizlenir | ⬜ |
 | C2 | SSH şifresi değiştirilir (**siz**) | ⬜ |
-| C3 | Öneri: SSH'ta anahtar ile giriş. Şifreyle girişin kapatılması tüm hesapları etkiler, bu yüzden sunucu yöneticisiyle birlikte karar verilir. | ⬜ |
-| C4 | Bu belgede bütün durumlar güncellenir; sürüm ve tarih işlenir | ⬜ |
+| C3 | Öneri: SSH'ta anahtar ile giriş. Şifreyle girişin kapatılması tüm hesapları etkiler; yöneticiyle birlikte karar verilir. | ⬜ |
+| C4 | Bu belgede bütün durumlar güncellenir | ⬜ |
 
-## 4. Değişmez kurallar
+## 5. Değişmez kurallar
 
 - Mevcut sitelere, servislere, pm2 süreçlerine, docker'a, veritabanlarına ve
   `/opt/teklif_pro` klasörüne **dokunulmaz**, okunmaz.
-- Yalnız şu yollar oluşturulur: `/opt/teklifpro`, `/etc/teklifpro`,
-  `/var/lib/teklifpro`, `/var/log/teklifpro`, `teklifpro*` systemd birimleri
-  ve tek bir nginx site dosyası.
+- Yalnız şu yollar oluşturulur:
+  - `/opt/teklifpro`, `/etc/teklifpro`, `/var/lib/teklifpro`, `/var/log/teklifpro`;
+  - `teklifpro*` systemd birimleri;
+  - tek bir nginx site dosyası ve onun sertifikası.
 - Her nginx değişikliğinden önce `nginx -t` çalışır; hata varsa reload yapılmaz.
 - Uvicorn tek worker ile çalışır (SQLite).
 - Yıkıcı geri yükleme canlı DB'de denenmez.
+- Gerçek müşteri verisinin kopyaları iş bitince silinir.
