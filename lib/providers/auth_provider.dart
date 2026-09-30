@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/api_client.dart';
 import '../core/api_exception.dart';
 import '../core/browser_push_manager.dart';
 import '../core/storage.dart';
@@ -11,6 +12,27 @@ class AuthProvider extends ChangeNotifier {
   User? _user;
   bool _loading = false;
   String? _error;
+
+  AuthProvider() {
+    ApiClient.onUnauthorized = _sessionExpired;
+  }
+
+  /// Sunucu oturumu reddetti (401): token silinir, kullanıcı girişe döner.
+  void _sessionExpired() {
+    if (_user == null) return;
+    Storage.clear();
+    _user = null;
+    _error = 'Oturum süresi doldu. Lütfen yeniden giriş yapın.';
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (ApiClient.onUnauthorized == _sessionExpired) {
+      ApiClient.onUnauthorized = null;
+    }
+    super.dispose();
+  }
 
   User? get user => _user;
   bool get loading => _loading;
