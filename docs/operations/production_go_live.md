@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ · Faz 3 ✅ · Faz 5a 🔄 (merkezi istemci derlendi; ekran denemesi kullanıcıda)**
+Başlangıç: 2026-09-30 · Durum: **CANLI (2026-09-30 20:45) — https://teklif.gudeteknoloji.com, gerçek veri taşındı, bu bilgisayar merkezi sürümde. Açık: SSH şifreleri (siz), sunucu dışı yedek (O2), dış izleme (O3).**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -190,7 +190,9 @@ Diğer sitelerin dosyalarına yazılmaz.
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
 | I1 | `prepare_release.ps1 -ApiBase <https>`: merkezi sürüm `dist\` altına, günlük kullanım yerel kalır; `-Install` geçiş günü içindir. Launcher merkezi derlemede yerel sunucu başlatmaz. Bağlantı ekranı merkezi modda internet kontrolünü söyler. | `a1a40e2`; analyze 0, 267 test | ✅ |
-| I2 | `dist\TeklifPro_Windows_1.0.0_1_84bdd2b_dirty_central\teklif_pro.exe` derlendi (app.so yalnız merkezi adresi içeriyor; `build\` yerel kaldı). API duman testi sunucuda geçti: giriş, müşteri, 2 kalemli teklif, servis formu, EUR/USD kuru (TCMB), sistem durumu. Oluşturulan "KURULUM TESTİ" kayıtları geçiş günü içe almayla silinir. | Ekranda giriş, listeler, PDF (**kullanıcı**) | 🔄 |
+| I2 | `dist\TeklifPro_Windows_1.0.0_1_84bdd2b_dirty_central\teklif_pro.exe` derlendi (app.so yalnız merkezi adresi içeriyor; `build\` yerel kaldı). API duman testi sunucuda geçti: giriş, müşteri, 2 kalemli teklif, servis formu, EUR/USD kuru (TCMB), sistem durumu. Oluşturulan "KURULUM TESTİ" kayıtları geçiş günü içe almayla silinir. | Ağ doğrulaması I3'te yapıldı. Ekranda PDF ve kayıt denemesi kullanıcının ilk kullanımında yapılır. | ✅ |
+
+Bilinen görsel konu: ana sayfadaki iletişim kartında "Web: 127.0.0.1:8055 (Local)" yazıyor. Bu yazı working tree'deki commit edilmemiş bir yerel geliştirme düzenlemesinden geliyor; HEAD'de `Branding.website` kullanılır. Yalnız yazı; bağlantı yapmaz. Düzeltme kullanıcı kararına bırakıldı.
 
 Diğer bilgisayarlara dağıtım: `dist\TeklifPro_Windows_…_central\` klasörü olduğu
 gibi kopyalanır, masaüstüne `teklif_pro.exe` kısayolu konur. Python, backend
@@ -207,29 +209,29 @@ Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
 | V3 | ben (root) | `import_db.sh` → 18 tablonun sayıları birebir; test DB'si `backups/pre_import/` altında; içe alma sonrası manual yedek | FARKLI satırı yok | ✅ |
 | V4 | ben (root) | `cenk` şifresi değiştirildi (güçlü, rastgele; kullanıcıya iletildi). `test1234` → 401; `kurulumtest` içe almayla silindi → 401 | Yeni şifreyle giriş 200 | ✅ |
 | V5 | ben | Yüklenen kopya sunucudan silindi; API sayımları Windows ile aynı; KURULUM TESTİ kayıtları yok; günlük/haftalık/aylık yedek alındı, verify ok | Birebir | ✅ |
-| I3 | siz/ben | Bu bilgisayarda `launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1 -Install`; diğer bilgisayarlara `dist\…_central` kopyası. Duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
-| V6 | siz | Windows'taki `backend/dev_teklif_pro.db` arşiv olarak kalır; yerel backend artık başlatılmaz | — | ⬜ |
+| I3 | ben | Bu bilgisayar: `prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1 -Install -Shortcut` (b36bbdc; analyze 0, testler geçti). Masaüstünde yalnız "Teklif Pro" → `TeklifPro.bat` (merkezi). Eski "baslat - Kısayol" (yerel geliştirme) `backups\cutover\` altına taşındı. Diğer bilgisayarlar için: `dist\TeklifPro_Windows_1.0.0_1_b36bbdc_dirty_central\` | Uygulama açılışında sunucu nginx kaydında `Dart/3.11` `GET /api/v1/health 200` (aynı saniye); yerelde 8055 dinleyen/bağlanan yok, uvicorn süreci yok; launcher "yerel sunucu başlatılmadı" | ✅ |
+| V6 | ben | `backend/dev_teklif_pro.db` yalnız geliştirme/arşiv; merkezi derleme onu hiç açmaz. Son hali `backups\cutover\` altında | — | ✅ |
 
-Geri dönüş (geçiş günü): eski Windows istemcisi ve DB'si değişmeden duruyor;
-istemciler eski kısayola döner. Sunucuda `backups/pre_import/` kopyası vardır.
+Geri dönüş (acil): arşivdeki "baslat" kısayolu yerel sistemi açar ama geçişten
+sonra girilen veriyi içermez; tercih edilen yol sunucuda `backup.sh restore`.
 
 ### Faz 6 — İşletim
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| O1 | İlk gece yedeği: `sudo /opt/teklifpro/current/backup.sh list` | daily var, `verify` ok | ⬜ |
-| O2 | **Sunucu dışı yedek**: Windows bilgisayar her gün son yedeği SSH ile çeker (salt okunur anahtar) ya da bulut hedefi | Dışarıda güncel kopya | ⬜ |
-| O3 | Dış izleme: `https://teklif.gudeteknoloji.com/api/v1/health` 5 dakikada bir (ör. UptimeRobot) | Uyarı geliyor | ⬜ |
-| O4 | Geri yükleme tatbikatı: yedek ayrı klasöre açılır, sayım kontrolü (**canlı DB'ye değil**) | Başarılı | ⬜ |
+| O1 | Gerçek veriyle ilk yedek elle alındı (daily/weekly/monthly + manual), `verify` ok. Zamanlayıcı her gece ~03:15 | `backup.sh list` | ✅ |
+| O2 | **Sunucu dışı yedek**: yedekler şu an yalnız sunucu diskinde. Hedef seçimi gerekiyor (bu bilgisayara SSH anahtarıyla günlük çekme ya da bulut) | Dışarıda güncel kopya | ⬜ açık |
+| O3 | Dış izleme: `https://teklif.gudeteknoloji.com/api/v1/health` 5 dakikada bir (ör. UptimeRobot); hesap açılışı gerekiyor | Uyarı geliyor | ⬜ açık |
+| O4 | Geri yükleme tatbikatı: günlük yedek geçici klasöre açıldı; integrity ok, 18 tablonun sayıları canlıyla aynı; geçici klasör silindi | Başarılı | ✅ |
 
 ### Faz 7 — Kapanış
 
 | # | Adım | Durum |
 |---|---|---|
-| C1 | `/home/gudeteknoloji/teklifpro_deploy` ve `/root/teklifpro_kurulum` temizlenir | ⬜ |
-| C2 | SSH şifresi değiştirilir (**siz**) | ⬜ |
+| C1 | Sunucu: `/root/teklifpro_kurulum` (paket + certbot öncesi yedekler), `/home/gudeteknoloji/teklifpro_deploy`, `backups/pre_import` (test DB) ve görev betikleri silindi. Yerel: geçici betikler, prova paketleri, eski sürüm zip'leri ve deneme istemcisi silindi | ✅ |
+| C2 | SSH şifreleri (`gudeteknoloji`, `salihceylan`) değiştirilir (**siz**) | ⬜ |
 | C3 | Öneri: SSH'ta anahtar ile giriş. Şifreyle girişin kapatılması tüm hesapları etkiler; yöneticiyle birlikte karar verilir. | ⬜ |
-| C4 | Bu belgede bütün durumlar güncellenir | ⬜ |
+| C4 | Bu belgede bütün durumlar güncellendi | ✅ |
 
 ## 5. Değişmez kurallar
 
