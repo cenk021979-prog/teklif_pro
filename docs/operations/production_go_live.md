@@ -202,11 +202,11 @@ Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
 
 | # | Kim | Adım | Doğrulama | Durum |
 |---|---|---|---|---|
-| V1 | siz | Windows'ta Teklif Pro kapatılır (tüm bilgisayarlarda) | — | ⬜ |
-| V2 | ben | Windows DB'sinin tutarlı kopyası + `integrity_check` + sayımlar; sunucuya `0600` izniyle yükleme | Sayımlar not edilir | ⬜ |
-| V3 | yönetici | `sudo /opt/teklifpro/current/import_db.sh /home/gudeteknoloji/teklifpro_deploy/<dosya>.db` → `EVET` | "İÇE ALMA TAMAM", FARKLI satırı yok | ⬜ |
-| V4 | yönetici | **Zorunlu:** `sudo /opt/teklifpro/current/teklifpro-admin set-password --username cenk` | Windows'taki `cenk` hesabının şifresi zayıf ve biliniyor | ⬜ |
-| V5 | ben | Yüklenen kopya sunucudan silinir; API'den sayım kontrolü | Birebir | ⬜ |
+| V1 | siz | Windows'ta Teklif Pro kapalı (uygulama ve 8055 yok; açılışta başlatan görev yok) | 2026-09-30 20:40 | ✅ |
+| V2 | ben | Tutarlı kopya `backups\cutover	eklif_pro_windows_final_20260930_204046.db` (arşiv, gitignored), integrity ok, sha256 `155a53d4…`; sunucuya 0600 yüklendi, hash eşleşti | 6 müşteri, 653 ürün, 17 teklif, 156 kalem, 2 fatura, 2 servis, 1 kullanıcı | ✅ |
+| V3 | ben (root) | `import_db.sh` → 18 tablonun sayıları birebir; test DB'si `backups/pre_import/` altında; içe alma sonrası manual yedek | FARKLI satırı yok | ✅ |
+| V4 | ben (root) | `cenk` şifresi değiştirildi (güçlü, rastgele; kullanıcıya iletildi). `test1234` → 401; `kurulumtest` içe almayla silindi → 401 | Yeni şifreyle giriş 200 | ✅ |
+| V5 | ben | Yüklenen kopya sunucudan silindi; API sayımları Windows ile aynı; KURULUM TESTİ kayıtları yok; günlük/haftalık/aylık yedek alındı, verify ok | Birebir | ✅ |
 | I3 | siz/ben | Bu bilgisayarda `launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1 -Install`; diğer bilgisayarlara `dist\…_central` kopyası. Duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
 | V6 | siz | Windows'taki `backend/dev_teklif_pro.db` arşiv olarak kalır; yerel backend artık başlatılmaz | — | ⬜ |
 
