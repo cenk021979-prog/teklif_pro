@@ -13,6 +13,7 @@ def test_health_endpoint_is_available_under_versioned_api() -> None:
         "status": "ok",
         "service": "teklif-pro-api",
         "version": "0.1.0",
+        "environment": "development",
     }
 
 

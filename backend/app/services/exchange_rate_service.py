@@ -7,6 +7,7 @@ rate. All blocking download and lock work is dispatched to FastAPI's threadpool.
 from __future__ import annotations
 
 import json
+import os
 import math
 import threading
 import time
@@ -94,7 +95,12 @@ def _download_tcmb_xml() -> bytes:
     return content
 
 
-DEFAULT_CACHE_DIR = Path(__file__).resolve().parent.parent / "data"
+# Sunucuda uygulama klasörü salt okunurdur; önbellek TEKLIFPRO_CACHE_DIR ile
+# veri alanına alınır. Yerelde varsayılan eski yer (app/data).
+DEFAULT_CACHE_DIR = Path(
+    os.environ.get("TEKLIFPRO_CACHE_DIR")
+    or Path(__file__).resolve().parent.parent / "data"
+)
 DEFAULT_CACHE_FILE = DEFAULT_CACHE_DIR / "last_exchange_rates.json"
 
 

@@ -1,8 +1,9 @@
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .routers import auth_router, customers_router, products_router, quotes_router
+from .routers.auth import get_current_user
 from .routers.quick_quotes import router as quick_quotes_router
 from .routers.operations import router as operations_router
 from .routers.projects import router as projects_router
@@ -11,21 +12,46 @@ from .routers.exchange_rates import router as exchange_rates_router
 from .routers.accounting import router as accounting_router
 from .routers.system import router as system_router
 
+# Token olmadan erişilebilen tek uçlar: /health ve auth_router içindeki
+# /auth/login, /auth/logout (/auth/me kendi içinde token ister).
+PROTECTED_ROUTERS = (
+    customers_router,
+    products_router,
+    quotes_router,
+    quick_quotes_router,
+    operations_router,
+    projects_router,
+    quote_templates_router,
+    exchange_rates_router,
+    accounting_router,
+    system_router,
+)
+
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Sunucuda SECRET_KEY yoksa ya da zayıfsa açılmadan dur (açık hata).
+    settings.effective_secret_key()
+    development = settings.is_development
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
+        # Sunucuda API haritası herkese gösterilmez.
+        docs_url="/docs" if development else None,
+        redoc_url="/redoc" if development else None,
+        openapi_url="/openapi.json" if development else None,
     )
 
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    origins = settings.cors_origin_list
+    if origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            # Kimlik çerez değil Bearer başlığıyla taşınır.
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     router = APIRouter(prefix=settings.api_prefix)
 
@@ -35,19 +61,12 @@ def create_app() -> FastAPI:
             "status": "ok",
             "service": "teklif-pro-api",
             "version": settings.app_version,
+            "environment": settings.environment,
         }
 
     router.include_router(auth_router)
-    router.include_router(customers_router)
-    router.include_router(products_router)
-    router.include_router(quotes_router)
-    router.include_router(quick_quotes_router)
-    router.include_router(operations_router)
-    router.include_router(projects_router)
-    router.include_router(quote_templates_router)
-    router.include_router(exchange_rates_router)
-    router.include_router(accounting_router)
-    router.include_router(system_router)
+    for protected in PROTECTED_ROUTERS:
+        router.include_router(protected, dependencies=[Depends(get_current_user)])
     application.include_router(router)
     return application
 

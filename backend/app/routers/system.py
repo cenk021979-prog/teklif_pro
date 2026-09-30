@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app.config import get_settings
 from app.services import backup_service as backups
 
 router = APIRouter(prefix="/system", tags=["system"])
@@ -39,8 +40,17 @@ async def backup_now():
     return {**result, "status": await run_in_threadpool(backups.system_status)}
 
 
+def _local_only() -> None:
+    """Harici klasör seçimi yalnız yerel (Windows) kurulum içindir. Sunucuda
+    kimliği doğrulanmış bir kullanıcı bile sunucu diskinde rastgele bir yola
+    yazdıramamalı; sunucu yedeği yöneticinin backup.sh/timer düzenindedir."""
+    if not get_settings().is_development:
+        raise HTTPException(403, "Harici yedek ayarı sunucu kurulumunda kapalıdır.")
+
+
 @router.put("/external-backup")
 async def set_external_backup(payload: ExternalBackupSettings):
+    _local_only()
     if payload.enabled:
         if not (payload.path or "").strip():
             raise HTTPException(422, "Harici yedeği açmak için klasör seçin.")
@@ -53,6 +63,7 @@ async def set_external_backup(payload: ExternalBackupSettings):
 
 @router.post("/external-backup/test")
 async def test_external_backup(payload: ExternalTarget):
+    _local_only()
     return await run_in_threadpool(backups.check_external_target, payload.path)
 
 

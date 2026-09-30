@@ -3,7 +3,12 @@ import hmac
 import os
 import time
 
-SECRET_KEY = "local_dev_secret_key_teklif_pro_auth_token"
+from app.config import get_settings
+
+
+def _secret() -> bytes:
+    # Anahtar kaynak kodda değil ortamda (SECRET_KEY). Bkz. Settings.effective_secret_key.
+    return get_settings().effective_secret_key().encode("utf-8")
 
 def hash_password(password: str) -> str:
     """Hash a password using salted PBKDF2-HMAC-SHA256 (100,000 iterations)."""
@@ -26,11 +31,13 @@ def verify_password(password: str, stored_hash: str) -> bool:
     except Exception:
         return False
 
-def create_access_token(user_id: int, expires_in_seconds: int = 86400 * 30) -> str:
+def create_access_token(user_id: int, expires_in_seconds: int | None = None) -> str:
     """Generate a signed, tamper-proof access token for a user."""
+    if expires_in_seconds is None:
+        expires_in_seconds = get_settings().access_token_expire_minutes * 60
     expires_at = int(time.time()) + expires_in_seconds
     payload = f"{user_id}:{expires_at}"
-    sig = hmac.new(SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    sig = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{payload}:{sig}"
 
 def verify_access_token(token: str) -> int | None:
@@ -41,7 +48,7 @@ def verify_access_token(token: str) -> int | None:
             return None
         user_id_str, expires_at_str, sig = parts
         payload = f"{user_id_str}:{expires_at_str}"
-        expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+        expected_sig = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected_sig):
             return None
         if int(expires_at_str) < int(time.time()):

@@ -50,7 +50,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = BACKEND_DIR.parent
 DEFAULT_ROOT = REPO_DIR / "backups" / "auto"
-LOG_DIR = REPO_DIR / "logs"
+LOG_DIR = Path(os.environ.get("TEKLIFPRO_LOG_DIR") or REPO_DIR / "logs")
 RELEASE_DIR = REPO_DIR / "build" / "windows" / "x64" / "runner" / "Release"
 MARKER = ".teklifpro-backup-root"
 LOG_NAME = "backup_log.jsonl"
