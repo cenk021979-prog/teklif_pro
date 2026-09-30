@@ -16,26 +16,23 @@ def _isolated_teklifpro_config(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def _authenticated_api_tests(request, monkeypatch):
     """Veri uçları token ister (bkz. app.main.PROTECTED_ROUTERS). Uç davranışını
-    sınayan testler oturum açılmış sayılır: TestClient varsayılan olarak bir
-    Bearer başlığı gönderir ve bu başlık sahte kullanıcıya çözülür. Gerçek token
+    sınayan testlerde her TestClient'ın uygulamasında get_current_user sahte
+    kullanıcıyla değiştirilir. Böylece kimlik adımı hiçbir veritabanına
+    bağlanmaz (ne gerçek yerel DB'ye ne DATABASE_URL'siz ortamda). Gerçek token
     doğrulaması test_api_auth_required.py ve test_auth_api.py'de sınanır."""
     if request.module.__name__.rsplit(".", 1)[-1] in REAL_AUTH_MODULES:
         return
-    from app.routers import auth
-    from app.services.auth_service import AuthService
+    from app.routers.auth import get_current_user
 
-    monkeypatch.setattr(auth, "verify_access_token", lambda token: 1)
-
-    async def fake_get_by_id(self, user_id):
-        return SimpleNamespace(id=user_id, username="test", is_active=True)
-
-    monkeypatch.setattr(AuthService, "get_by_id", fake_get_by_id)
+    async def fake_user():
+        return SimpleNamespace(id=1, username="test", is_active=True)
 
     original_init = TestClient.__init__
 
-    def init_with_token(self, *args, **kwargs):
-        headers = dict(kwargs.pop("headers", None) or {})
-        headers.setdefault("Authorization", "Bearer test-token")
-        original_init(self, *args, headers=headers, **kwargs)
+    def init_authenticated(self, app, *args, **kwargs):
+        overrides = getattr(app, "dependency_overrides", None)
+        if overrides is not None:
+            overrides.setdefault(get_current_user, fake_user)
+        original_init(self, app, *args, **kwargs)
 
-    monkeypatch.setattr(TestClient, "__init__", init_with_token)
+    monkeypatch.setattr(TestClient, "__init__", init_authenticated)
