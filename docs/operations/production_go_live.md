@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Başlangıç: 2026-09-30 · Durum: **CANLI (2026-09-30 20:45) — https://teklif.gudeteknoloji.com, gerçek veri taşındı, bu bilgisayar merkezi sürümde. Açık: SSH şifreleri (siz), sunucu dışı yedek (O2), dış izleme (O3).**
+Başlangıç: 2026-09-30 · Durum: **CANLI (2026-09-30) — https://teklif.gudeteknoloji.com: web istemcisi kökte, API `/api/v1`; gerçek veri taşındı; tüm Flutter derlemeleri varsayılan olarak canlıya bağlanır. Açık: SSH şifreleri (siz), sunucu dışı yedek (O2), dış izleme (O3).**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -232,6 +232,23 @@ sonra girilen veriyi içermez; tercih edilen yol sunucuda `backup.sh restore`.
 | C2 | SSH şifreleri (`gudeteknoloji`, `salihceylan`) değiştirilir (**siz**) | ⬜ |
 | C3 | Öneri: SSH'ta anahtar ile giriş. Şifreyle girişin kapatılması tüm hesapları etkiler; yöneticiyle birlikte karar verilir. | ⬜ |
 | C4 | Bu belgede bütün durumlar güncellendi | ✅ |
+
+### Faz 8 — Tüm Flutter projesi canlıda (web istemcisi dahil)
+
+| # | Adım | Doğrulama | Durum |
+|---|---|---|---|
+| W1 | `lib/core/constants.dart`: varsayılan API canlı sunucu; web kendi kökenini (`/api/v1`) kullanır; yerel sunucu yalnız `--dart-define=API_BASE_URL=http://127.0.0.1:8055/api/v1` ile | `test/constants_test.dart` | ✅ |
+| W2 | Sunucuda karşılığı olmayan özellikler gizlendi ve rotaları yönlendiriliyor: kayıt, cihaz oturumu / karekod girişi, web push (`AppConstants` bayrakları) | `router_redirect_test`; web girişinde düğmeler yok | ✅ |
+| W3 | `web_dev_config.yaml`: `flutter run -d chrome` `/api/`'yi canlıya iletir (CORS değişmedi). **Geliştirmede yapılan kayıtlar canlı veriye yazılır.** | web-server oturumunda `/api/v1/health` → canlı 200 | ✅ |
+| W4 | Sunucu `f32b62a`'ya güncellendi (`update.sh`, pre_update DB kopyası); `install_web.sh` ile web `/opt/teklifpro/web/releases/<sürüm>`, `current` bağlantısı | Veri sayıları aynı | ✅ |
+| W5 | nginx `teklifpro` site dosyası: `location / { return 404; }` → web kökü (`try_files`, `no-cache`, nosniff, SAMEORIGIN, gzip, wasm türü). Önceki dosya kopyalanıp `nginx -t` sonrası reload edildi | Dışarıdan `/` 200 html, `main.dart.js` 200, `.wasm` `application/wasm`, API 200/401, `http` → 301; diğer projeler aynı | ✅ |
+| W6 | Headless Chrome ile `https://teklif.gudeteknoloji.com/#/login` açıldı | Giriş ekranı çizildi; kayıt/karekod yok | ✅ |
+| W7 | Windows istemcisi yeni kodla yeniden derlendi (`prepare_release.ps1 -Shortcut`, a70a8a4; analyze 0, testler geçti); dağıtım kopyası `dist\TeklifPro_Windows_1.0.0_1_a70a8a4_dirty_central\` | build_info central | ✅ |
+| W8 | Temizlik: sunucuda yüklenen paketler ve site dosyası kopyası silindi; `pre_update` DB kopyası ve önceki API sürümü (geri dönüş için) duruyor | — | ✅ |
+
+Web güncelleme: `backend\.venv\Scripts\python.exe deploy\build_web_bundle.py` →
+`dist\TeklifPro_Web_<sürüm>.zip` → sunucuya kopyala →
+`sudo /opt/teklifpro/current/install_web.sh <zip>`. API yeniden başlamaz.
 
 ## 5. Değişmez kurallar
 
