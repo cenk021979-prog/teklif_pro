@@ -66,6 +66,9 @@ sudo /opt/teklifpro/current/teklifpro-admin create --username cenk \
 
 Kontrol: `/opt/teklifpro/current/healthcheck.sh` → `OK`.
 
+Veritabanı **boş** başlar (ürün kataloğu, müşteri yok). Test verisi istemci
+üzerinden girilir; gerçek Windows verisi bu aşamada taşınmaz.
+
 ## 4. `.env`
 
 | Anahtar | Varsayılan | Not |
@@ -105,8 +108,13 @@ durum kodunu içerir. `/docs` ve `/openapi.json` bu ortamda kapalıdır.
 ## 7. Güncelleme ve geri dönüş
 
 ```bash
-sudo /opt/teklifpro/current/update.sh /tmp/TeklifPro_Server_<yeni>.zip
+cd /tmp && unzip -q TeklifPro_Server_<yeni>.zip
+sudo /tmp/TeklifPro_Server/update.sh /tmp/TeklifPro_Server_<yeni>.zip
 ```
+
+Yeni paketin **kendi** `update.sh`'ini çalıştırın: güncelleme mantığındaki
+düzeltmeler böylece hemen geçerli olur. (`/opt/teklifpro/current/update.sh`
+de çalışır ama çalışan sürümün, yani bir önceki paketin betiğidir.)
 
 Sıra: yeni sürüm klasörü + venv (eski sürüm çalışırken) → servis durur →
 DB kopyası (`backups/pre_update/`) + yedek → symlink → migration → başlat →
