@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ · Faz 3 ✅ (https://teklif.gudeteknoloji.com yayında, boş DB) — sırada Faz 5a**
+Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ · Faz 3 ✅ · Faz 5a 🔄 (merkezi istemci derlendi; ekran denemesi kullanıcıda)**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -143,7 +143,7 @@ sudo /opt/teklifpro/current/teklifpro-admin create --username kurulumtest \
 | S2 | Paket yükleme + hash | Eşleşiyor | ✅ |
 | S3–S4 | 2.1 + 2.2 | "KURULUM TAMAM" (2026-09-30, `1.0.0+1-d5aabc2`) | ✅ |
 | S5 | 2.3 | production, 401, `/docs` 404, izinler 0640/0750, ~59 MB | ✅ |
-| S6 | 2.4 geçici hesap | `teklifpro-admin list` | ⬜ |
+| S6 | 2.4 geçici hesap `kurulumtest` (yönetici açtı) | API girişi 200 | ✅ |
 
 Geri dönüş: `sudo /opt/teklifpro/current/uninstall.sh` servisi ve kodu kaldırır, veri kalır. Başka hiçbir şey değişmez.
 
@@ -190,7 +190,7 @@ Diğer sitelerin dosyalarına yazılmaz.
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
 | I1 | `prepare_release.ps1 -ApiBase <https>`: merkezi sürüm `dist\` altına, günlük kullanım yerel kalır; `-Install` geçiş günü içindir. Launcher merkezi derlemede yerel sunucu başlatmaz. Bağlantı ekranı merkezi modda internet kontrolünü söyler. | `a1a40e2`; analyze 0, 267 test | ✅ |
-| I2 | `launcher\prepare_release.ps1 -ApiBase https://teklif.gudeteknoloji.com/api/v1` → `dist\TeklifPro_Windows_…_central\teklif_pro.exe` geçici hesapla denenir | Giriş, listeler, PDF | ⬜ |
+| I2 | `dist\TeklifPro_Windows_1.0.0_1_84bdd2b_dirty_central	eklif_pro.exe` derlendi (app.so yalnız merkezi adresi içeriyor; `build\` yerel kaldı). API duman testi sunucuda geçti: giriş, müşteri, 2 kalemli teklif, servis formu, EUR/USD kuru (TCMB), sistem durumu. Oluşturulan "KURULUM TESTİ" kayıtları geçiş günü içe almayla silinir. | Ekranda giriş, listeler, PDF (**kullanıcı**) | 🔄 |
 
 Diğer bilgisayarlara dağıtım: `dist\TeklifPro_Windows_…_central\` klasörü olduğu
 gibi kopyalanır, masaüstüne `teklif_pro.exe` kısayolu konur. Python, backend
