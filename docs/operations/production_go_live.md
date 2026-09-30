@@ -1,6 +1,6 @@
 # Teklif Pro — Canlıya Alma Planı (Sunucu)
 
-Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ — Faz 3 (nginx + sertifika) onay bekliyor**
+Başlangıç: 2026-09-30 · Durum: **Faz 2 ✅ · Faz 3 ✅ (https://teklif.gudeteknoloji.com yayında, boş DB) — sırada Faz 5a**
 
 Bu belge Teklif Pro API'sinin şirket sunucusunda gerçek kullanıma açılma
 adımlarını ve her adımın durumunu tutar. Şifre, token, SECRET_KEY ve SSH
@@ -171,10 +171,10 @@ sudo nginx -t && sudo certbot certificates --cert-name teklifpro
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
 | Y1 | DNS A kaydı | Google/Cloudflare/sunucu → `178.210.161.55` | ✅ |
-| Y2 | Site dosyası + `nginx -t` + reload | OK | ⬜ |
-| Y3 | certbot (yalnız bu ad) | Sertifika listede | ⬜ |
-| Y4 | Dış test (**ben**): health 200, veri ucu 401, `/docs` 404, `http://` → 301, hız sınırı. Sunulan sertifika `CN=teklif.gudeteknoloji.com` olmalı, `api.` olmamalı. | curl + sertifika | ⬜ |
-| Y5 | Diğer siteler ön durumla aynı, yeni dış port yok (**ben**) | Karşılaştırma | ⬜ |
+| Y2 | Site dosyası `teklifpro` + `nginx -t` + reload (yönetici, 2026-09-30 17:24 UTC; önce `/etc/nginx` ve `/etc/letsencrypt` yedeği `/root/teklifpro_kurulum/`) | OK | ✅ |
+| Y3 | certbot `--cert-name teklifpro` | Let's Encrypt, `CN=teklif.gudeteknoloji.com`, bitiş 2026-12-29, otomatik yenileme | ✅ |
+| Y4 | Dış test (tam TLS doğrulamalı): health 200 `production`, veri ucu 401, `/docs` `/openapi.json` `/` 404, `http://` → 301 https, giriş 6 denemeden sonra 429. Sertifika `CN=teklif.gudeteknoloji.com`; `api.` kendi sertifikasını sunmaya devam ediyor | Hepsi beklenen | ✅ |
+| Y5 | Diğer siteler ön durumla aynı, yeni dış port yok | pm2, docker, portlar, 7 sitenin kodları aynı; fark yalnız `teklifpro*` | ✅ |
 
 Geri dönüş:
 
