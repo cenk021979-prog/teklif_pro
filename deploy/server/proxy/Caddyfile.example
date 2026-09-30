@@ -1,0 +1,15 @@
+# Teklif Pro — ÖRNEK Caddy bloğu (TEST / PILOT).
+# install.sh bu dosyayı hiçbir yere kopyalamaz; mevcut Caddyfile'ınıza ekleyin.
+# Caddy sertifikayı kendisi alır ve yeniler.
+
+teklif-test.example.com {
+    request_body {
+        max_size 25MB
+    }
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8055
+    }
+    handle {
+        respond 404
+    }
+}

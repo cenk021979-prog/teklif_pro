@@ -672,7 +672,10 @@ def append_feedback(screen: str, text: str, app_version: str | None) -> Path:
 
 
 # ----------------------------------------------------------------- restore
-def backend_running(port: int = 8055) -> bool:
+def backend_running(port: int | None = None) -> bool:
+    # Sunucuda port TEKLIFPRO_PORT ile değişebilir; 8055'i başka bir uygulama
+    # kullanıyorsa geri yükleme yanlışlıkla reddedilmesin.
+    port = port or int(os.environ.get("TEKLIFPRO_PORT") or 8055)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.3)
         return sock.connect_ex(("127.0.0.1", port)) == 0
@@ -682,7 +685,7 @@ def restore(root: Path, backup: Path, db_path: Path, *, check_running: bool = Tr
     """Yerel .db.gz ya da harici snapshot klasörü (manifest doğrulanarak) geri yüklenir."""
     ensure_root(root)
     if check_running and backend_running():
-        raise SystemExit("Backend çalışıyor (127.0.0.1:8055). Önce uygulamayı ve sunucuyu kapatın.")
+        raise SystemExit("Backend çalışıyor. Önce uygulamayı ve sunucuyu kapatın.")
     if backup.is_dir():
         check = verify_external_snapshot(backup)
         if not check["ok"]:

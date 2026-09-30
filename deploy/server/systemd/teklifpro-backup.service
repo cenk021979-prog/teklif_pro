@@ -1,0 +1,16 @@
+[Unit]
+Description=Teklif Pro SQLite yedegi (gunluk/haftalik/aylik)
+
+[Service]
+Type=oneshot
+User=teklifpro
+Group=teklifpro
+EnvironmentFile=/etc/teklifpro/teklifpro.env
+WorkingDirectory=/opt/teklifpro/current/backend
+ExecStart=/opt/teklifpro/current/venv/bin/python tools/backup.py run --no-external
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/teklifpro /var/log/teklifpro

@@ -1,0 +1,8 @@
+# Teklif Pro sunucu çalışma bağımlılıkları (backend/requirements.txt'ten;
+# SQLite sürücüsü eklendi, bu sürümde kullanılmayan PostgreSQL sürücüsü çıkarıldı).
+fastapi==0.117.1
+uvicorn[standard]==0.36.0
+sqlalchemy==2.0.43
+alembic==1.16.5
+pydantic-settings==2.10.1
+aiosqlite==0.21.0

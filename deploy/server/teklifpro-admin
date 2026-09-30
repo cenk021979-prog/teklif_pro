@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Teklif Pro — kullanıcı yönetimi (sunucuda kayıt ucu yoktur).
+#   sudo /opt/teklifpro/current/teklifpro-admin create --username cenk --email cenk@firma.com --full-name "Cenk"
+#   sudo /opt/teklifpro/current/teklifpro-admin set-password --username cenk
+#   sudo /opt/teklifpro/current/teklifpro-admin deactivate --username cenk
+#   sudo /opt/teklifpro/current/teklifpro-admin list
+# Şifre görünmeyen istemle sorulur; komut satırına ve kayıtlara yazılmaz.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/common.sh
+. "$HERE/lib/common.sh"
+require_root "$@"
+RELEASE="$(readlink -f "$CURRENT_LINK")"
+exec systemd-run --quiet --wait --pty --collect \
+  --uid="$SERVICE_USER" --gid="$SERVICE_USER" \
+  -p EnvironmentFile="$ENV_FILE" \
+  -p WorkingDirectory="$RELEASE/backend" \
+  "$RELEASE/venv/bin/python" tools/create_user.py "$@"

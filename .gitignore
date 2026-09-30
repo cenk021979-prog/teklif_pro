@@ -60,3 +60,6 @@ backend/tools/main_dart_js.txt
 
 # Launcher logs (TP-019L)
 /logs/
+
+# Sunucu paketi çıktısı (deploy/build_server_zip.py)
+/dist/

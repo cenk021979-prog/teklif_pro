@@ -1,0 +1,35 @@
+[Unit]
+Description=Teklif Pro API (TEST / PILOT)
+Documentation=file:///opt/teklifpro/current/README_SERVER.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=teklifpro
+Group=teklifpro
+EnvironmentFile=/etc/teklifpro/teklifpro.env
+EnvironmentFile=-/opt/teklifpro/current/VERSION.env
+WorkingDirectory=/opt/teklifpro/current/backend
+# Yalnız yerel arayüz; dışarıya reverse proxy açar.
+ExecStart=/opt/teklifpro/current/venv/bin/uvicorn app.main:app \
+  --host ${TEKLIFPRO_HOST} --port ${TEKLIFPRO_PORT} \
+  --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-server-header
+Restart=on-failure
+RestartSec=5
+
+# Sınırlama: yalnız kendi veri ve kayıt klasörüne yazabilir.
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/teklifpro /var/log/teklifpro
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
