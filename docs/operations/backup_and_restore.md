@@ -19,7 +19,7 @@ backend\.venv\Scripts\python.exe backend\tools\backup.py list
 
 ## Nereye, ne kadar süre?
 
-Kök: `E:\teklif_pro\backups\auto\` (değiştirmek için `TEKLIFPRO_BACKUP_DIR`).
+Kök: `C:\teklif_pro\backups\auto\` (değiştirmek için `TEKLIFPRO_BACKUP_DIR`).
 Git bu klasörü yok sayar (`.gitignore: /backups/`).
 
 | Klasör | İçerik | Saklanan |

@@ -44,7 +44,7 @@ yereldir ve internet gerektirmez.
 | Release derlemesi yok | "Release derlemesi bulunamadı" | `launcher\build_release.ps1` |
 | Uygulama açıkken sunucu düşerse | uygulamada "Sunucuya ulaşılamıyor" ekranı, 4 sn'de bir kendiliğinden dener | `logs\backend.err.log` |
 
-Kayıtlar: `E:\teklif_pro\logs\` (`launcher.log`, `backend.out.log`,
+Kayıtlar: `C:\teklif_pro\logs\` (`launcher.log`, `backend.out.log`,
 `backend.err.log`; 5 MB'ı geçen dosya `.1` olarak döndürülür). Git bu klasörü
 yok sayar.
 
