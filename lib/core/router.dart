@@ -30,6 +30,7 @@ import '../screens/invoices/invoice_form_screen.dart';
 import '../screens/projects/projects_screen.dart';
 import '../screens/accounting/accounting_screen.dart';
 import '../screens/quotes/quote_comparison_screen.dart';
+import '../screens/system/system_status_screen.dart';
 
 /// Oturuma göre yönlendirme. Oturum açıksa tanıtım sayfası ve giriş
 /// ekranları atlanır: program açılır → panel → tek tık ile teklif.
@@ -124,6 +125,7 @@ GoRouter buildRouter(BuildContext context) {
       GoRoute(path: '/quotes', builder: (_, _) => const QuotesScreen()),
       GoRoute(path: '/projects', builder: (_, _) => const ProjectsScreen()),
       GoRoute(path: '/accounting', builder: (_, _) => const AccountingScreen()),
+      GoRoute(path: '/system', builder: (_, _) => const SystemStatusScreen()),
       GoRoute(
         path: '/quotes/compare',
         builder: (_, _) => const QuoteComparisonScreen(),

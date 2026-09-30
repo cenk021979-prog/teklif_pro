@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_theme.dart';
 import '../../core/branding.dart';
 import '../../providers/auth_provider.dart';
+import 'feedback_dialog.dart';
 
 class AppDrawer extends StatelessWidget {
   final String currentRoute;
@@ -150,6 +151,20 @@ class AppDrawer extends StatelessWidget {
                   route: '/notifications',
                   currentRoute: currentRoute,
                 ),
+                _DrawerItem(
+                  icon: Icons.health_and_safety_outlined,
+                  label: 'Yedek & Sistem',
+                  route: '/system',
+                  currentRoute: currentRoute,
+                ),
+                _DrawerItem(
+                  icon: Icons.rate_review_outlined,
+                  label: 'Geri Bildirim Notu',
+                  route: '',
+                  currentRoute: currentRoute,
+                  onSelected: (ctx) =>
+                      showFeedbackDialog(ctx, screen: currentRoute),
+                ),
               ],
             ),
           ),
@@ -219,16 +234,20 @@ class _DrawerItem extends StatelessWidget {
   final String route;
   final String currentRoute;
 
+  /// Rota yerine bir işlem (ör. diyalog) açan girişler için.
+  final void Function(BuildContext context)? onSelected;
+
   const _DrawerItem({
     required this.icon,
     required this.label,
     required this.route,
     required this.currentRoute,
+    this.onSelected,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isActive = currentRoute == route;
+    final isActive = onSelected == null && currentRoute == route;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
@@ -262,8 +281,12 @@ class _DrawerItem extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         dense: true,
         onTap: () {
+          // Çekmece kapanınca bu context ölür; diyalog Scaffold'un üstünden açılır.
+          final host = Scaffold.maybeOf(context)?.context ?? context;
           Navigator.pop(context);
-          if (!isActive) {
+          if (onSelected != null) {
+            onSelected!(host);
+          } else if (!isActive) {
             context.go(route);
           }
         },
