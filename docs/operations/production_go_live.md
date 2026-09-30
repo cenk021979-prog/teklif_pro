@@ -190,7 +190,7 @@ Diğer sitelerin dosyalarına yazılmaz.
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
 | I1 | `prepare_release.ps1 -ApiBase <https>`: merkezi sürüm `dist\` altına, günlük kullanım yerel kalır; `-Install` geçiş günü içindir. Launcher merkezi derlemede yerel sunucu başlatmaz. Bağlantı ekranı merkezi modda internet kontrolünü söyler. | `a1a40e2`; analyze 0, 267 test | ✅ |
-| I2 | `dist\TeklifPro_Windows_1.0.0_1_84bdd2b_dirty_central	eklif_pro.exe` derlendi (app.so yalnız merkezi adresi içeriyor; `build\` yerel kaldı). API duman testi sunucuda geçti: giriş, müşteri, 2 kalemli teklif, servis formu, EUR/USD kuru (TCMB), sistem durumu. Oluşturulan "KURULUM TESTİ" kayıtları geçiş günü içe almayla silinir. | Ekranda giriş, listeler, PDF (**kullanıcı**) | 🔄 |
+| I2 | `dist\TeklifPro_Windows_1.0.0_1_84bdd2b_dirty_central\teklif_pro.exe` derlendi (app.so yalnız merkezi adresi içeriyor; `build\` yerel kaldı). API duman testi sunucuda geçti: giriş, müşteri, 2 kalemli teklif, servis formu, EUR/USD kuru (TCMB), sistem durumu. Oluşturulan "KURULUM TESTİ" kayıtları geçiş günü içe almayla silinir. | Ekranda giriş, listeler, PDF (**kullanıcı**) | 🔄 |
 
 Diğer bilgisayarlara dağıtım: `dist\TeklifPro_Windows_…_central\` klasörü olduğu
 gibi kopyalanır, masaüstüne `teklif_pro.exe` kısayolu konur. Python, backend
