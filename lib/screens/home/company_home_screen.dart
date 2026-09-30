@@ -217,49 +217,61 @@ class _LandingHeader extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const _CompanyMark(),
+                // Telefonda şirket adı kısalır; Giriş/menü düğmeleri tam görünür.
+                if (compact)
+                  const Flexible(child: _CompanyMark(shrinkText: true))
+                else
+                  const _CompanyMark(),
                 if (!compact)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final item in navItems)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: TextButton(
-                            onPressed: () => onNavTap(item.key),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.textDark,
-                              textStyle: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
+                  // Başlık en fazla 1200 px; bağlantılar + Giriş sığmazsa
+                  // taşmak yerine biraz küçülür.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final item in navItems)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: TextButton(
+                                onPressed: () => onNavTap(item.key),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppTheme.textDark,
+                                  textStyle: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                child: Text(item.label),
                               ),
                             ),
-                            child: Text(item.label),
+                          const SizedBox(width: 16),
+                          ElevatedButton.icon(
+                            onPressed: onLoginTap,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 2,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            icon: const Icon(Icons.login_rounded, size: 18),
+                            label: const Text('Giriş'),
                           ),
-                        ),
-                      const SizedBox(width: 16),
-                      ElevatedButton.icon(
-                        onPressed: onLoginTap,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.white,
-                          elevation: 2,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 22,
-                            vertical: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        icon: const Icon(Icons.login_rounded, size: 18),
-                        label: const Text('Giriş'),
+                        ],
                       ),
-                    ],
+                    ),
                   )
                 else
                   Row(
@@ -327,12 +339,15 @@ class _HeroSection extends StatelessWidget {
             children: [
               Icon(Icons.security_outlined, size: 16, color: Colors.white),
               SizedBox(width: 8),
-              Text(
-                'Zayıf Akım ve Güvenlik Teknolojileri Entegratörü',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              // Telefonda sığmazsa ikinci satıra geçer.
+              Flexible(
+                child: Text(
+                  'Zayıf Akım ve Güvenlik Teknolojileri Entegratörü',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -1072,10 +1087,41 @@ class _Footer extends StatelessWidget {
 class _CompanyMark extends StatelessWidget {
   final bool large;
 
-  const _CompanyMark({this.large = false});
+  /// true: dar alanda ad ve slogan "…" ile kısalır. Yalnız genişliği sınırlı
+  /// bir yerde (ör. Flexible içinde) kullanılır.
+  final bool shrinkText;
+
+  const _CompanyMark({this.large = false, this.shrinkText = false});
 
   @override
   Widget build(BuildContext context) {
+    final texts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          Branding.companyName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.textDark,
+            letterSpacing: -0.2,
+          ),
+        ),
+        Text(
+          Branding.companyTagline,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppTheme.textMedium,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1091,33 +1137,7 @@ class _CompanyMark extends StatelessWidget {
           child: Image.asset(Branding.logoWideAsset, fit: BoxFit.contain),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              Branding.companyName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textDark,
-                letterSpacing: -0.2,
-              ),
-            ),
-            Text(
-              Branding.companyTagline,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textMedium,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
+        if (shrinkText) Flexible(child: texts) else texts,
       ],
     );
   }
@@ -1164,13 +1184,19 @@ class _HeroVisual extends StatelessWidget {
                   ],
                 ),
               ),
-              const Spacer(),
-              const Text(
-                'Saha Sistem Mimarisi',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 12),
+              // Dar ekranda "…" ile kısalır.
+              const Expanded(
+                child: Text(
+                  'Saha Sistem Mimarisi',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
