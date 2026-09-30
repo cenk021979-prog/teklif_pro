@@ -48,7 +48,7 @@ Gözlemler (bizim değil, **dokunulmadı**):
 
 `teklif.gudeteknoloji.com` bu sunucuya geliyor (kanıt):
 - Yerel makineden atılan benzersiz deneme istekleri bu sunucunun `/var/log/nginx/access.log` kaydında göründü.
-- HTTPS'te şu an bu ada ait sertifika yok. İstek ilk sunucu bloğuna düşüyor: `api.gudeteknoloji.com.tr` sertifikası sunuluyor ve istek kapı kontrol uygulamasına gidiyor.
+- HTTPS'te şu an bu ada ait sertifika yok. nginx isteği kendiliğinden ilk sunucu bloğuna düşürüyor: `api.gudeteknoloji.com.tr` sertifikası sunuluyor ve istek kapı kontrol uygulamasına gidiyor. Bu, nginx'in varsayılan davranışı; Teklif Pro'nun kullandığı bir şey **değil**. Faz 3'te `teklif.gudeteknoloji.com`'un kendi 443 bloğu ve sertifikası eklenince bu düşme biter.
 - Bu yüzden Faz 3'teki sertifika **zorunlu**.
 
 ## 2. Kararlar
@@ -173,7 +173,7 @@ sudo nginx -t && sudo certbot certificates --cert-name teklifpro
 | Y1 | DNS A kaydı | Google/Cloudflare/sunucu → `178.210.161.55` | ✅ |
 | Y2 | Site dosyası + `nginx -t` + reload | OK | ⬜ |
 | Y3 | certbot (yalnız bu ad) | Sertifika listede | ⬜ |
-| Y4 | Dış test (**ben**): health 200, veri ucu 401, `/docs` 404, `http://` → 301, hız sınırı | curl | ⬜ |
+| Y4 | Dış test (**ben**): health 200, veri ucu 401, `/docs` 404, `http://` → 301, hız sınırı. Sunulan sertifika `CN=teklif.gudeteknoloji.com` olmalı, `api.` olmamalı. | curl + sertifika | ⬜ |
 | Y5 | Diğer siteler ön durumla aynı, yeni dış port yok (**ben**) | Karşılaştırma | ⬜ |
 
 Geri dönüş:
@@ -235,6 +235,10 @@ istemciler eski kısayola döner. Sunucuda `backups/pre_import/` kopyası vardı
 
 - Mevcut sitelere, servislere, pm2 süreçlerine, docker'a, veritabanlarına ve
   `/opt/teklif_pro` klasörüne **dokunulmaz**, okunmaz.
+- **`api.gudeteknoloji.com.tr` Teklif Pro için hiçbir şekilde kullanılmaz.**
+  Adresi, sertifikası, nginx bloğu ve arkasındaki uygulama (kapı kontrol, 8080)
+  kapsam dışıdır. Teklif Pro yalnız `teklif.gudeteknoloji.com` + kendi
+  `teklifpro` site dosyası + kendi `teklifpro` sertifikası ile yayınlanır.
 - Yalnız şu yollar oluşturulur:
   - `/opt/teklifpro`, `/etc/teklifpro`, `/var/lib/teklifpro`, `/var/log/teklifpro`;
   - `teklifpro*` systemd birimleri;
