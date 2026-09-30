@@ -39,7 +39,8 @@ chown -R root:root "$DEST"
 find "$DEST" -type d -exec chmod 0755 {} +
 find "$DEST" -type f -exec chmod 0644 {} +
 
-OLD="$(readlink -f "$WEB_CURRENT" 2>/dev/null || true)"
+OLD=""
+[ -L "$WEB_CURRENT" ] && OLD="$(readlink -f "$WEB_CURRENT")"
 ln -sfn "$DEST" "$WEB_CURRENT.new"
 mv -Tf "$WEB_CURRENT.new" "$WEB_CURRENT"
 log "Web istemcisi: $VERSION → $WEB_CURRENT"
