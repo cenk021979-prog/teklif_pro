@@ -167,8 +167,12 @@ Diğer sitelerin dosyalarına yazılmaz.
 
 | # | Adım | Doğrulama | Durum |
 |---|---|---|---|
-| I1 | `prepare_release.ps1`'e merkezi adres parametresi; launcher'a "merkezi mod" (yerel backend başlatmaz) | Flutter testleri + analyze 0 | ⬜ |
-| I2 | `API_BASE_URL=https://teklifpro.gudeteknoloji.com.tr/api/v1` ile Windows sürümü | Geçici hesapla giriş, listeler, PDF | ⬜ |
+| I1 | `prepare_release.ps1 -ApiBase <https>`: merkezi sürüm `dist\` altına, günlük kullanım yerel kalır; `-Install` geçiş günü içindir. Launcher merkezi derlemede yerel sunucu başlatmaz. Bağlantı ekranı merkezi modda internet kontrolünü söyler. | `a1a40e2`; analyze 0, 267 test | ✅ |
+| I2 | `launcher\prepare_release.ps1 -ApiBase https://teklifpro.gudeteknoloji.com.tr/api/v1` → `dist\TeklifPro_Windows_…_central\teklif_pro.exe` geçici hesapla denenir | Giriş, listeler, PDF | ⬜ |
+
+Diğer bilgisayarlara dağıtım: `dist\TeklifPro_Windows_…_central\` klasörü olduğu
+gibi kopyalanır, masaüstüne `teklif_pro.exe` kısayolu konur. Python, backend
+ya da `TeklifPro.bat` gerekmez.
 
 ### GEÇİŞ GÜNÜ — Faz 4 (veri) + Faz 5b (istemciler)
 
@@ -181,7 +185,7 @@ Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
 | V3 | yönetici | `sudo /opt/teklifpro/current/import_db.sh /home/gudeteknoloji/teklifpro_deploy/<dosya>.db` → `EVET` | "İÇE ALMA TAMAM", FARKLI satırı yok | ⬜ |
 | V4 | yönetici | **Zorunlu:** `sudo /opt/teklifpro/current/teklifpro-admin set-password --username cenk` | Windows'taki `cenk` hesabının şifresi zayıf ve biliniyor | ⬜ |
 | V5 | ben | Yüklenen kopya sunucudan silinir; API'den sayım kontrolü | Birebir | ⬜ |
-| I3 | siz/ben | Yeni istemci kurulur, eski kısayol kaldırılır; duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
+| I3 | siz/ben | Bu bilgisayarda `launcher\prepare_release.ps1 -ApiBase https://teklifpro.gudeteknoloji.com.tr/api/v1 -Install`; diğer bilgisayarlara `dist\…_central` kopyası. Duman testi: giriş, müşteri, teklif, PDF, servis formu | Kontrol listesi | ⬜ |
 | V6 | siz | Windows'taki `backend/dev_teklif_pro.db` arşiv olarak kalır; yerel backend artık başlatılmaz | — | ⬜ |
 
 Geri dönüş (geçiş günü): eski Windows istemcisi ve DB'si değişmeden duruyor;
