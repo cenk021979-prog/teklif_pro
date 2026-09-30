@@ -203,7 +203,7 @@ Süre: ~30 dakika. Bu sürede Windows'ta veri girilmez.
 | # | Kim | Adım | Doğrulama | Durum |
 |---|---|---|---|---|
 | V1 | siz | Windows'ta Teklif Pro kapalı (uygulama ve 8055 yok; açılışta başlatan görev yok) | 2026-09-30 20:40 | ✅ |
-| V2 | ben | Tutarlı kopya `backups\cutover	eklif_pro_windows_final_20260930_204046.db` (arşiv, gitignored), integrity ok, sha256 `155a53d4…`; sunucuya 0600 yüklendi, hash eşleşti | 6 müşteri, 653 ürün, 17 teklif, 156 kalem, 2 fatura, 2 servis, 1 kullanıcı | ✅ |
+| V2 | ben | Tutarlı kopya `backups\cutover\teklif_pro_windows_final_20260930_204046.db` (arşiv, gitignored), integrity ok, sha256 `155a53d4…`; sunucuya 0600 yüklendi, hash eşleşti | 6 müşteri, 653 ürün, 17 teklif, 156 kalem, 2 fatura, 2 servis, 1 kullanıcı | ✅ |
 | V3 | ben (root) | `import_db.sh` → 18 tablonun sayıları birebir; test DB'si `backups/pre_import/` altında; içe alma sonrası manual yedek | FARKLI satırı yok | ✅ |
 | V4 | ben (root) | `cenk` şifresi değiştirildi (güçlü, rastgele; kullanıcıya iletildi). `test1234` → 401; `kurulumtest` içe almayla silindi → 401 | Yeni şifreyle giriş 200 | ✅ |
 | V5 | ben | Yüklenen kopya sunucudan silindi; API sayımları Windows ile aynı; KURULUM TESTİ kayıtları yok; günlük/haftalık/aylık yedek alındı, verify ok | Birebir | ✅ |
