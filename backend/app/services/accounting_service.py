@@ -23,7 +23,8 @@ async def list_services(session: AsyncSession):
         visit_id=v.id, service_code=v.service_code, customer_id=v.customer_id,
         customer_name=v.customer_company_name or f"Müşteri #{v.customer_id}",
         charge_type=v.charge_type, grand_total_usd=float(v.grand_total_usd), grand_total=float(v.grand_total),
-        has_exchange_rate=bool(v.exchange_rate and v.exchange_rate > 0),
+        # v2: kurlar kayıtta doğrulandı ve kalemlerde saklı; TL kalemde kur gerekmez.
+        has_exchange_rate=bool(v.pricing_version == 2 or (v.exchange_rate and v.exchange_rate > 0)),
         completed_date=v.actual_date or v.scheduled_date,
         approval=ApprovalResponse.model_validate(approvals[v.id]) if v.id in approvals else None,
     ) for v in visits]
@@ -49,7 +50,10 @@ async def approve_service(session: AsyncSession, visit_id: int, payload: Approva
     if payload.currency != "TRY":
         raise HTTPException(422, "Servis cari kaydı yalnız TL final servis bedeliyle yapılır.")
     amount = Decimal(0)
-    if visit.charge_type == "paid":
+    if visit.pricing_version == 2:
+        # TP-021: kesinleşmiş final TL; ücretsiz serviste de malzeme bedeli olabilir.
+        amount = visit.grand_total
+    elif visit.charge_type == "paid":
         if not visit.exchange_rate or visit.exchange_rate <= 0:
             raise HTTPException(409, "Servis bedeli için serviste kayıtlı geçerli USD/TRY kuru bulunmalıdır.")
         amount = visit.grand_total

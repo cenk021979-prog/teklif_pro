@@ -1,0 +1,48 @@
+# TP-021…025 — Servis formu, fotoğraf, belge taslağı, onaylı muhasebe/stok, düzeltme kitaplığı
+
+Başlangıç: 05.10.2026 · Kök `C:\teklif_pro` · Başlangıç HEAD `7ccb9d0` (main).
+Uygulayan: Claude (ana geliştirici). Bağımsız Polaris kabulü **yapılmadı**.
+Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, ücretli servis.
+
+## Kullanıcı kararları (05.10.2026)
+
+| Konu | Karar |
+|---|---|
+| Servis ve malzeme indirimi | Yüzde (%), 0–100 |
+| Standart servis bedeli | 2.500 TL başlangıç, **KDV hariç**; ayarlardan değişir. KDV eklenir, ödenecek toplam **en yakın 50 TL** (mevcut TP-019D kuralı korunur) |
+| Stok | Servis malzemesi şimdilik stoktan **düşmez**; yalnız onaylı alış faturası stok girişi yazar |
+| Kaydedilen servis | **Tamamlandı**; gerçekleşme zamanı ve teknisyen sunucuda, giriş yapan kullanıcıdan |
+
+## Aşamalar ve durum
+
+| Aşama | İçerik | Durum |
+|---|---|---|
+| A — TP-021 | Servis fiyatlandırma v2 (TL işçilik, kalem para birimi + kur snapshot, %indirimler, ücretsiz = işçilik 0), ayarlar tablosu, servis malzemesi sınıfı, teknisyen/zaman sunucuda; sade mobil form | ✅ migration 0015; backend 467 + yerel-DB testleri kopyada 7/7; Flutter 286, analyze 0 |
+| B — TP-022 | Servis fotoğrafları: kamera/galeri, açıklama, kayıt öncesi kaldırma, yükleme durumu; dosya arşivde, DB'de ilişki + metadata | ⬜ |
+| C — TP-023 | Fiş/fatura belgesinden düzenlenebilir taslak: fotoğraf/galeri/PDF, metinli PDF okuma, taranmış belge = elle giriş, belirsiz alan işareti | ⬜ |
+| D — TP-024 | Kullanıcı onayından sonra gelen fatura + kalemler + stok girişi tek işlemde; mükerrer koruma; alış maliyeti satış fiyatını değiştirmez | ⬜ |
+| E — TP-025 | Düzeltme kitaplığı: ilk okuma ↔ onaylı sonuç, tedarikçi bazlı eşleştirme/birim kuralları, öneri ≠ otomatik onay | ⬜ |
+| F — Astra | Oda: görev durumları (kayıt/gönderim/okuma/başlama/teslim/kabul), ajan kartında dinamik durum, gerçek token verisi | ⬜ |
+
+## Teknik kararlar
+
+- Eski servisler `pricing_version=1` olarak aynen hesaplanır; yeni form `pricing_version=2` yazar.
+- Fiyat v2:
+  - satır TL = tam(miktar × tam(birim net TL));
+  - malzeme indirimi % ara toplama bir kez uygulanır;
+  - işçilik indirimi % yalnız işçiliğe uygulanır;
+  - KDV tam liraya yuvarlanır;
+  - final en yakın 50 TL (25 yukarı).
+- TL kaleme kur uygulanmaz. USD/EUR kalemde kayıt anındaki kur ve TL karşılığı saklanır. Kur yoksa 422; uydurma kur üretilmez.
+- Yükleme JSON+base64 ile yapılır (yeni sunucu paketi yok).
+- Metinli PDF `pypdf` (BSD) ile okunur. Taranmış belge ve fotoğraf için ücretsiz yerel OCR motoru yok → elle düzeltme akışı. Ücretli OCR bağlanmaz.
+- Flutter: `image_picker`, `file_selector` (resmi, BSD, ücretsiz).
+- Dosyalar uygulama dışı arşivde tutulur (`TEKLIFPRO_PHOTO_DIR` / `TEKLIFPRO_DOCUMENT_DIR`, varsayılan veri klasörü). DB'de yalnız ilişki ve metadata; BLOB yok.
+- Migration ve testler izole geçici SQLite üzerinde çalışır; `backend/dev_teklif_pro.db` ve canlı veri kullanılmaz.
+
+## Değişmeyecek kurallar
+
+- TP-019D final TL sözleşmesi;
+- muhasebe onaylı servis kilidi;
+- teklif revizyon kuralları;
+- kirli çalışma ağacındaki mevcut değişiklikler (başlangıç özeti alındı).

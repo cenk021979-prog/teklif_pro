@@ -70,6 +70,7 @@ class ProductBase(BaseModel):
     price_currency: str = Field(default="USD", max_length=3)
     vat_rate: Decimal = Field(default=Decimal("20"))
     track_inventory: bool = True
+    is_service_material: bool = False
     stock_quantity: Decimal = Field(default=Decimal("0"))
     reorder_level: Decimal = Field(default=Decimal("0"))
     description: str | None = None
@@ -158,6 +159,7 @@ class ProductUpdate(BaseModel):
     price_currency: str | None = Field(default=None, max_length=3)
     vat_rate: Decimal | None = None
     track_inventory: bool | None = None
+    is_service_material: bool | None = None
     stock_quantity: Decimal | None = None
     reorder_level: Decimal | None = None
     description: str | None = None
@@ -256,6 +258,7 @@ class ProductResponse(BaseModel):
     price_currency: str = "USD"
     vat_rate: float = 20.0
     track_inventory: bool = True
+    is_service_material: bool = False
     stock_quantity: float = 0.0
     reorder_level: float = 0.0
     description: str | None = None

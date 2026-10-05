@@ -61,6 +61,12 @@ class ServiceVisitCustomerPricing {
   final int roundingDeltaTl;
   final int grandTotalTl;
 
+  /// TP-021 (v2): indirim öncesi malzeme ara toplamı ve indirim tutarları.
+  final int materialSubtotalTl;
+  final int materialDiscountTl;
+  final int laborBaseTl;
+  final int laborDiscountTl;
+
   const ServiceVisitCustomerPricing({
     required this.items,
     required this.materialTotalTl,
@@ -69,9 +75,52 @@ class ServiceVisitCustomerPricing {
     required this.subtotalTl,
     required this.roundingDeltaTl,
     required this.grandTotalTl,
+    this.materialSubtotalTl = 0,
+    this.materialDiscountTl = 0,
+    this.laborBaseTl = 0,
+    this.laborDiscountTl = 0,
   });
 
   bool get hasRoundingAdjustment => roundingDeltaTl != 0;
+  bool get hasDiscount => materialDiscountTl > 0 || laborDiscountTl > 0;
+
+  /// Kayıtlı v2 servis: sunucunun kesinleştirdiği tutarlar aynen kullanılır.
+  factory ServiceVisitCustomerPricing.fromStoredV2(ServiceVisit visit) {
+    final items = [
+      for (final item in visit.items)
+        ServiceVisitCustomerItemPricing(
+          productCode: Product.cleanCode(item.productCode),
+          materialName: () {
+            final name = Product.cleanMaterialName(
+              item.materialName,
+              item.productCode,
+            );
+            return name.isEmpty ? '-' : name;
+          }(),
+          quantity: item.quantity,
+          unitPriceTl: item.unitPrice.round(),
+          totalPriceTl: item.totalPrice.round(),
+        ),
+    ];
+    final material = visit.materialTotal.round();
+    final labor = visit.laborAmount.round();
+    final vat = visit.vatTotal.round();
+    final subtotal = material + labor + vat;
+    final grand = visit.grandTotal.round();
+    return ServiceVisitCustomerPricing(
+      items: List.unmodifiable(items),
+      materialTotalTl: material,
+      laborAmountTl: labor,
+      vatTotalTl: vat,
+      subtotalTl: subtotal,
+      roundingDeltaTl: grand - subtotal,
+      grandTotalTl: grand,
+      materialSubtotalTl: visit.materialSubtotalTry.round(),
+      materialDiscountTl: visit.materialDiscountTry.round(),
+      laborBaseTl: labor + visit.laborDiscountTry.round(),
+      laborDiscountTl: visit.laborDiscountTry.round(),
+    );
+  }
 
   String get formattedMaterialTotalTl => formatCustomerTl(materialTotalTl);
   String get formattedLaborAmountTl => formatCustomerTl(laborAmountTl);
@@ -82,6 +131,7 @@ class ServiceVisitCustomerPricing {
   String get formattedGrandTotalTl => formatCustomerTl(grandTotalTl);
 
   factory ServiceVisitCustomerPricing.fromVisit(ServiceVisit visit) {
+    if (visit.isV2) return ServiceVisitCustomerPricing.fromStoredV2(visit);
     final rate = visit.exchangeRate ?? 0;
     final rawMaterialTry = visit.materialTotal > 0
         ? visit.materialTotal
@@ -189,6 +239,89 @@ class ServiceVisitCustomerPricing {
   }
 }
 
+/// TP-021 sade servis formu hesabı; backend `price_service_v2` ile birebir.
+///
+/// 1. Satır TL = tam(miktar × tam(birim net TL)).
+/// 2. Malzeme indirimi % ara toplama bir kez; servis indirimi % yalnız işçiliğe.
+/// 3. KDV = tam((malzeme + işçilik) × oran); 4. ödenecek = en yakın 50 TL.
+class ServicePricingV2 {
+  final List<int> lineUnitsTl;
+  final List<int> lineTotalsTl;
+  final int materialSubtotalTl;
+  final int materialDiscountTl;
+  final int materialTl;
+  final int laborBaseTl;
+  final int laborDiscountTl;
+  final int laborTl;
+  final int vatTl;
+  final int subtotalTl;
+  final int grandTotalTl;
+
+  const ServicePricingV2({
+    required this.lineUnitsTl,
+    required this.lineTotalsTl,
+    required this.materialSubtotalTl,
+    required this.materialDiscountTl,
+    required this.materialTl,
+    required this.laborBaseTl,
+    required this.laborDiscountTl,
+    required this.laborTl,
+    required this.vatTl,
+    required this.subtotalTl,
+    required this.grandTotalTl,
+  });
+
+  /// [lines]: (miktar, birim net TL). Oranlar 0–100 aralığına sıkıştırılır.
+  factory ServicePricingV2.compute({
+    required List<(double, double)> lines,
+    required double laborBaseTry,
+    required double serviceDiscountRate,
+    required double materialDiscountRate,
+    double vatRate = 20,
+  }) {
+    double clampRate(double v) => v.isNaN ? 0 : v.clamp(0, 100).toDouble();
+    final units = <int>[];
+    final totals = <int>[];
+    for (final (quantity, unitTry) in lines) {
+      final unit = _halfUp(unitTry);
+      units.add(unit);
+      totals.add(_halfUp(quantity * unit));
+    }
+    final materialSubtotal = totals.fold<int>(0, (a, b) => a + b);
+    final materialDiscount = _halfUp(
+      materialSubtotal * clampRate(materialDiscountRate) / 100,
+    );
+    final material = materialSubtotal - materialDiscount;
+    final laborBase = _halfUp(laborBaseTry < 0 ? 0 : laborBaseTry);
+    final laborDiscount = _halfUp(
+      laborBase * clampRate(serviceDiscountRate) / 100,
+    );
+    final labor = laborBase - laborDiscount;
+    final base = material + labor;
+    final vat = base > 0 ? _halfUp(base * clampRate(vatRate) / 100) : 0;
+    final subtotal = base + vat;
+    return ServicePricingV2(
+      lineUnitsTl: List.unmodifiable(units),
+      lineTotalsTl: List.unmodifiable(totals),
+      materialSubtotalTl: materialSubtotal,
+      materialDiscountTl: materialDiscount,
+      materialTl: material,
+      laborBaseTl: laborBase,
+      laborDiscountTl: laborDiscount,
+      laborTl: labor,
+      vatTl: vat,
+      subtotalTl: subtotal,
+      grandTotalTl: roundToNearest50TL(subtotal),
+    );
+  }
+
+  /// Python ROUND_HALF_UP (sıfırdan uzağa) ile aynı; kayan nokta payı ile.
+  static int _halfUp(double value) {
+    if (value < 0) return -_halfUp(-value);
+    return (value + 0.5 + 1e-9).floor();
+  }
+}
+
 class ServiceVisitInternalPricing {
   final double sourceUsd;
   final double? exchangeRate;
@@ -230,6 +363,14 @@ class ServiceVisitItem {
   final double totalPriceUsd;
   final double totalPrice;
 
+  /// TP-021 (v2) snapshot: katalog fiyatı, para birimi, iskonto ve kur.
+  final int? productId;
+  final String priceCurrency;
+  final double? unitListPrice;
+  final double discountRate;
+  final double? unitNetPrice;
+  final double? exchangeRateUsed;
+
   const ServiceVisitItem({
     this.id,
     this.productCode,
@@ -239,7 +380,26 @@ class ServiceVisitItem {
     required this.unitPrice,
     required this.totalPriceUsd,
     required this.totalPrice,
+    this.productId,
+    this.priceCurrency = 'USD',
+    this.unitListPrice,
+    this.discountRate = 0,
+    this.unitNetPrice,
+    this.exchangeRateUsed,
   });
+
+  /// v2 kayıt gövdesi: kaydedilmiş snapshot aynen geri gönderilir; sonradan
+  /// değişen katalog fiyatı eski servise yansımaz.
+  Map<String, dynamic> toV2Json() => {
+    if (productId != null) 'product_id': productId,
+    if (productCode != null && productCode!.isNotEmpty)
+      'product_code': productCode,
+    'material_name': materialName,
+    'quantity': quantity,
+    'price_currency': priceCurrency,
+    'unit_list_price': unitListPrice ?? 0,
+    'discount_rate': discountRate,
+  };
 
   factory ServiceVisitItem.fromJson(
     Map<String, dynamic> json,
@@ -264,6 +424,12 @@ class ServiceVisitItem {
                 (json['total_price_try'] as num?) ??
                 0)
             .toDouble(),
+    productId: json['product_id'] as int?,
+    priceCurrency: (json['price_currency'] ?? 'USD') as String,
+    unitListPrice: (json['unit_list_price'] as num?)?.toDouble(),
+    discountRate: ((json['discount_rate'] as num?) ?? 0).toDouble(),
+    unitNetPrice: (json['unit_net_price'] as num?)?.toDouble(),
+    exchangeRateUsed: (json['exchange_rate_used'] as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -310,6 +476,21 @@ class ServiceVisit {
   final DateTime createdAt;
   final List<ServiceVisitItem> items;
 
+  /// TP-021: 1 = eski USD formu, 2 = sade mobil form (TL işçilik, % indirim).
+  final int pricingVersion;
+  final double laborAmountTry;
+  final double? standardFeeTry;
+  final double serviceDiscountRate;
+  final double materialDiscountRate;
+  final double materialSubtotalTry;
+  final double materialDiscountTry;
+  final double laborDiscountTry;
+  final double? eurExchangeRate;
+  final DateTime? eurExchangeRateDate;
+  final int? technicianUserId;
+
+  bool get isV2 => pricingVersion >= 2;
+
   const ServiceVisit({
     required this.id,
     required this.customerId,
@@ -344,6 +525,17 @@ class ServiceVisit {
     this.technicianNotes,
     required this.createdAt,
     required this.items,
+    this.pricingVersion = 1,
+    this.laborAmountTry = 0,
+    this.standardFeeTry,
+    this.serviceDiscountRate = 0,
+    this.materialDiscountRate = 0,
+    this.materialSubtotalTry = 0,
+    this.materialDiscountTry = 0,
+    this.laborDiscountTry = 0,
+    this.eurExchangeRate,
+    this.eurExchangeRateDate,
+    this.technicianUserId,
   });
 
   factory ServiceVisit.fromJson(Map<String, dynamic> json) => ServiceVisit(
@@ -412,6 +604,23 @@ class ServiceVisit {
     items: (json['items'] as List? ?? [])
         .map((e) => ServiceVisitItem.fromJson(e))
         .toList(),
+    pricingVersion: (json['pricing_version'] as int?) ?? 1,
+    laborAmountTry: ((json['labor_amount_try'] as num?) ?? 0).toDouble(),
+    standardFeeTry: (json['standard_fee_try'] as num?)?.toDouble(),
+    serviceDiscountRate: ((json['service_discount_rate'] as num?) ?? 0)
+        .toDouble(),
+    materialDiscountRate: ((json['material_discount_rate'] as num?) ?? 0)
+        .toDouble(),
+    materialSubtotalTry: ((json['material_subtotal_try'] as num?) ?? 0)
+        .toDouble(),
+    materialDiscountTry: ((json['material_discount_try'] as num?) ?? 0)
+        .toDouble(),
+    laborDiscountTry: ((json['labor_discount_try'] as num?) ?? 0).toDouble(),
+    eurExchangeRate: (json['eur_exchange_rate'] as num?)?.toDouble(),
+    eurExchangeRateDate: json['eur_exchange_rate_date'] != null
+        ? DateTime.parse(json['eur_exchange_rate_date'])
+        : null,
+    technicianUserId: json['technician_user_id'] as int?,
   );
 
   static const Map<String, String> statusLabels = {
@@ -435,9 +644,10 @@ class ServiceVisit {
   ServiceVisitCustomerPricing get customerPricing =>
       ServiceVisitCustomerPricing.fromVisit(this);
 
-  /// Yalnız "Ücretli" servis müşteriden tahsil edilir; cari de aynı kuralı
-  /// uygular (garanti/ücretsiz/bakım/sözleşme → 0 TL).
-  bool get isChargeable => chargeType == 'paid';
+  /// v1: yalnız "Ücretli" servis tahsil edilir (garanti/ücretsiz/bakım/
+  /// sözleşme → 0 TL). v2 (TP-021): ücretsiz serviste işçilik 0'dır ama
+  /// malzeme bedeli tahsil edilir; cari de kesinleşmiş final TL'yi yazar.
+  bool get isChargeable => isV2 ? grandTotal > 0 : chargeType == 'paid';
 
   /// Müşteri belgesinde ve caride görünen tek servis bedeli (TL, final).
   int get payableTotalTl => isChargeable ? customerPricing.grandTotalTl : 0;

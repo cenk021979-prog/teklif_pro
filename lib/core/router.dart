@@ -24,7 +24,8 @@ import '../screens/quotes/quote_detail_screen.dart';
 import '../screens/quotes/quote_form_screen.dart';
 import '../screens/visits/visits_screen.dart';
 import '../screens/visits/visit_detail_screen.dart';
-import '../screens/visits/visit_form_screen.dart';
+import '../screens/visits/service_form_screen.dart';
+import '../screens/visits/visit_edit_screen.dart';
 import '../screens/invoices/invoices_screen.dart';
 import '../screens/invoices/invoice_detail_screen.dart';
 import '../screens/invoices/invoice_form_screen.dart';
@@ -151,11 +152,12 @@ GoRouter buildRouter(BuildContext context) {
             QuoteDetailScreen(quoteId: int.parse(s.pathParameters['id']!)),
       ),
       GoRoute(path: '/visits', builder: (_, _) => const VisitsScreen()),
-      GoRoute(path: '/visits/new', builder: (_, _) => const VisitFormScreen()),
+      // TP-021: yeni servis sade mobil formla; düzenleme kaydın sürümüne göre.
+      GoRoute(path: '/visits/new', builder: (_, _) => const ServiceFormScreen()),
       GoRoute(
         path: '/visits/:id/edit',
         builder: (_, s) =>
-            VisitFormScreen(visitId: int.parse(s.pathParameters['id']!)),
+            VisitEditScreen(visitId: int.parse(s.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/visits/:id',

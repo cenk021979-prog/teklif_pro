@@ -43,6 +43,11 @@ class Product(Base):
     vat_rate: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, default=Decimal("20"), server_default="20"
     )
+    # TP-021: servis sırasında kullanılan malzeme (adaptör, RJ45, HDD…).
+    # Ayrı katalog yerine sınıf: aynı ürün mükerrer oluşturulmaz.
+    is_service_material: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0", index=True
+    )
     track_inventory: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="1"
     )

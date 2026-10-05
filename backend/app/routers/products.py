@@ -34,6 +34,7 @@ async def get_products(
     include_inactive: bool = False,
     skip: int = Query(default=0, ge=0),
     limit: int | None = Query(default=None, ge=1),
+    service_material: bool | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> list[ProductResponse]:
     query_term = q if q is not None else search
@@ -48,6 +49,7 @@ async def get_products(
         include_inactive=include_inactive,
         skip=skip,
         limit=limit,
+        service_material=service_material,
     )
     return [ProductResponse.model_validate(p) for p in products]
 

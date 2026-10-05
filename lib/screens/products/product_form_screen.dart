@@ -58,6 +58,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   String _unit = 'Adet';
   String _currency = 'USD';
   bool _trackInventory = true;
+  bool _isServiceMaterial = false;
   bool _isActive = true;
   bool _saving = false;
   Product? _currentProduct;
@@ -147,6 +148,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _unit = product.unit;
       _currency = product.priceCurrency;
       _trackInventory = product.trackInventory;
+      _isServiceMaterial = product.isServiceMaterial;
       _isActive = product.isActive;
     });
   }
@@ -289,6 +291,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       'site_price_usd': _parseNumber(_sitePriceCtrl),
       'vat_rate': _parseNumber(_vatRateCtrl),
       'track_inventory': _trackInventory,
+      'is_service_material': _isServiceMaterial,
       'stock_quantity': _trackInventory ? _parseNumber(_stockCtrl) : 0,
       'reorder_level': _trackInventory ? _parseNumber(_reorderCtrl) : 0,
       'offer_description': _trimOrNull(_offerCtrl),
@@ -327,6 +330,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     'site_price_usd': p.sitePriceUsd,
     'vat_rate': p.vatRate,
     'track_inventory': p.trackInventory,
+    'is_service_material': p.isServiceMaterial,
     'stock_quantity': p.stockQuantity,
     'reorder_level': p.reorderLevel,
     'offer_description': _blankToNull(p.offerDescription),
@@ -737,6 +741,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: const Text('Stok takibi açık'),
+        ),
+        SwitchListTile.adaptive(
+          key: const ValueKey('product_service_material'),
+          value: _isServiceMaterial,
+          onChanged: (value) => setState(() => _isServiceMaterial = value),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Servis malzemesi'),
+          subtitle: const Text('Servis formundaki malzeme listesinde öncelikli'),
         ),
         if (_trackInventory)
           AdaptiveFieldRow(

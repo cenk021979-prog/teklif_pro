@@ -16,6 +16,8 @@ Money = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=4)]
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=4)]
 Rate = Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=6)]
 Vat = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+Percent = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+Currency = Literal["USD", "EUR", "TRY"]
 Title = Annotated[str, Field(min_length=1, max_length=255)]
 
 
@@ -60,12 +62,18 @@ class VisitItemCreate(Payload):
     material_name: str = Field(min_length=1)
     quantity: Quantity = Decimal(1)
     unit_price_usd: Money = Decimal(0)
+    # TP-021 (pricing_version=2): katalog fiyatının kayıt anındaki snapshot'ı.
+    product_id: int | None = Field(default=None, gt=0)
+    price_currency: Currency = "USD"
+    unit_list_price: Money | None = None
+    discount_rate: Percent = Decimal(0)
 
 
 class VisitCreate(Payload):
     customer_id: int = Field(gt=0)
     service_request_id: int | None = Field(default=None, gt=0)
-    scheduled_date: datetime
+    # v1 formu gönderir; v2'de sunucu kayıt anını yazar.
+    scheduled_date: datetime | None = None
     actual_date: datetime | None = None
     duration_minutes: int | None = Field(default=None, ge=0)
     status: VisitStatus = "scheduled"
@@ -82,6 +90,18 @@ class VisitCreate(Payload):
     base_currency: Literal["USD"] = "USD"
     display_currency: Literal["TRY"] = "TRY"
     items: list[VisitItemCreate] = Field(default_factory=list)
+    pricing_version: Literal[1, 2] = 1
+    labor_amount_try: Money = Decimal(0)
+    service_discount_rate: Percent = Decimal(0)
+    material_discount_rate: Percent = Decimal(0)
+    eur_exchange_rate: Rate | None = None
+    eur_exchange_rate_date: datetime | None = None
+
+    @model_validator(mode="after")
+    def v1_needs_schedule(self):
+        if self.pricing_version == 1 and self.scheduled_date is None:
+            raise ValueError("scheduled_date zorunludur.")
+        return self
 
 
 class VisitUpdate(PartialPayload):
@@ -105,6 +125,11 @@ class VisitUpdate(PartialPayload):
     base_currency: Literal["USD"] | None = None
     display_currency: Literal["TRY"] | None = None
     items: list[VisitItemCreate] | None = None
+    labor_amount_try: Money | None = None
+    service_discount_rate: Percent | None = None
+    material_discount_rate: Percent | None = None
+    eur_exchange_rate: Rate | None = None
+    eur_exchange_rate_date: datetime | None = None
 
 
 class InvoiceItemCreate(Payload):
@@ -169,6 +194,12 @@ class VisitItemResponse(Response):
     unit_price: float
     total_price_usd: float
     total_price: float
+    product_id: int | None = None
+    price_currency: str = "USD"
+    unit_list_price: float | None = None
+    discount_rate: float = 0
+    unit_net_price: float | None = None
+    exchange_rate_used: float | None = None
 
 
 class VisitResponse(CustomerSnapshotResponse):
@@ -198,6 +229,17 @@ class VisitResponse(CustomerSnapshotResponse):
     base_currency: str
     display_currency: str
     items: list[VisitItemResponse]
+    pricing_version: int = 1
+    labor_amount_try: float = 0
+    standard_fee_try: float | None = None
+    service_discount_rate: float = 0
+    material_discount_rate: float = 0
+    material_subtotal_try: float = 0
+    material_discount_try: float = 0
+    labor_discount_try: float = 0
+    eur_exchange_rate: float | None = None
+    eur_exchange_rate_date: datetime | None = None
+    technician_user_id: int | None = None
 
 
 class InvoiceItemResponse(Response):

@@ -279,12 +279,16 @@ async def list_products(
     include_inactive: bool = False,
     skip: int = 0,
     limit: int | None = None,
+    service_material: bool | None = None,
 ) -> list[Product]:
     query = select(Product)
 
     # Filter precedence: include_inactive=True overrides is_active
     if not include_inactive:
         query = query.where(Product.is_active == is_active)
+
+    if service_material is not None:
+        query = query.where(Product.is_service_material.is_(service_material))
 
     if q and q.strip():
         tokens = [t.strip() for t in q.strip().split() if t.strip()]

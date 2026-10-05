@@ -30,6 +30,9 @@ class Product {
   final String priceCurrency;
   final double vatRate;
   final bool trackInventory;
+
+  /// TP-021: servis sırasında kullanılan malzeme (adaptör, RJ45, HDD…).
+  final bool isServiceMaterial;
   final double stockQuantity;
   final double reorderLevel;
   final String? description;
@@ -68,6 +71,7 @@ class Product {
     required this.priceCurrency,
     required this.vatRate,
     required this.trackInventory,
+    this.isServiceMaterial = false,
     required this.stockQuantity,
     required this.reorderLevel,
     this.description,
@@ -552,6 +556,7 @@ class Product {
     priceCurrency: (json['price_currency'] ?? 'USD') as String,
     vatRate: ((json['vat_rate'] as num?) ?? 20).toDouble(),
     trackInventory: (json['track_inventory'] ?? true) as bool,
+    isServiceMaterial: (json['is_service_material'] ?? false) as bool,
     stockQuantity: ((json['stock_quantity'] as num?) ?? 0).toDouble(),
     reorderLevel: ((json['reorder_level'] as num?) ?? 0).toDouble(),
     description: json['description'] as String?,
@@ -594,6 +599,7 @@ class Product {
     'price_currency': priceCurrency,
     'vat_rate': vatRate,
     'track_inventory': trackInventory,
+    'is_service_material': isServiceMaterial,
     'stock_quantity': stockQuantity,
     'reorder_level': reorderLevel,
     if (description != null && description!.trim().isNotEmpty)

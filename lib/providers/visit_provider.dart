@@ -38,12 +38,25 @@ class VisitProvider extends ChangeNotifier {
     _lastSaved = v;
     _items.insert(0, v);
     notifyListeners();
-    await AppNotifications.instance.notify(
-      AppNotificationTopic.serviceForms,
+    await _notifySafely(
       title: 'Yeni servis formu hazırlandı',
       body:
           '${v.customerCompanyName ?? 'Müşteri'} için ${v.serviceCode ?? 'servis formu'} oluşturuldu.',
     );
+  }
+
+  /// Kayıt sunucuda tamamlandıktan sonra bildirim hatası kaydı başarısız
+  /// göstermemeli; aksi halde kullanıcı tekrar kaydedip mükerrer servis açar.
+  Future<void> _notifySafely({required String title, required String body}) async {
+    try {
+      await AppNotifications.instance.notify(
+        AppNotificationTopic.serviceForms,
+        title: title,
+        body: body,
+      );
+    } catch (error) {
+      debugPrint('Servis bildirimi gösterilemedi: $error');
+    }
   }
 
   Future<void> update(int id, Map<String, dynamic> data) async {
@@ -53,8 +66,7 @@ class VisitProvider extends ChangeNotifier {
     final idx = _items.indexWhere((e) => e.id == id);
     if (idx != -1) _items[idx] = v;
     notifyListeners();
-    await AppNotifications.instance.notify(
-      AppNotificationTopic.serviceForms,
+    await _notifySafely(
       title: previous?.status != v.status
           ? 'Servis formu durumu güncellendi'
           : 'Servis formu güncellendi',

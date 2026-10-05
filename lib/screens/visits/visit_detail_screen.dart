@@ -337,6 +337,21 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (pricing.hasDiscount)
+                      Text(
+                        [
+                          if (pricing.materialDiscountTl > 0)
+                            'Malzeme indirimi -${formatCustomerTl(pricing.materialDiscountTl)}',
+                          if (pricing.laborDiscountTl > 0)
+                            'Servis indirimi -${formatCustomerTl(pricing.laborDiscountTl)}',
+                        ].join(' · '),
+                        key: const ValueKey('visit_detail_discounts'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textMedium,
+                        ),
+                      ),
                     // İç bilgi: hesaplanan tutar. Müşteri belgesinde yok.
                     Text(
                       visit.isChargeable

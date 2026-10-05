@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -69,6 +69,19 @@ class ServiceVisit(CustomerSnapshotMixin, AuditMixin, Base):
     exchange_rate_source: Mapped[str | None] = mapped_column(String(50))
     base_currency: Mapped[str] = mapped_column(String(3), default="USD")
     display_currency: Mapped[str] = mapped_column(String(3), default="TRY")
+    # TP-021: v1 = eski USD formu (TP-019D aynen); v2 = sade mobil form
+    # (TL işçilik, kalem para birimi + kur snapshot, % indirimler).
+    pricing_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    labor_amount_try: Mapped[Decimal] = mapped_column(Numeric(15, 4), default=Decimal(0), server_default="0")
+    standard_fee_try: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    service_discount_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal(0), server_default="0")
+    material_discount_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal(0), server_default="0")
+    material_subtotal_try: Mapped[Decimal] = mapped_column(Numeric(15, 4), default=Decimal(0), server_default="0")
+    material_discount_try: Mapped[Decimal] = mapped_column(Numeric(15, 4), default=Decimal(0), server_default="0")
+    labor_discount_try: Mapped[Decimal] = mapped_column(Numeric(15, 4), default=Decimal(0), server_default="0")
+    eur_exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
+    eur_exchange_rate_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    technician_user_id: Mapped[int | None] = mapped_column(Integer, index=True)
     items: Mapped[list[ServiceVisitItem]] = relationship(
         back_populates="visit", cascade="all, delete-orphan", lazy="selectin", order_by="ServiceVisitItem.id"
     )
@@ -85,6 +98,13 @@ class ServiceVisitItem(Base):
     unit_price: Mapped[Decimal] = mapped_column(Numeric(15, 4))
     total_price_usd: Mapped[Decimal] = mapped_column(Numeric(15, 4))
     total_price: Mapped[Decimal] = mapped_column(Numeric(15, 4))
+    # TP-021 snapshot: kayıt anındaki katalog fiyatı, para birimi, iskonto ve kur.
+    product_id: Mapped[int | None] = mapped_column(Integer)
+    price_currency: Mapped[str] = mapped_column(String(3), default="USD", server_default="USD")
+    unit_list_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    discount_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal(0), server_default="0")
+    unit_net_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    exchange_rate_used: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
     visit: Mapped[ServiceVisit] = relationship(back_populates="items")
 
 

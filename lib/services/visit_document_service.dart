@@ -35,6 +35,9 @@ class VisitDocumentService {
   ];
 
   static List<String> conditionLines(ServiceVisit visit) => [
+    // TP-021: ücretsiz v2 serviste işçilik alınmaz, malzeme bedeli yansır.
+    if (visit.isV2 && visit.chargeType != 'paid')
+      'Servis işçiliği ücretsizdir; kullanılan malzeme bedeli yansıtılmıştır.',
     if (!visit.isChargeable)
       '${visit.chargeTypeLabel} kapsamında ücretlendirilmez.'
     else if (visit.vatRate > 0)

@@ -9,6 +9,7 @@ import '../../services/system_service.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/app_shell.dart';
+import 'widgets/service_fee_settings_card.dart';
 
 /// Yedek & Sistem (TP-020E): sürüm, sunucu, veritabanı, yerel/harici yedek.
 ///
@@ -198,6 +199,8 @@ class _SystemStatusScreenState extends State<SystemStatusScreen> {
                 _externalCard(),
                 const SizedBox(height: 16),
                 _systemCard(),
+                const SizedBox(height: 16),
+                const ServiceFeeSettingsCard(),
                 const SizedBox(height: 16),
                 _restoreCard(),
               ],

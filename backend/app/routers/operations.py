@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models.operations import Invoice, ServiceRequest, ServiceVisit
+from app.routers.auth import get_current_user
 from app.schemas.operations import (
     InvoiceCreate, InvoiceResponse, InvoiceUpdate,
     ServiceRequestCreate, ServiceRequestResponse, ServiceRequestUpdate,
@@ -50,8 +51,9 @@ async def list_visits(customer_id: int | None = None, status: str | None = None,
 
 @router.post("/visits", response_model=VisitResponse, status_code=201, include_in_schema=False)
 @router.post("/visits/", response_model=VisitResponse, status_code=201)
-async def create_visit(payload: VisitCreate, session: AsyncSession = Depends(get_session)):
-    return await service.create_visit(session, payload)
+async def create_visit(payload: VisitCreate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+    # Teknisyen istemciden değil, doğrulanmış oturumdan gelir (TP-021).
+    return await service.create_visit(session, payload, user)
 
 
 @router.get("/visits/{id}", response_model=VisitResponse)

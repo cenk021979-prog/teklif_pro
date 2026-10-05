@@ -17,7 +17,14 @@ from app.schemas.operations import (
     InvoiceCreate, InvoiceUpdate, ServiceRequestCreate, ServiceRequestUpdate,
     VisitCreate, VisitUpdate,
 )
-from app.services.service_pricing import final_service_total_tl
+from app.services.service_pricing import final_service_total_tl, price_service_v2
+from app.services.settings_service import get_standard_fee_try
+
+# v2 serviste sunucu yazar; istemci gönderse de dikkate alınmaz (TP-021).
+SERVER_OWNED_V2_FIELDS = {
+    "scheduled_date", "actual_date", "status", "technician_name", "duration_minutes",
+    "labor_amount_usd", "base_currency", "display_currency",
+}
 
 
 def money(value: Decimal) -> Decimal:
@@ -122,7 +129,61 @@ async def validate_visit_request(session: AsyncSession, request_id: int | None, 
             raise HTTPException(409, "Servis talebi ve ziyaret aynı müşteriye ait olmalıdır.")
 
 
+def _item_rate(record: ServiceVisit, currency: str) -> Decimal | None:
+    if currency == "TRY":
+        return None
+    rate = record.exchange_rate if currency == "USD" else record.eur_exchange_rate
+    if not rate or rate <= 0:
+        # Uydurma kur yok: dövizli kalemde kayıt anının kuru zorunludur.
+        raise HTTPException(422, f"{currency} kalem için geçerli {currency}/TRY kuru bulunamadı.")
+    return Decimal(rate)
+
+
+def calculate_visit_v2(record: ServiceVisit, item_data: list[dict] | None = None):
+    if item_data is not None:
+        record.items = [ServiceVisitItem(**data) for data in item_data]
+    if record.charge_type != "paid":
+        # Ücretsiz servis: işçilik sıfır; malzemeler kendiliğinden ücretsiz sayılmaz.
+        record.labor_amount_try = Decimal(0)
+        record.service_discount_rate = Decimal(0)
+    lines: list[tuple[Decimal, Decimal]] = []
+    for item in record.items:
+        currency = (item.price_currency or "USD").upper()
+        if item.unit_list_price is None:
+            raise HTTPException(422, f"{item.material_name}: birim fiyat (liste) bulunamadı.")
+        unit_net = money(Decimal(item.unit_list_price) * (Decimal(100) - Decimal(item.discount_rate or 0)) / Decimal(100))
+        rate = _item_rate(record, currency)
+        item.price_currency = currency
+        item.unit_net_price = unit_net
+        item.exchange_rate_used = rate
+        lines.append((Decimal(item.quantity), unit_net * rate if rate else unit_net))
+    pricing = price_service_v2(
+        lines=lines,
+        labor_base_try=record.labor_amount_try or Decimal(0),
+        service_discount_rate=record.service_discount_rate,
+        material_discount_rate=record.material_discount_rate,
+        vat_rate=record.vat_rate,
+    )
+    for item, unit_tl, line_tl in zip(record.items, pricing.line_units_tl, pricing.line_totals_tl):
+        item.unit_price = Decimal(unit_tl)
+        item.total_price = Decimal(line_tl)
+        # USD sütunları v1 içindir; v2'de yalnız USD kalemde anlamlıdır.
+        item.unit_price_usd = item.unit_net_price if item.price_currency == "USD" else Decimal(0)
+        item.total_price_usd = money(item.unit_price_usd * Decimal(item.quantity))
+    record.material_subtotal_try = Decimal(pricing.material_subtotal_tl)
+    record.material_discount_try = Decimal(pricing.material_discount_tl)
+    record.material_total = Decimal(pricing.material_tl)
+    record.labor_discount_try = Decimal(pricing.labor_discount_tl)
+    record.labor_amount = Decimal(pricing.labor_tl)
+    record.vat_total = Decimal(pricing.vat_tl)
+    record.grand_total = Decimal(pricing.grand_total_tl)
+    record.material_total_usd = record.labor_amount_usd = Decimal(0)
+    record.vat_total_usd = record.grand_total_usd = Decimal(0)
+
+
 def calculate_visit(record: ServiceVisit, item_data: list[dict] | None = None):
+    if record.pricing_version == 2:
+        return calculate_visit_v2(record, item_data)
     rate = record.exchange_rate or Decimal(0)
     if item_data is not None:
         record.items = [ServiceVisitItem(**data) for data in item_data]
@@ -152,13 +213,54 @@ def calculate_visit(record: ServiceVisit, item_data: list[dict] | None = None):
     ))
 
 
-async def create_visit(session: AsyncSession, payload: VisitCreate):
+_ITEM_DEFAULTS = {
+    "product_code": None, "quantity": Decimal(1), "unit_price_usd": Decimal(0),
+    "product_id": None, "price_currency": "USD", "unit_list_price": None, "discount_rate": Decimal(0),
+}
+
+
+def _pick(data: dict, keys: tuple[str, ...]) -> dict:
+    # PUT gövdesi exclude_unset ile gelir; gönderilmeyen alan şema varsayılanını alır.
+    return {k: data.get(k, _ITEM_DEFAULTS.get(k)) for k in keys}
+
+
+def _v1_item(data: dict) -> dict:
+    # Eski form yalnız USD birim fiyat gönderir; v2 alanları v1 kalemde yok sayılır.
+    return _pick(data, ("product_code", "material_name", "quantity", "unit_price_usd"))
+
+
+def _v2_item(data: dict) -> dict:
+    return _pick(data, (
+        "product_id", "product_code", "material_name", "quantity",
+        "price_currency", "unit_list_price", "discount_rate",
+    ))
+
+
+async def create_visit(session: AsyncSession, payload: VisitCreate, user=None):
     customer = await customer_for(session, payload.customer_id)
     await validate_visit_request(session, payload.service_request_id, payload.customer_id)
-    values = payload.model_dump(exclude={"items"})
+    if payload.pricing_version == 2:
+        values = payload.model_dump(exclude={"items"} | SERVER_OWNED_V2_FIELDS)
+        now = datetime.now(timezone.utc)
+        record = ServiceVisit(**values, service_code=f"pending-{uuid4().hex}", items=[])
+        # Gerçekleşen servis: kayıt anı ve giriş yapan teknisyen sunucudan gelir.
+        record.status = "completed"
+        record.scheduled_date = now
+        record.actual_date = now
+        record.technician_user_id = getattr(user, "id", None)
+        record.technician_name = (getattr(user, "full_name", None) or getattr(user, "username", None))
+        record.standard_fee_try = await get_standard_fee_try(session)
+        snapshot(record, customer)
+        calculate_visit(record, [_v2_item(item.model_dump()) for item in payload.items])
+        session.add(record)
+        await session.flush()
+        record.service_code = f"SRV{datetime.now(timezone.utc):%y%m%d}-{record.id:06d}"
+        return await save(session, record)
+    values = payload.model_dump(exclude={"items", "labor_amount_try", "service_discount_rate",
+                                         "material_discount_rate", "eur_exchange_rate", "eur_exchange_rate_date"})
     record = ServiceVisit(**values, service_code=f"pending-{uuid4().hex}", items=[])
     snapshot(record, customer)
-    calculate_visit(record, [item.model_dump() for item in payload.items])
+    calculate_visit(record, [_v1_item(item.model_dump()) for item in payload.items])
     session.add(record)
     await session.flush()
     record.service_code = f"SRV{datetime.now(timezone.utc):%y%m%d}-{record.id:06d}"
@@ -178,6 +280,16 @@ async def update_visit(session: AsyncSession, record_id: int, payload: VisitUpda
     if customer_id != record.customer_id or "service_request_id" in changes:
         await validate_visit_request(session, request_id, customer_id)
     items = changes.pop("items", None)
+    if record.pricing_version == 2:
+        # İlk kayıt zamanı, teknisyen, durum ve standart bedel snapshot'ı korunur.
+        for field in SERVER_OWNED_V2_FIELDS:
+            changes.pop(field, None)
+        items = [_v2_item(item) for item in items] if items is not None else None
+    else:
+        for field in ("labor_amount_try", "service_discount_rate", "material_discount_rate",
+                      "eur_exchange_rate", "eur_exchange_rate_date"):
+            changes.pop(field, None)
+        items = [_v1_item(item) for item in items] if items is not None else None
     for field, value in changes.items():
         setattr(record, field, value)
     calculate_visit(record, items)

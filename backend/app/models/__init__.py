@@ -6,7 +6,9 @@ from .operations import Invoice, InvoiceItem, ServiceRequest, ServiceVisit, Serv
 from .project import Project, ProjectQuote
 from .quote_template import QuoteTemplate
 from .accounting import AccountingApproval, AccountMovement, IncomingInvoice
+from .settings import AppSetting
 
 __all__ = ["Customer", "Product", "Quote", "QuoteDailyCounter", "QuoteItem", "User",
            "Invoice", "InvoiceItem", "ServiceRequest", "ServiceVisit", "ServiceVisitItem",
-           "Project", "ProjectQuote", "QuoteTemplate", "AccountingApproval", "AccountMovement", "IncomingInvoice"]
+           "Project", "ProjectQuote", "QuoteTemplate", "AccountingApproval", "AccountMovement", "IncomingInvoice",
+           "AppSetting"]
