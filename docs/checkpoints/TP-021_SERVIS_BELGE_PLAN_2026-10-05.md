@@ -22,7 +22,7 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 | C — TP-023 | Fiş/fatura belgesinden düzenlenebilir taslak: fotoğraf/galeri/PDF, metinli PDF okuma, taranmış belge = elle giriş, belirsiz alan işareti | ✅ migration 0017; + e-Fatura UBL-TR XML yapısal okuma; backend 485 (+ yerel-DB 7/7 kopyada); Flutter 295, analyze 0 |
 | D — TP-024 | Kullanıcı onayından sonra gelen fatura + kalemler + stok girişi tek işlemde; mükerrer koruma; alış maliyeti satış fiyatını değiştirmez | ✅ migration 0018; backend 494 (+ yerel-DB 7/7 kopyada); Flutter 296, analyze 0 |
 | E — TP-025 | Düzeltme kitaplığı: ilk okuma ↔ onaylı sonuç, tedarikçi bazlı eşleştirme/birim kuralları, öneri ≠ otomatik onay | ✅ migration 0019; backend 498 (+ yerel-DB 7/7 kopyada); Flutter 298, analyze 0 |
-| F — Astra | Oda: görev durumları (kayıt/gönderim/okuma/başlama/teslim/kabul), ajan kartında dinamik durum, gerçek token verisi | ⬜ |
+| F — Astra | Oda: görev durumları (kayıt/gönderim/okuma/başlama/teslim/kabul), ajan kartında dinamik durum, gerçek token verisi | ✅ `work/TP-ASTRA-DEV-005-TASK-TRACKING` (git dışı), 108 test; canlı odaya yayınlanmadı (DEV-004 ile bağımsız kabul bekliyor) |
 
 ## Teknik kararlar
 
@@ -45,7 +45,7 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 - Düzeltme: "Ters Kayıtla Düzelt" negatif stok hareketi (`reversal_of_id`) yazar, gelen faturayı pasifleştirir, nedeni saklar ve numarasına `(ters #id)` ekler (DB'de tedarikçi + numara tekil); taslak yeniden düzenlenip yeni anahtarla onaylanabilir. Belgeden gelen fatura muhasebe ekranından silinemez; tutar/kimlik alanları değiştirilemez (ödendi/vade/not değişir).
 - Düzeltme kitaplığı (TP-025): onayda, ilk makine okumasından farklı onaylanan alanlar `document_corrections`'a yazılır; tedarikçiye özel (`vkn:<no>`, yoksa `ad:<normalize ad>`) kurallar `supplier_rules`'a çıkarılır: VKN → satıcı adı, kalem açıklaması → ürün (+ stok çarpanı, ör. 1 Kutu = 305 m). Yeni belgede kural yalnız ön doldurur ve mavi `suggested` işaretler; kayıt için yine onay gerekir. Başka tedarikçiye uygulanmaz; veri dışarı gitmez; model eğitimi değildir. "Önerileri kullan" kapatılınca öneri uygulanmaz ve yeni kural çıkarılmaz; tek kural kapatılabilir/silinebilir. Stok çarpanında maliyet stok birimine bölünür.
 - Belge testleri yalnız sentetik PDF/XML örnekleriyle yapıldı; gerçek tedarikçi PDF'leriyle deneme yapılmadı.
-- Canlıya alma notu (bu devirde yapılmadı): ters vekil (nginx) istek gövdesi sınırı fotoğraf/belge için en az 15 MB olmalı (`client_max_body_size`); sunucuda `pip install -r backend/requirements.txt` (pypdf) ve `alembic upgrade head` gerekir.
+- Canlıya alma notu (bu devirde yapılmadı): ters vekil (nginx) istek gövdesi sınırı fotoğraf/belge için yeterli olmalı (`client_max_body_size`); base64 payı nedeniyle en az 21 MB; sunucuda `pip install -r backend/requirements.txt` (pypdf) ve `alembic upgrade head` gerekir.
 
 ## Değişmeyecek kurallar
 
@@ -53,3 +53,5 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 - muhasebe onaylı servis kilidi;
 - teklif revizyon kuralları;
 - kirli çalışma ağacındaki mevcut değişiklikler (başlangıç özeti alındı).
+
+Final rapor: `docs/checkpoints/TP_CLAUDE_DEVIR_RAPORU_2026-10-05.md`.
