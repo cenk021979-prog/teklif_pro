@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
 
 import '../core/api_client.dart';
 
@@ -15,6 +16,16 @@ class DraftFlag {
   const DraftFlag({required this.level, required this.reason});
 
   bool get isMissing => level == 'missing';
+
+  /// TP-025: önceki onaydan gelen öneri; yine kullanıcı onayı gerekir.
+  bool get isSuggested => level == 'suggested';
+
+  /// Turuncu: tahmin, kırmızı: eksik, mavi: öneri.
+  Color get color => isMissing
+      ? const Color(0xFFC62828)
+      : isSuggested
+      ? const Color(0xFF1565C0)
+      : const Color(0xFFE65100);
 
   factory DraftFlag.fromJson(Map<String, dynamic> json) => DraftFlag(
     level: json['level'] as String? ?? 'uncertain',
@@ -251,6 +262,44 @@ class DocumentDraftService {
   Future<DraftLedger> ledger(int id) async {
     final res = await ApiClient.instance.get('/documents/drafts/$id/ledger');
     return DraftLedger.fromJson(Map<String, dynamic>.from(res.data));
+  }
+
+  Future<bool> suggestionsEnabled() async {
+    final res = await ApiClient.instance.get('/documents/settings');
+    return (res.data as Map)['suggestions_enabled'] == true;
+  }
+
+  Future<bool> setSuggestionsEnabled(bool enabled) async {
+    final res = await ApiClient.instance.put(
+      '/documents/settings',
+      data: {'suggestions_enabled': enabled},
+    );
+    return (res.data as Map)['suggestions_enabled'] == true;
+  }
+
+  Future<List<Map<String, dynamic>>> rules() async {
+    final res = await ApiClient.instance.get('/documents/rules');
+    return [
+      for (final e in res.data as List) Map<String, dynamic>.from(e as Map),
+    ];
+  }
+
+  Future<void> setRuleEnabled(int id, bool enabled) async {
+    await ApiClient.instance.patch(
+      '/documents/rules/$id',
+      data: {'is_enabled': enabled},
+    );
+  }
+
+  Future<void> deleteRule(int id) async {
+    await ApiClient.instance.delete('/documents/rules/$id');
+  }
+
+  Future<List<Map<String, dynamic>>> corrections() async {
+    final res = await ApiClient.instance.get('/documents/corrections');
+    return [
+      for (final e in res.data as List) Map<String, dynamic>.from(e as Map),
+    ];
   }
 
   Future<Uint8List> content(int id) async {

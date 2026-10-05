@@ -87,6 +87,9 @@ class _LineRow {
   final TextEditingController vatRate;
   final TextEditingController lineTotal;
 
+  /// TP-025 birim kuralı: 1 belge birimi = kaç stok birimi (boş = 1).
+  final TextEditingController stockFactor;
+
   _LineRow(Map<String, dynamic> json)
     : productId = json['product_id'] as int?,
       description = TextEditingController(
@@ -104,6 +107,9 @@ class _LineRow {
       ),
       lineTotal = TextEditingController(
         text: draftAmountToInput(json['line_total']),
+      ),
+      stockFactor = TextEditingController(
+        text: draftAmountToInput(json['stock_factor']),
       );
 
   List<TextEditingController> get all => [
@@ -113,6 +119,7 @@ class _LineRow {
     unitPrice,
     vatRate,
     lineTotal,
+    stockFactor,
   ];
 
   Map<String, dynamic> toJson() => {
@@ -123,6 +130,9 @@ class _LineRow {
     'vat_rate': draftAmountFromInput(vatRate.text),
     'line_total': draftAmountFromInput(lineTotal.text),
     'product_id': productId,
+    'stock_factor': productId == null
+        ? null
+        : draftAmountFromInput(stockFactor.text),
   };
 
   void dispose() {
@@ -646,9 +656,7 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
 
   InputDecoration _decoration(String name, String label) {
     final flag = _flag(name);
-    final color = flag == null
-        ? null
-        : (flag.isMissing ? AppTheme.danger : Colors.orange.shade800);
+    final color = flag?.color;
     return InputDecoration(
       labelText: label,
       helperText: flag?.reason,
@@ -674,7 +682,8 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
       icon: Icons.receipt_long_outlined,
       title: 'Fatura Bilgileri',
       description:
-          'Turuncu: tahmin edildi, kontrol edin. Kırmızı: belgede bulunamadı.',
+          'Turuncu: tahmin edildi. Kırmızı: belgede bulunamadı. Mavi: '
+          'önceki onaydan öneri. Hepsini kontrol edin.',
       children: [
         for (final (name, label) in _textFields)
           Padding(
@@ -754,11 +763,7 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
             child: Text(
               flag.reason,
               key: const ValueKey('document_lines_flag'),
-              style: TextStyle(
-                color: flag.isMissing
-                    ? AppTheme.danger
-                    : Colors.orange.shade800,
-              ),
+              style: TextStyle(color: flag.color),
             ),
           ),
         for (final (index, line) in _lines.indexed)
@@ -865,6 +870,31 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
                   onPressed: () => _matchProduct(line),
                   child: Text(
                     line.productId == null ? 'Ürün Eşleştir' : 'Değiştir',
+                  ),
+                ),
+              if (line.productId != null)
+                SizedBox(
+                  width: 120,
+                  child: TextFormField(
+                    key: ValueKey('document_line_${index}_factor'),
+                    controller: line.stockFactor,
+                    enabled: editable,
+                    onChanged: (_) {
+                      if (!_linesChanged) setState(() => _linesChanged = true);
+                    },
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Stok çarpanı',
+                      hintText: '1',
+                    ),
+                    validator: (text) {
+                      final v = draftAmountFromInput(text ?? '');
+                      if (v == null) return null;
+                      return v == '' || double.parse(v) <= 0 ? '> 0' : null;
+                    },
                   ),
                 ),
               if (editable && line.productId != null)

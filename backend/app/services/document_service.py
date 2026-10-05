@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.documents import DocumentDraft
 from app.schemas.documents import DocumentUpload, DraftFields, DraftUpdate
-from app.services import document_extract, file_archive
+from app.services import correction_service, document_extract, file_archive
 
 DOCUMENT_DIR_ENV = "TEKLIFPRO_DOCUMENT_DIR"
 MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
@@ -101,7 +101,9 @@ async def upload(session: AsyncSession, payload: DocumentUpload, user=None) -> D
 
     extraction = document_extract.extract(raw, content_type)
     flags = dict(extraction.flags)
-    fields = sanitize(extraction.fields, flags)
+    machine = sanitize(extraction.fields, flags)
+    # TP-025: önceki onaylardan öneri (yalnız ön doldurma, işaretli).
+    fields, flags = await correction_service.apply_suggestions(session, machine, flags)
     now = datetime.now(timezone.utc)
     stem = f"{now:%Y%m%d}_{digest[:12]}"
     label = file_archive.slug(payload.file_name.rsplit(".", 1)[0] if payload.file_name else None)
@@ -114,7 +116,7 @@ async def upload(session: AsyncSession, payload: DocumentUpload, user=None) -> D
         client_uid=payload.client_uid, stored_path=relative, original_name=payload.file_name,
         content_type=content_type, size_bytes=len(raw), sha256=digest,
         source_kind=extraction.source_kind, page_count=extraction.page_count,
-        extracted_text=extraction.text, extracted_fields=fields,
+        extracted_text=extraction.text, extracted_fields=machine,
         fields=fields, flags=flags,
         uploaded_by_user_id=getattr(user, "id", None),
     )

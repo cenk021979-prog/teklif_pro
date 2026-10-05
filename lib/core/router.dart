@@ -33,6 +33,7 @@ import '../screens/projects/projects_screen.dart';
 import '../screens/accounting/accounting_screen.dart';
 import '../screens/documents/document_draft_screen.dart';
 import '../screens/documents/document_drafts_screen.dart';
+import '../screens/documents/document_rules_screen.dart';
 import '../screens/quotes/quote_comparison_screen.dart';
 import '../screens/system/system_status_screen.dart';
 
@@ -140,6 +141,10 @@ GoRouter buildRouter(BuildContext context) {
       GoRoute(
         path: '/documents',
         builder: (_, _) => const DocumentDraftsScreen(),
+      ),
+      GoRoute(
+        path: '/documents/rules',
+        builder: (_, _) => const DocumentRulesScreen(),
       ),
       GoRoute(
         path: '/documents/:id',

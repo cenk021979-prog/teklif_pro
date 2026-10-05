@@ -98,6 +98,14 @@ class _DocumentDraftsScreenState extends State<DocumentDraftsScreen> {
         title: 'Belgeden Fatura Taslağı',
         parentTitle: 'Muhasebe',
         parentRoute: '/accounting',
+        actions: [
+          IconButton(
+            key: const ValueKey('documents_rules'),
+            tooltip: 'Düzeltme Kitaplığı',
+            onPressed: () => context.push('/documents/rules'),
+            icon: const Icon(Icons.rule),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,

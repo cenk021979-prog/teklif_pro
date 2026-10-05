@@ -24,6 +24,7 @@ from app.models.documents import DocumentDraft
 from app.models.product import Product
 from app.models.stock import IncomingInvoiceLine, StockMovement
 from app.schemas.documents import DraftConfirm, DraftFields, DraftReverse
+from app.services import correction_service
 from app.services.document_service import get_draft
 
 REQUIRED_LABELS = {
@@ -165,16 +166,23 @@ async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConf
             product = products.get(line.product_id) if line.product_id else None
             if product is None or not product.track_inventory:
                 continue
+            # Birim kuralı: 1 Kutu = 305 m gibi; maliyet stok birimine bölünür.
+            factor = line.stock_factor or Decimal(1)
+            stock_qty = (line.quantity * factor).quantize(Decimal("0.001"))
+            unit_cost = None if line.unit_price is None else (line.unit_price / factor).quantize(Decimal("0.0001"))
+            note = f"{fields.supplier_name} {fields.invoice_number}"
+            if factor != 1:
+                note += f" · {line.quantity:f} {line.unit or 'birim'} × {factor.normalize():f}"
             session.add(StockMovement(
-                product_id=product.id, quantity=line.quantity, kind="purchase",
-                unit_cost=line.unit_price, currency=fields.currency,
+                product_id=product.id, quantity=stock_qty, kind="purchase",
+                unit_cost=unit_cost, currency=fields.currency,
                 incoming_invoice_id=invoice.id, invoice_line_id=row.id,
-                note=f"{fields.supplier_name} {fields.invoice_number}", created_by_user_id=user_id,
+                note=note, created_by_user_id=user_id,
             ))
             # Yalnız stok miktarı değişir; satış/liste fiyatına dokunulmaz.
             await session.execute(
                 update(Product).where(Product.id == product.id)
-                .values(stock_quantity=Product.stock_quantity + line.quantity)
+                .values(stock_quantity=Product.stock_quantity + stock_qty)
                 .execution_options(synchronize_session=False)
             )
         await session.execute(
@@ -182,6 +190,9 @@ async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConf
             .values(incoming_invoice_id=invoice.id)
             .execution_options(synchronize_session=False)
         )
+        # TP-025: onaylı örnek ve tedarikçi kuralları aynı işlemde.
+        await correction_service.learn_from_confirmation(
+            session, draft, fields.model_dump(mode="json"), user_id)
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()

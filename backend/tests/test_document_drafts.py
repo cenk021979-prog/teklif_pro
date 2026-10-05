@@ -156,7 +156,8 @@ def test_ubl_xml_is_read_structurally_and_doctype_is_refused(client, archive):
     assert f["invoice_number"] == "GIB2026000000042" and f["invoice_date"] == "2026-09-28"
     assert (f["subtotal"], f["vat_total"], f["grand_total"]) == ("180.00", "36.00", "216.00")
     assert f["lines"] == [{"description": "RJ45 Konnektör (100'lü)", "quantity": "3", "unit": "C62",
-                           "unit_price": "60.00", "vat_rate": "20", "line_total": "180.00", "product_id": None}]
+                           "unit_price": "60.00", "vat_rate": "20", "line_total": "180.00", "product_id": None,
+                           "stock_factor": None}]
     assert draft["flags"] == {}
 
     bomb = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><Invoice>&a;</Invoice>'

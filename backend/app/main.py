@@ -14,6 +14,7 @@ from .routers.system import router as system_router
 from .routers.settings import router as settings_router
 from .routers.photos import router as photos_router
 from .routers.documents import router as documents_router
+from .routers.document_rules import router as document_rules_router
 
 # Token olmadan erişilebilen tek uçlar: /health ve auth_router içindeki
 # /auth/login, /auth/logout (/auth/me kendi içinde token ister).
@@ -31,6 +32,7 @@ PROTECTED_ROUTERS = (
     settings_router,
     photos_router,
     documents_router,
+    document_rules_router,
 )
 
 

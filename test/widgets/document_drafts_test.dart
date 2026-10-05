@@ -223,6 +223,42 @@ void main() {
     expect(find.textContaining('(ters kayıt)'), findsOneWidget);
   });
 
+  testWidgets('önceki onaydan gelen öneri mavi işaretlidir; stok çarpanı '
+      'kayda gider', (tester) async {
+    final json = draftJson();
+    final fields = Map<String, dynamic>.from(json['fields'] as Map);
+    fields['lines'] = [
+      {
+        ...(fields['lines'] as List).first as Map,
+        'product_id': 10,
+        'stock_factor': '100',
+      },
+    ];
+    json['fields'] = fields;
+    json['flags'] = {
+      'lines': {
+        'level': 'suggested',
+        'reason': '1 kalem önceki onaylardan ürünle eşleştirildi (öneri)',
+      },
+    };
+    final service = _FakeService(json);
+    await pumpDraft(tester, service);
+    final flag = tester.widget<Text>(
+      find.byKey(const ValueKey('document_lines_flag')),
+    );
+    expect(flag.data, contains('öneri'));
+    expect(flag.style?.color, const Color(0xFF1565C0));
+    expect(find.text('Stoğa girer: IP Kamera 4MP'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('document_line_0_factor')),
+      '50',
+    );
+    await tester.tap(find.byKey(const ValueKey('document_save')));
+    await tester.pumpAndSettle();
+    final line = (service.updates.single.$1['lines'] as List).single as Map;
+    expect((line['product_id'], line['stock_factor']), (10, '50'));
+  });
+
   test('tutar ve tarih dönüşümü kayıpsızdır', () {
     expect(draftAmountFromInput('1.234,56'), '1234.56');
     expect(draftAmountFromInput('1234.5'), '1234.5');

@@ -23,6 +23,8 @@ class DraftLine(BaseModel):
     vat_rate: Decimal | None = Field(default=None, ge=0, le=100)
     line_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     product_id: int | None = Field(default=None, gt=0)
+    # Birim kuralı: 1 belge birimi = stock_factor stok birimi (boş = 1).
+    stock_factor: Decimal | None = Field(default=None, gt=0, le=100000)
 
 
 class DraftFields(BaseModel):
@@ -128,3 +130,39 @@ class DraftLedger(BaseModel):
     invoices: list[LedgerInvoice]
     movements: list[MovementResponse]
     expense_lines: int = 0
+
+
+class DocumentSettings(BaseModel):
+    # Kapalıyken öneri uygulanmaz ve yeni kural çıkarılmaz.
+    suggestions_enabled: bool
+
+
+class RuleToggle(BaseModel):
+    is_enabled: bool
+
+
+class RuleResponse(BaseModel):
+    id: int
+    supplier_key: str
+    kind: str
+    source_text: str
+    target_product_id: int | None
+    target_product_name: str | None
+    target_value: str | None
+    stock_factor: float | None
+    is_enabled: bool
+    uses_count: int
+    created_from_draft_id: int | None
+    last_used_at: datetime | None
+    updated_at: datetime
+
+
+class CorrectionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    draft_id: int
+    supplier_key: str
+    field: str
+    extracted_value: object | None
+    confirmed_value: object | None
+    created_at: datetime
