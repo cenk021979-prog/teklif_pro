@@ -18,7 +18,7 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 | Aşama | İçerik | Durum |
 |---|---|---|
 | A — TP-021 | Servis fiyatlandırma v2 (TL işçilik, kalem para birimi + kur snapshot, %indirimler, ücretsiz = işçilik 0), ayarlar tablosu, servis malzemesi sınıfı, teknisyen/zaman sunucuda; sade mobil form | ✅ migration 0015; backend 467 + yerel-DB testleri kopyada 7/7; Flutter 286, analyze 0 |
-| B — TP-022 | Servis fotoğrafları: kamera/galeri, açıklama, kayıt öncesi kaldırma, yükleme durumu; dosya arşivde, DB'de ilişki + metadata | ⬜ |
+| B — TP-022 | Servis fotoğrafları: kamera/galeri, açıklama, kayıt öncesi kaldırma, yükleme durumu; dosya arşivde, DB'de ilişki + metadata | ✅ migration 0016; backend 469 (+ yerel-DB 7/7 kopyada); Flutter 291, analyze 0 |
 | C — TP-023 | Fiş/fatura belgesinden düzenlenebilir taslak: fotoğraf/galeri/PDF, metinli PDF okuma, taranmış belge = elle giriş, belirsiz alan işareti | ⬜ |
 | D — TP-024 | Kullanıcı onayından sonra gelen fatura + kalemler + stok girişi tek işlemde; mükerrer koruma; alış maliyeti satış fiyatını değiştirmez | ⬜ |
 | E — TP-025 | Düzeltme kitaplığı: ilk okuma ↔ onaylı sonuç, tedarikçi bazlı eşleştirme/birim kuralları, öneri ≠ otomatik onay | ⬜ |
@@ -39,6 +39,8 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 - Flutter: `image_picker`, `file_selector` (resmi, BSD, ücretsiz).
 - Dosyalar uygulama dışı arşivde tutulur (`TEKLIFPRO_PHOTO_DIR` / `TEKLIFPRO_DOCUMENT_DIR`, varsayılan veri klasörü). DB'de yalnız ilişki ve metadata; BLOB yok.
 - Migration ve testler izole geçici SQLite üzerinde çalışır; `backend/dev_teklif_pro.db` ve canlı veri kullanılmaz.
+- Fotoğraf yüklemesi: istemci kimliği (`client_uid`) ile idempotent; servis kaydı başarılı, fotoğraf yarım kalırsa form açık kalır ve tekrar "Kaydet" **güncelleme** olarak gider (mükerrer servis yok). Kamera yalnız destekleyen platformda gösterilir (Windows masaüstünde yalnız galeri/dosya). Kaldırma soft: arşiv dosyası silinmez.
+- Canlıya alma notu (bu devirde yapılmadı): ters vekil (nginx) istek gövdesi sınırı fotoğraf/belge için en az 15 MB olmalı (`client_max_body_size`); sunucuda `pip install -r backend/requirements.txt` (pypdf) ve `alembic upgrade head` gerekir.
 
 ## Değişmeyecek kurallar
 

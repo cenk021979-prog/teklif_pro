@@ -12,6 +12,7 @@ from .routers.exchange_rates import router as exchange_rates_router
 from .routers.accounting import router as accounting_router
 from .routers.system import router as system_router
 from .routers.settings import router as settings_router
+from .routers.photos import router as photos_router
 
 # Token olmadan erişilebilen tek uçlar: /health ve auth_router içindeki
 # /auth/login, /auth/logout (/auth/me kendi içinde token ister).
@@ -27,6 +28,7 @@ PROTECTED_ROUTERS = (
     accounting_router,
     system_router,
     settings_router,
+    photos_router,
 )
 
 

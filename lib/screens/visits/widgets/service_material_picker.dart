@@ -24,7 +24,8 @@ class ServiceMaterialSelection {
   /// Kayıtlı satış fiyatı: liste fiyatı (kendi para birimi), yoksa servis USD.
   factory ServiceMaterialSelection.fromProduct(Product product) {
     final currency = product.priceCurrency.toUpperCase();
-    final hasList = (product.listPrice ?? 0) > 0 &&
+    final hasList =
+        (product.listPrice ?? 0) > 0 &&
         const ['USD', 'EUR', 'TRY'].contains(currency);
     return ServiceMaterialSelection(
       product: product,
@@ -76,8 +77,9 @@ class _ServiceMaterialSheet extends StatefulWidget {
 
 class _ServiceMaterialSheetState extends State<_ServiceMaterialSheet> {
   final _searchCtrl = TextEditingController();
-  late bool _serviceOnly =
-      widget.products.any((product) => product.isServiceMaterial);
+  late bool _serviceOnly = widget.products.any(
+    (product) => product.isServiceMaterial,
+  );
   final Set<int> _marking = {};
   final Set<int> _marked = {};
 
@@ -188,8 +190,9 @@ class _ServiceMaterialSheetState extends State<_ServiceMaterialSheet> {
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (_, i) {
                         final product = visible[i];
-                        final selection =
-                            ServiceMaterialSelection.fromProduct(product);
+                        final selection = ServiceMaterialSelection.fromProduct(
+                          product,
+                        );
                         final id = product.id;
                         return ListTile(
                           key: ValueKey('service_material_${product.id}'),
@@ -277,8 +280,7 @@ class _ManualMaterialDialogState extends State<_ManualMaterialDialog> {
             TextFormField(
               controller: _nameCtrl,
               decoration: const InputDecoration(labelText: 'Malzeme adı'),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? 'Ad zorunlu' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Ad zorunlu' : null,
             ),
             TextFormField(
               controller: _priceCtrl,
@@ -288,8 +290,9 @@ class _ManualMaterialDialogState extends State<_ManualMaterialDialog> {
               decoration: const InputDecoration(
                 labelText: 'Birim fiyat (TL, KDV hariç)',
               ),
-              validator: (_) =>
-                  (_price == null || _price! < 0) ? 'Geçerli fiyat girin' : null,
+              validator: (_) => (_price == null || _price! < 0)
+                  ? 'Geçerli fiyat girin'
+                  : null,
             ),
           ],
         ),

@@ -8,17 +8,26 @@ import '../../models/customer.dart';
 import '../../models/visit.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
+import '../../services/service_photo_service.dart';
 import '../../services/visit_document_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'visit_ui_actions.dart';
+import 'widgets/service_photo_gallery.dart';
 
 class VisitDetailScreen extends StatefulWidget {
   final int visitId;
 
-  const VisitDetailScreen({super.key, required this.visitId});
+  /// Testlerde sahte fotoğraf servisi verilir.
+  final ServicePhotoService? photoService;
+
+  const VisitDetailScreen({
+    super.key,
+    required this.visitId,
+    this.photoService,
+  });
 
   @override
   State<VisitDetailScreen> createState() => _VisitDetailScreenState();
@@ -384,6 +393,12 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
               children: [_DetailLine('Müşteri Notu', visit.notes)],
             ),
           ],
+          // Fotoğraf yalnız sade (v2) servis formunda eklenir.
+          if (visit.isV2)
+            ServicePhotoGallery(
+              visitId: visit.id,
+              service: widget.photoService,
+            ),
         ],
       ),
     );

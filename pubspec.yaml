@@ -48,6 +48,8 @@ dependencies:
   qr_flutter: ^4.1.0
   connectivity_plus: ^7.0.0
   app_settings: ^6.1.1
+  image_picker: ^1.2.3
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:

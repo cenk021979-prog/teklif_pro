@@ -63,3 +63,8 @@ backend/tools/main_dart_js.txt
 
 # Sunucu paketi çıktısı (deploy/build_server_zip.py)
 /dist/
+# Uygulama dışı arşivler (servis fotoğrafları, belgeler); yalnız yerel geliştirme kopyası
+/backend/service_photos/
+/backend/documents/
+/backend/data/service_photos/
+/backend/data/documents/

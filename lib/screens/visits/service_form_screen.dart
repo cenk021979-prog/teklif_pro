@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -14,12 +16,15 @@ import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../../services/service_photo_service.dart';
 import '../../services/service_settings_service.dart';
 import '../quotes/widgets/customer_picker.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
+import '../widgets/destructive_confirm_dialog.dart';
 import '../widgets/unsaved_changes_dialog.dart';
 import 'widgets/service_material_picker.dart';
+import 'widgets/service_photo_picker.dart';
 
 /// TP-021 sade mobil servis formu (fiyatlandırma v2).
 ///
@@ -30,10 +35,54 @@ import 'widgets/service_material_picker.dart';
 class ServiceFormScreen extends StatefulWidget {
   final int? visitId;
 
-  const ServiceFormScreen({super.key, this.visitId});
+  /// Testlerde sahte kamera/galeri ve fotoğraf servisi verilir.
+  final ServicePhotoPicker? photoPicker;
+  final ServicePhotoService? photoService;
+
+  const ServiceFormScreen({
+    super.key,
+    this.visitId,
+    this.photoPicker,
+    this.photoService,
+  });
 
   @override
   State<ServiceFormScreen> createState() => _ServiceFormScreenState();
+}
+
+enum _PhotoState { pending, uploading, uploaded, failed }
+
+/// Formdaki fotoğraf: yerelde seçildi (pending) → yükleniyor → yüklendi /
+/// yüklenemedi. Yüklenen fotoğrafın sunucu kaydı [remote]'dadır.
+class _PhotoItem {
+  final String clientUid;
+  Uint8List? bytes;
+  final String? fileName;
+  final TextEditingController captionCtrl;
+  _PhotoState state;
+  ServicePhoto? remote;
+  String? error;
+
+  _PhotoItem.local({required this.bytes, required this.fileName})
+    : clientUid = ServicePhotoService.newClientUid(),
+      captionCtrl = TextEditingController(),
+      state = _PhotoState.pending;
+
+  _PhotoItem.remote(ServicePhoto photo)
+    : clientUid = photo.clientUid,
+      fileName = photo.fileName,
+      captionCtrl = TextEditingController(text: photo.caption ?? ''),
+      state = _PhotoState.uploaded,
+      remote = photo;
+
+  bool get needsUpload =>
+      state == _PhotoState.pending || state == _PhotoState.failed;
+
+  bool get captionChanged =>
+      remote != null &&
+      captionCtrl.text.trim() != (remote!.caption ?? '').trim();
+
+  void dispose() => captionCtrl.dispose();
 }
 
 class _MaterialRow {
@@ -84,6 +133,15 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   final _rateService = ExchangeRateService();
   final _settingsService = ServiceSettingsService();
   final List<_MaterialRow> _rows = [];
+  final List<_PhotoItem> _photos = [];
+  late final ServicePhotoPicker _photoPicker =
+      widget.photoPicker ?? ImagePickerServicePhotoPicker();
+  late final ServicePhotoService _photoService =
+      widget.photoService ?? ServicePhotoService();
+
+  /// İlk kayıttan sonra (fotoğraf yüklemesi yarım kalsa da) tekrar kayıt
+  /// güncelleme olur; mükerrer servis açılmaz.
+  int? _savedVisitId;
 
   int? _customerId;
   String _chargeType = 'paid';
@@ -97,6 +155,7 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   bool _leaveApproved = false;
 
   bool get _isEdit => widget.visitId != null;
+  int? get _visitId => widget.visitId ?? _savedVisitId;
   bool get _isPaid => _chargeType == 'paid';
 
   static double _parse(TextEditingController c) =>
@@ -149,10 +208,29 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
           .firstOrNull;
       if (visit != null) _bind(visit);
       setState(() => _feeLoading = false);
+      await _loadExistingPhotos(widget.visitId!);
     } else {
       await _loadStandardFee();
     }
     await _loadMissingRates();
+  }
+
+  Future<void> _loadExistingPhotos(int visitId) async {
+    try {
+      final photos = await _photoService.list(visitId);
+      if (!mounted) return;
+      setState(() => _photos.insertAll(0, photos.map(_PhotoItem.remote)));
+      for (final item in _photos.where((p) => p.bytes == null)) {
+        _photoService
+            .content(visitId, item.remote!.id)
+            .then((bytes) {
+              if (mounted) setState(() => item.bytes = bytes);
+            })
+            .catchError((Object _) {});
+      }
+    } catch (_) {
+      // Liste alınamazsa yeni fotoğraf eklemek yine mümkündür.
+    }
   }
 
   Future<void> _loadStandardFee() async {
@@ -272,10 +350,14 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     ],
   ].join('\u0001');
 
+  /// Yüklenmemiş fotoğraf veya sunucuya gitmemiş açıklama kaydedilmemiştir.
+  bool get _photosDirty =>
+      _photos.any((p) => p.needsUpload || p.captionChanged);
+
   bool get _hasUnsavedChanges =>
       !_leaveApproved &&
-      _savedSignature != null &&
-      _signature() != _savedSignature;
+      (_photosDirty ||
+          (_savedSignature != null && _signature() != _savedSignature));
 
   Future<bool> _confirmLeave() async {
     if (!_hasUnsavedChanges) return true;
@@ -358,9 +440,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             child: const Text('Vazgeç'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(
-              double.tryParse(ctrl.text.trim().replaceAll(',', '.')),
-            ),
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(double.tryParse(ctrl.text.trim().replaceAll(',', '.'))),
             child: const Text('Kaydet'),
           ),
         ],
@@ -369,6 +451,101 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     ctrl.dispose();
     if (value == null || value < 0 || !mounted) return;
     setState(() => row.unitListPrice = value);
+  }
+
+  Future<void> _pickPhotos({required bool camera}) async {
+    try {
+      final picked = await _photoPicker.pick(camera: camera);
+      if (!mounted || picked.isEmpty) return;
+      setState(() {
+        _photos.addAll(
+          picked.map((p) => _PhotoItem.local(bytes: p.bytes, fileName: p.name)),
+        );
+      });
+    } catch (error) {
+      if (mounted) {
+        _showError(
+          camera
+              ? 'Kamera açılamadı (izin verilmemiş olabilir)'
+              : 'Galeri açılamadı',
+        );
+      }
+    }
+  }
+
+  Future<void> _removePhoto(_PhotoItem item) async {
+    final visitId = _visitId;
+    if (item.remote != null && visitId != null) {
+      final confirmed = await showDestructiveConfirmDialog(
+        context,
+        title: 'Fotoğrafı kaldır',
+        message:
+            'Fotoğraf servis kaydından kaldırılacak. Arşivdeki dosya silinmez.',
+        confirmLabel: 'Kaldır',
+      );
+      if (!confirmed || !mounted) return;
+      try {
+        await _photoService.remove(visitId, item.remote!.id);
+      } catch (error) {
+        if (mounted) {
+          _showError('Fotoğraf kaldırılamadı: ${parseApiError(error)}');
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _photos.remove(item));
+    item.dispose();
+  }
+
+  /// Bekleyen/başarısız fotoğrafları sırayla yükler, değişen açıklamaları
+  /// kaydeder. Başarısız sayısını döndürür.
+  Future<int> _syncPhotos(int visitId) async {
+    var failures = 0;
+    for (final item in List<_PhotoItem>.of(_photos)) {
+      if (!mounted) break;
+      if (item.needsUpload && item.bytes != null) {
+        setState(() {
+          item.state = _PhotoState.uploading;
+          item.error = null;
+        });
+        try {
+          final saved = await _photoService.upload(
+            visitId,
+            clientUid: item.clientUid,
+            bytes: item.bytes!,
+            fileName: item.fileName,
+            caption: item.captionCtrl.text,
+          );
+          if (!mounted) break;
+          setState(() {
+            item.remote = saved;
+            item.state = _PhotoState.uploaded;
+          });
+        } catch (error) {
+          failures++;
+          if (!mounted) break;
+          setState(() {
+            item.state = _PhotoState.failed;
+            item.error = parseApiError(error);
+          });
+        }
+      } else if (item.captionChanged) {
+        try {
+          final saved = await _photoService.updateCaption(
+            visitId,
+            item.remote!.id,
+            item.captionCtrl.text.trim().isEmpty
+                ? null
+                : item.captionCtrl.text.trim(),
+          );
+          if (mounted) setState(() => item.remote = saved);
+        } catch (error) {
+          failures++;
+        }
+      }
+    }
+    return failures;
   }
 
   String? _percentError(String? text) {
@@ -397,7 +574,7 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     setState(() => _saving = true);
     final data = <String, dynamic>{
       'customer_id': _customerId,
-      if (!_isEdit) 'pricing_version': 2,
+      if (_visitId == null) 'pricing_version': 2,
       'charge_type': _chargeType,
       'labor_amount_try': _isPaid ? _parse(_laborCtrl) : 0,
       'service_discount_rate': _isPaid ? _parse(_serviceDiscountCtrl) : 0,
@@ -419,22 +596,40 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       },
       'items': _rows.map((row) => row.toJson()).toList(),
     };
+    final provider = context.read<VisitProvider>();
+    int? visitId = _visitId;
     try {
-      final provider = context.read<VisitProvider>();
-      if (_isEdit) {
-        await provider.update(widget.visitId!, data);
+      if (visitId != null) {
+        await provider.update(visitId, data);
       } else {
         await provider.create(data);
+        visitId = provider.lastSaved?.id;
+        _savedVisitId = visitId;
       }
-      if (!mounted) return;
-      _leaveApproved = true;
-      final savedId = provider.lastSaved?.id ?? widget.visitId;
-      context.go(savedId == null ? '/visits' : '/visits/$savedId');
     } catch (error) {
-      if (mounted) _showError('Servis formu kaydedilemedi: ${parseApiError(error)}');
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        _showError('Servis formu kaydedilemedi: ${parseApiError(error)}');
+        setState(() => _saving = false);
+      }
+      return;
     }
+    if (!mounted || visitId == null) return;
+    final failures = await _syncPhotos(visitId);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _savedSignature = _signature();
+    });
+    if (failures > 0) {
+      // Servis kaydedildi; formda kalınır, "Kaydet" yalnız eksikleri tamamlar.
+      _showError(
+        'Servis kaydedildi; $failures fotoğraf yüklenemedi. '
+        'Bağlantıyı kontrol edip tekrar kaydedin.',
+      );
+      return;
+    }
+    _leaveApproved = true;
+    context.go('/visits/$visitId');
   }
 
   void _showError(String message) {
@@ -450,6 +645,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     _materialDiscountCtrl.dispose();
     for (final row in _rows) {
       row.dispose();
+    }
+    for (final photo in _photos) {
+      photo.dispose();
     }
     super.dispose();
   }
@@ -581,6 +779,38 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             ),
             const SizedBox(height: 12),
             AppSectionCard(
+              icon: Icons.photo_camera_outlined,
+              title: 'Servis Fotoğrafları',
+              description: 'Fotoğraflar servis kaydedilirken yüklenir.',
+              children: [
+                for (final photo in _photos) _buildPhotoTile(photo),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_photoPicker.supportsCamera)
+                      OutlinedButton.icon(
+                        key: const ValueKey('service_form_photo_camera'),
+                        onPressed: _saving
+                            ? null
+                            : () => _pickPhotos(camera: true),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: const Text('Fotoğraf Çek'),
+                      ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('service_form_photo_gallery'),
+                      onPressed: _saving
+                          ? null
+                          : () => _pickPhotos(camera: false),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Galeriden Seç'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            AppSectionCard(
               icon: Icons.payments_outlined,
               title: 'Servis Ücreti',
               children: [
@@ -678,6 +908,95 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     );
   }
 
+  Widget _buildPhotoTile(_PhotoItem photo) {
+    final (label, color) = switch (photo.state) {
+      _PhotoState.pending => ('Kaydedilmedi', AppTheme.textMedium),
+      _PhotoState.uploading => ('Yükleniyor…', AppTheme.textMedium),
+      _PhotoState.uploaded => ('Yüklendi', Colors.green.shade700),
+      _PhotoState.failed => ('Yüklenemedi', AppTheme.danger),
+    };
+    final bytes = photo.bytes;
+    return Padding(
+      key: ValueKey('service_form_photo_${photo.clientUid}'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              width: 72,
+              height: 72,
+              child: bytes == null
+                  ? const ColoredBox(
+                      color: Color(0x11000000),
+                      child: Icon(Icons.image_outlined),
+                    )
+                  : Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: photo.captionCtrl,
+                  enabled: photo.state != _PhotoState.uploading,
+                  maxLength: 200,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    counterText: '',
+                    hintText: 'Açıklama (isteğe bağlı)',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    if (photo.state == _PhotoState.uploading)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    Flexible(
+                      child: Text(
+                        photo.error == null ? label : '$label: ${photo.error}',
+                        key: ValueKey(
+                          'service_form_photo_status_${photo.clientUid}',
+                        ),
+                        style: TextStyle(color: color, fontSize: 12),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Fotoğrafı kaldır',
+            onPressed: photo.state == _PhotoState.uploading || _saving
+                ? null
+                : () => _removePhoto(photo),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMaterialRow(_MaterialRow row, ServicePricingV2 pricing) {
     final rate = _rateFor(row.currency);
     final unitTl = rate == null ? null : (row.unitNetPrice * rate).round();
@@ -760,7 +1079,9 @@ class _TotalCard extends StatelessWidget {
         children: [
           Expanded(child: Text(label)),
           Text(
-            negative ? '-${formatCustomerTl(amount)}' : formatCustomerTl(amount),
+            negative
+                ? '-${formatCustomerTl(amount)}'
+                : formatCustomerTl(amount),
           ),
         ],
       ),
