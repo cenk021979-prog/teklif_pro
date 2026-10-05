@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DocumentUpload(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    client_uid: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    file_name: str | None = Field(default=None, max_length=255)
+    data_base64: str = Field(min_length=4)
+
+
+class DraftLine(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    description: str = Field(default="", max_length=300)
+    quantity: Decimal | None = Field(default=None, ge=0, le=Decimal("1e9"))
+    unit: str | None = Field(default=None, max_length=24)
+    unit_price: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    vat_rate: Decimal | None = Field(default=None, ge=0, le=100)
+    line_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    product_id: int | None = Field(default=None, gt=0)
+
+
+class DraftFields(BaseModel):
+    """Kullanıcının düzenlediği taslak. Boş alan boş kalır; uydurma yok."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    supplier_name: str | None = Field(default=None, max_length=255)
+    supplier_tax_id: str | None = Field(default=None, pattern=r"^\d{10,11}$")
+    invoice_number: str | None = Field(default=None, max_length=100)
+    invoice_date: date | None = None
+    ettn: str | None = Field(default=None, max_length=64)
+    # Desteklenmeyen para birimi okunursa boş kalır (uydurma TRY yok).
+    currency: Literal["TRY", "USD", "EUR"] | None = "TRY"
+    subtotal: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    vat_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    grand_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    lines: list[DraftLine] = Field(default_factory=list, max_length=500)
+
+
+class DraftUpdate(BaseModel):
+    fields: DraftFields
+    # Kullanıcının "kontrol ettim" dediği alanlar; işaretleri kalkar.
+    reviewed: list[str] = Field(default_factory=list, max_length=20)
+
+
+class DraftSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    original_name: str | None
+    content_type: str
+    source_kind: str
+    status: str
+    supplier_name: str | None = None
+    invoice_number: str | None = None
+    grand_total: str | None = None
+    currency: str | None = None
+    flag_count: int = 0
+    created_at: datetime
+
+
+class DraftResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    client_uid: str
+    original_name: str | None
+    content_type: str
+    size_bytes: int
+    source_kind: str
+    page_count: int | None
+    status: str
+    extracted_text: str | None
+    extracted_fields: dict
+    fields: dict
+    flags: dict
+    created_at: datetime
+    updated_at: datetime

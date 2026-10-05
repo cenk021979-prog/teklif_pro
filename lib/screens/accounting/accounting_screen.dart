@@ -265,13 +265,23 @@ class _AccountingScreenState extends State<AccountingScreen> {
                     ),
                 ], ''),
                 _list([
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      onPressed: () => _form('invoice'),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Gelen Fatura Ekle'),
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _form('invoice'),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Gelen Fatura Ekle'),
+                      ),
+                      // TP-023: fiş/fatura belgesinden düzenlenebilir taslak.
+                      OutlinedButton.icon(
+                        key: const ValueKey('accounting_documents'),
+                        onPressed: () => context.push('/documents'),
+                        icon: const Icon(Icons.document_scanner_outlined),
+                        label: const Text('Belgeden Taslak'),
+                      ),
+                    ],
                   ),
                   if (_invoices.isEmpty)
                     const Padding(

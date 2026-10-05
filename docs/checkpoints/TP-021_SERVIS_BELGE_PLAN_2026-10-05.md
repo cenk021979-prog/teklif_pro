@@ -19,7 +19,7 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 |---|---|---|
 | A — TP-021 | Servis fiyatlandırma v2 (TL işçilik, kalem para birimi + kur snapshot, %indirimler, ücretsiz = işçilik 0), ayarlar tablosu, servis malzemesi sınıfı, teknisyen/zaman sunucuda; sade mobil form | ✅ migration 0015; backend 467 + yerel-DB testleri kopyada 7/7; Flutter 286, analyze 0 |
 | B — TP-022 | Servis fotoğrafları: kamera/galeri, açıklama, kayıt öncesi kaldırma, yükleme durumu; dosya arşivde, DB'de ilişki + metadata | ✅ migration 0016; backend 469 (+ yerel-DB 7/7 kopyada); Flutter 291, analyze 0 |
-| C — TP-023 | Fiş/fatura belgesinden düzenlenebilir taslak: fotoğraf/galeri/PDF, metinli PDF okuma, taranmış belge = elle giriş, belirsiz alan işareti | ⬜ |
+| C — TP-023 | Fiş/fatura belgesinden düzenlenebilir taslak: fotoğraf/galeri/PDF, metinli PDF okuma, taranmış belge = elle giriş, belirsiz alan işareti | ✅ migration 0017; + e-Fatura UBL-TR XML yapısal okuma; backend 485 (+ yerel-DB 7/7 kopyada); Flutter 295, analyze 0 |
 | D — TP-024 | Kullanıcı onayından sonra gelen fatura + kalemler + stok girişi tek işlemde; mükerrer koruma; alış maliyeti satış fiyatını değiştirmez | ⬜ |
 | E — TP-025 | Düzeltme kitaplığı: ilk okuma ↔ onaylı sonuç, tedarikçi bazlı eşleştirme/birim kuralları, öneri ≠ otomatik onay | ⬜ |
 | F — Astra | Oda: görev durumları (kayıt/gönderim/okuma/başlama/teslim/kabul), ajan kartında dinamik durum, gerçek token verisi | ⬜ |
@@ -40,6 +40,8 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 - Dosyalar uygulama dışı arşivde tutulur (`TEKLIFPRO_PHOTO_DIR` / `TEKLIFPRO_DOCUMENT_DIR`, varsayılan veri klasörü). DB'de yalnız ilişki ve metadata; BLOB yok.
 - Migration ve testler izole geçici SQLite üzerinde çalışır; `backend/dev_teklif_pro.db` ve canlı veri kullanılmaz.
 - Fotoğraf yüklemesi: istemci kimliği (`client_uid`) ile idempotent; servis kaydı başarılı, fotoğraf yarım kalırsa form açık kalır ve tekrar "Kaydet" **güncelleme** olarak gider (mükerrer servis yok). Kamera yalnız destekleyen platformda gösterilir (Windows masaüstünde yalnız galeri/dosya). Kaldırma soft: arşiv dosyası silinmez.
+- Belge taslağı: belge metni yalnız veridir (komut değil), dış modele/OCR servisine gitmez. Metinli PDF'te etiketli alanlar (Fatura No, Fatura Tarihi, ETTN, VKN, toplamlar) okunur; satıcı adı her zaman "tahmin" işaretlidir; kalem yalnız miktar × birim fiyat = tutar aritmetiği tutuyorsa önerilir. Taranmış PDF ve fotoğrafta tüm alanlar boş + "elle girin" işaretlidir. XML'de DOCTYPE/ENTITY reddedilir. Okunan değer şemaya uymuyorsa (ör. 12 haneli VKN, GBP) boş bırakılır ve işaretlenir. Aynı belge (sha256) ikinci kez taslak açmaz; vazgeçilen taslak yeniden yüklenebilir.
+- Belge testleri yalnız sentetik PDF/XML örnekleriyle yapıldı; gerçek tedarikçi PDF'leriyle deneme yapılmadı.
 - Canlıya alma notu (bu devirde yapılmadı): ters vekil (nginx) istek gövdesi sınırı fotoğraf/belge için en az 15 MB olmalı (`client_max_body_size`); sunucuda `pip install -r backend/requirements.txt` (pypdf) ve `alembic upgrade head` gerekir.
 
 ## Değişmeyecek kurallar

@@ -5,3 +5,4 @@ alembic==1.16.5
 asyncpg==0.30.0
 pydantic-settings==2.10.1
 
+pypdf==6.19.0
