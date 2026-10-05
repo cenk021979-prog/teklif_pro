@@ -36,6 +36,7 @@ class DocumentDraft {
   final Map<String, dynamic> fields;
   final Map<String, dynamic> extractedFields;
   final Map<String, DraftFlag> flags;
+  final int? incomingInvoiceId;
   final DateTime createdAt;
 
   const DocumentDraft({
@@ -50,6 +51,7 @@ class DocumentDraft {
     required this.fields,
     required this.extractedFields,
     required this.flags,
+    this.incomingInvoiceId,
     required this.createdAt,
   });
 
@@ -72,6 +74,7 @@ class DocumentDraft {
       ).entries)
         entry.key: DraftFlag.fromJson(Map<String, dynamic>.from(entry.value)),
     },
+    incomingInvoiceId: json['incoming_invoice_id'] as int?,
     createdAt: DateTime.parse(json['created_at'] as String),
   );
 
@@ -91,6 +94,35 @@ class DocumentDraft {
     'confirmed': 'Onaylandı',
     'discarded': 'Vazgeçildi',
   };
+}
+
+/// Taslaktan doğan kayıtların izi: gelen faturalar (ters kayıtlılar dahil)
+/// ve stok hareketleri.
+class DraftLedger {
+  final DocumentDraft draft;
+  final List<Map<String, dynamic>> invoices;
+  final List<Map<String, dynamic>> movements;
+  final int expenseLines;
+
+  const DraftLedger({
+    required this.draft,
+    required this.invoices,
+    required this.movements,
+    required this.expenseLines,
+  });
+
+  factory DraftLedger.fromJson(Map<String, dynamic> json) => DraftLedger(
+    draft: DocumentDraft.fromJson(Map<String, dynamic>.from(json['draft'])),
+    invoices: [
+      for (final e in (json['invoices'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ],
+    movements: [
+      for (final e in (json['movements'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ],
+    expenseLines: json['expense_lines'] as int? ?? 0,
+  );
 }
 
 class DraftSummary {
@@ -185,6 +217,40 @@ class DocumentDraftService {
   Future<DocumentDraft> discard(int id) async {
     final res = await ApiClient.instance.post('/documents/drafts/$id/discard');
     return DocumentDraft.fromJson(Map<String, dynamic>.from(res.data));
+  }
+
+  /// Onay: gelen fatura + kalemler + stok girişi sunucuda tek işlemde yazılır.
+  /// Aynı [idempotencyKey] ile tekrar gönderim ikinci kayıt açmaz.
+  Future<DraftLedger> confirm(
+    int id, {
+    required String idempotencyKey,
+    String? dueDate,
+    bool paid = false,
+    String? notes,
+  }) async {
+    final res = await ApiClient.instance.post(
+      '/documents/drafts/$id/confirm',
+      data: {
+        'idempotency_key': idempotencyKey,
+        'due_date': dueDate,
+        'paid': paid,
+        if ((notes ?? '').trim().isNotEmpty) 'notes': notes!.trim(),
+      },
+    );
+    return DraftLedger.fromJson(Map<String, dynamic>.from(res.data));
+  }
+
+  Future<DraftLedger> reverse(int id, String reason) async {
+    final res = await ApiClient.instance.post(
+      '/documents/drafts/$id/reverse',
+      data: {'reason': reason},
+    );
+    return DraftLedger.fromJson(Map<String, dynamic>.from(res.data));
+  }
+
+  Future<DraftLedger> ledger(int id) async {
+    final res = await ApiClient.instance.get('/documents/drafts/$id/ledger');
+    return DraftLedger.fromJson(Map<String, dynamic>.from(res.data));
   }
 
   Future<Uint8List> content(int id) async {

@@ -1,12 +1,15 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/app_theme.dart';
+import '../../models/product.dart';
 import '../../services/document_draft_service.dart';
+import '../../services/product_service.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
@@ -17,6 +20,9 @@ class DocumentDraftScreen extends StatefulWidget {
   final int draftId;
   final DocumentDraftService? service;
 
+  /// Kalem ↔ ürün eşleştirmesi için katalog (testte sahte liste).
+  final Future<List<Product>> Function()? loadProducts;
+
   /// PDF ilk sayfa önizlemesi (testte devre dışı bırakılabilir).
   final Future<Uint8List?> Function(Uint8List pdf)? pdfPreview;
 
@@ -24,6 +30,7 @@ class DocumentDraftScreen extends StatefulWidget {
     super.key,
     required this.draftId,
     this.service,
+    this.loadProducts,
     this.pdfPreview,
   });
 
@@ -71,7 +78,8 @@ String? draftDateFromInput(String text) {
 }
 
 class _LineRow {
-  final int? productId;
+  /// Eşleşen ürün: onayda stoğa girer. Boşsa stoksuz gider kalemi.
+  int? productId;
   final TextEditingController description;
   final TextEditingController quantity;
   final TextEditingController unit;
@@ -147,6 +155,13 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
   final Set<String> _reviewed = {};
   String? _currency;
   DocumentDraft? _draft;
+  DraftLedger? _ledger;
+  List<Product>? _products;
+
+  /// Onay anahtarı başarıya kadar korunur: bağlantı koparsa tekrar "Onayla"
+  /// aynı anahtarla gider ve ikinci kayıt açmaz.
+  String? _confirmKey;
+  bool _confirming = false;
   Uint8List? _bytes;
   Uint8List? _pdfPage;
   bool _loading = true;
@@ -166,6 +181,10 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
       if (!mounted) return;
       setState(() => _bind(draft));
       _loadContent(draft);
+      _loadLedger();
+      if (_lines.any((l) => l.productId != null)) {
+        _ensureProducts().catchError((Object _) => const <Product>[]);
+      }
     } catch (error) {
       if (mounted) setState(() => _error = parseApiError(error));
     } finally {
@@ -186,6 +205,58 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
     } catch (_) {
       // Önizleme olmadan da taslak düzenlenebilir.
     }
+  }
+
+  Future<void> _loadLedger() async {
+    try {
+      final ledger = await _service.ledger(widget.draftId);
+      if (mounted) setState(() => _ledger = ledger);
+    } catch (_) {
+      // Geçmiş gösterilemese de taslak düzenlenebilir.
+    }
+  }
+
+  Future<List<Product>> _ensureProducts() async {
+    final loaded = _products;
+    if (loaded != null) return loaded;
+    final load = widget.loadProducts ?? () => ProductService().list();
+    final products = await load();
+    if (mounted) setState(() => _products = products);
+    return products;
+  }
+
+  String? _productName(int? id) {
+    if (id == null) return null;
+    final product = _products?.where((p) => p.id == id).firstOrNull;
+    if (product == null) return 'Ürün #$id';
+    return product.displayName ?? product.name;
+  }
+
+  Future<void> _matchProduct(_LineRow line) async {
+    final List<Product> products;
+    try {
+      products = await _ensureProducts();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          buildErrorSnackBar('Ürünler alınamadı: ${parseApiError(error)}'),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final picked = await showDialog<Product>(
+      context: context,
+      builder: (_) => _ProductMatchDialog(
+        products: products,
+        initialQuery: line.description.text,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      line.productId = picked.id;
+      _linesChanged = true;
+    });
   }
 
   static Future<Uint8List?> _rasterFirstPage(Uint8List pdf) async {
@@ -246,8 +317,10 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
     'lines': _lines.map((l) => l.toJson()).toList(),
   };
 
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _save() => _saveDraft();
+
+  Future<bool> _saveDraft({bool announce = true}) async {
+    if (!_formKey.currentState!.validate()) return false;
     setState(() => _saving = true);
     try {
       final saved = await _service.update(
@@ -255,19 +328,128 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
         _payload(),
         reviewed: _reviewed.toList(),
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _bind(saved));
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Taslak kaydedildi')));
+      if (announce) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Taslak kaydedildi')));
+      }
+      return true;
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           buildErrorSnackBar('Taslak kaydedilemedi: ${parseApiError(error)}'),
         );
       }
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    // Önce ekrandaki düzeltmeler kaydedilir; onay sunucudaki taslağı işler.
+    if (!await _saveDraft(announce: false) || !mounted) return;
+    final draft = _draft!;
+    final f = draft.fields;
+    final lines = (f['lines'] as List?) ?? const [];
+    final stockLines = lines.where((l) => (l as Map)['product_id'] != null);
+    final options = await showDialog<_ConfirmOptions>(
+      context: context,
+      builder: (_) => _ConfirmDialog(
+        summary: [
+          '${f['supplier_name'] ?? '-'} · ${f['invoice_number'] ?? '-'}',
+          'Genel toplam: ${f['grand_total'] ?? '-'} ${f['currency'] ?? ''}',
+          '${lines.length} kalem · ${stockLines.length} kalem eşleşen '
+              'ürünle stoğa girer',
+          if (draft.flags.isNotEmpty)
+            '${draft.flags.length} alan hâlâ kontrol işaretli',
+        ],
+      ),
+    );
+    if (options == null || !mounted) return;
+    final key = _confirmKey ??= DocumentDraftService.newClientUid();
+    setState(() => _confirming = true);
+    try {
+      final ledger = await _service.confirm(
+        widget.draftId,
+        idempotencyKey: key,
+        dueDate: options.dueDate,
+        paid: options.paid,
+      );
+      if (!mounted) return;
+      _confirmKey = null;
+      setState(() {
+        _ledger = ledger;
+        _bind(ledger.draft);
+      });
+      final entered = ledger.movements
+          .where((m) => m['kind'] == 'purchase')
+          .length;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gelen fatura kaydedildi; $entered ürün stoğa girdi.',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (!mounted) return;
+      final unknown = error is DioException && error.response == null;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          buildErrorSnackBar(
+            unknown
+                ? 'Sonuç doğrulanamadı (bağlantı). Tekrar "Onayla" güvenlidir; '
+                      'aynı onay ikinci kez işlenmez.'
+                : 'Onaylanmadı: ${parseApiError(error)} Hiçbir kayıt yapılmadı.',
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  Future<void> _reverse() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ReverseDialog(),
+    );
+    if (reason == null || !mounted) return;
+    setState(() => _confirming = true);
+    try {
+      final ledger = await _service.reverse(widget.draftId, reason);
+      if (!mounted) return;
+      setState(() {
+        _ledger = ledger;
+        _bind(ledger.draft);
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Ters kayıt yapıldı; stok geri alındı. Taslak yeniden '
+              'düzenlenebilir.',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            buildErrorSnackBar(
+              'Ters kayıt yapılamadı: ${parseApiError(error)}',
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _confirming = false);
     }
   }
 
@@ -356,6 +538,10 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
                       ),
                     ),
                   ],
+                  if (_ledger != null && _ledger!.invoices.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildLedger(_ledger!),
+                  ],
                   const SizedBox(height: 16),
                   if (draft.isEditable)
                     Wrap(
@@ -363,6 +549,20 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
                       runSpacing: 8,
                       children: [
                         FilledButton.icon(
+                          key: const ValueKey('document_confirm'),
+                          onPressed: _saving || _confirming ? null : _confirm,
+                          icon: _confirming
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.verified_outlined),
+                          label: const Text('Onayla ve Muhasebeye İşle'),
+                        ),
+                        OutlinedButton.icon(
                           key: const ValueKey('document_save'),
                           onPressed: _saving ? null : _save,
                           icon: _saving
@@ -384,12 +584,22 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
                         ),
                       ],
                     )
-                  else
+                  else ...[
                     Text(
                       'Bu taslak ${DocumentDraft.statusLabels[draft.status] ?? draft.status}; düzenlenemez.',
                       key: const ValueKey('document_read_only'),
                       style: const TextStyle(color: AppTheme.textMedium),
                     ),
+                    if (draft.status == 'confirmed') ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('document_reverse'),
+                        onPressed: _confirming ? null : _reverse,
+                        icon: const Icon(Icons.undo),
+                        label: const Text('Ters Kayıtla Düzelt'),
+                      ),
+                    ],
+                  ],
                   const SizedBox(height: 24),
                 ],
               ),
@@ -630,8 +840,82 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
               field(line.lineTotal, 'Tutar', number: true),
             ],
           ),
+          Row(
+            children: [
+              Icon(
+                line.productId == null
+                    ? Icons.receipt_outlined
+                    : Icons.inventory_2_outlined,
+                size: 18,
+                color: AppTheme.textMedium,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  line.productId == null
+                      ? 'Stoksuz gider kalemi'
+                      : 'Stoğa girer: ${_productName(line.productId)}',
+                  key: ValueKey('document_line_${index}_product'),
+                  style: const TextStyle(color: AppTheme.textMedium),
+                ),
+              ),
+              if (editable)
+                TextButton(
+                  key: ValueKey('document_line_${index}_match'),
+                  onPressed: () => _matchProduct(line),
+                  child: Text(
+                    line.productId == null ? 'Ürün Eşleştir' : 'Değiştir',
+                  ),
+                ),
+              if (editable && line.productId != null)
+                IconButton(
+                  tooltip: 'Eşleşmeyi kaldır',
+                  onPressed: () => setState(() {
+                    line.productId = null;
+                    _linesChanged = true;
+                  }),
+                  icon: const Icon(Icons.link_off),
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLedger(DraftLedger ledger) {
+    return AppSectionCard(
+      key: const ValueKey('document_ledger'),
+      icon: Icons.history,
+      title: 'Muhasebe ve Stok Kayıtları',
+      description:
+          'Ters kayıtlar silinmez; her değişiklik burada izlenir. Alış '
+          'maliyeti ürün satış fiyatını değiştirmez.',
+      children: [
+        for (final invoice in ledger.invoices)
+          Text(
+            invoice['is_active'] == true
+                ? 'Gelen fatura #${invoice['id']} · ${invoice['invoice_number']} · '
+                      '${invoice['amount']} ${invoice['currency']}'
+                : 'Ters kayıt: #${invoice['id']} · ${invoice['invoice_number']}'
+                      ' · Neden: ${invoice['reversal_note'] ?? '-'}',
+            style: TextStyle(
+              color: invoice['is_active'] == true
+                  ? AppTheme.textDark
+                  : AppTheme.textMedium,
+            ),
+          ),
+        if (ledger.movements.isNotEmpty) const Divider(),
+        for (final m in ledger.movements)
+          Text(
+            '${m['product_name'] ?? 'Ürün #${m['product_id']}'}: '
+            '${(m['quantity'] as num) > 0 ? '+' : ''}${m['quantity']}'
+            '${m['kind'] == 'purchase_reversal' ? ' (ters kayıt)' : ''}'
+            '${m['unit_cost'] == null ? '' : ' · alış ${m['unit_cost']} ${m['currency'] ?? ''}'}',
+          ),
+        if (ledger.expenseLines > 0)
+          Text('${ledger.expenseLines} kalem stoksuz gider olarak işlendi.'),
+      ],
     );
   }
 
@@ -664,6 +948,229 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
       children: [
         for (final w in warnings)
           Text('⚠ $w', style: TextStyle(color: Colors.orange.shade800)),
+      ],
+    );
+  }
+}
+
+class _ProductMatchDialog extends StatefulWidget {
+  final List<Product> products;
+  final String initialQuery;
+
+  const _ProductMatchDialog({
+    required this.products,
+    required this.initialQuery,
+  });
+
+  @override
+  State<_ProductMatchDialog> createState() => _ProductMatchDialogState();
+}
+
+class _ProductMatchDialogState extends State<_ProductMatchDialog> {
+  late final _query = TextEditingController(
+    text: widget.initialQuery.split(RegExp(r'\s+')).take(2).join(' '),
+  );
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final terms = _query.text
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final matches = widget.products
+        .where((p) {
+          final hay = '${p.name} ${p.displayName ?? ''} ${p.sku}'.toLowerCase();
+          return terms.every(hay.contains);
+        })
+        .take(50)
+        .toList();
+    return AlertDialog(
+      title: const Text('Ürün eşleştir'),
+      content: SizedBox(
+        width: 480,
+        height: 420,
+        child: Column(
+          children: [
+            TextField(
+              key: const ValueKey('document_match_search'),
+              controller: _query,
+              autofocus: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Ürün adı veya kodu',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: matches.isEmpty
+                  ? const Center(child: Text('Eşleşen ürün yok'))
+                  : ListView(
+                      children: [
+                        for (final p in matches)
+                          ListTile(
+                            key: ValueKey('document_match_${p.id}'),
+                            title: Text(p.displayName ?? p.name),
+                            subtitle: Text(
+                              '${p.sku} · stok ${p.stockQuantity}'
+                              '${p.trackInventory ? '' : ' · stok takibi yok'}',
+                            ),
+                            onTap: () => Navigator.of(context).pop(p),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Vazgeç'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConfirmOptions {
+  final String? dueDate;
+  final bool paid;
+
+  const _ConfirmOptions({this.dueDate, this.paid = false});
+}
+
+class _ConfirmDialog extends StatefulWidget {
+  final List<String> summary;
+
+  const _ConfirmDialog({required this.summary});
+
+  @override
+  State<_ConfirmDialog> createState() => _ConfirmDialogState();
+}
+
+class _ConfirmDialogState extends State<_ConfirmDialog> {
+  final _due = TextEditingController();
+  bool _paid = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _due.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Muhasebeye ve stoğa işlensin mi?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in widget.summary) Text(line),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('document_confirm_due'),
+            controller: _due,
+            decoration: InputDecoration(
+              labelText: 'Vade tarihi (GG.AA.YYYY, isteğe bağlı)',
+              errorText: _error,
+            ),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _paid,
+            onChanged: (v) => setState(() => _paid = v ?? false),
+            title: const Text('Ödendi'),
+          ),
+          const Text(
+            'Gelen fatura, kalemler ve stok girişi tek seferde yazılır; '
+            'biri başarısız olursa hiçbiri kaydedilmez. GİB portalına '
+            'gönderim yapılmaz.',
+            style: TextStyle(fontSize: 12, color: AppTheme.textMedium),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          key: const ValueKey('document_confirm_ok'),
+          onPressed: () {
+            final due = draftDateFromInput(_due.text);
+            if (due == '') {
+              setState(() => _error = 'Tarih GG.AA.YYYY olmalı');
+              return;
+            }
+            Navigator.of(
+              context,
+            ).pop(_ConfirmOptions(dueDate: due, paid: _paid));
+          },
+          child: const Text('Onayla'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReverseDialog extends StatefulWidget {
+  const _ReverseDialog();
+
+  @override
+  State<_ReverseDialog> createState() => _ReverseDialogState();
+}
+
+class _ReverseDialogState extends State<_ReverseDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _reason.text.trim().length >= 3;
+    return AlertDialog(
+      title: const Text('Ters kayıtla düzelt'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Gelen fatura pasifleşir, stok girişleri ters hareketle geri '
+            'alınır; kayıtlar silinmez. Taslak yeniden düzenlenebilir.',
+          ),
+          TextField(
+            key: const ValueKey('document_reverse_reason'),
+            controller: _reason,
+            decoration: const InputDecoration(labelText: 'Neden (zorunlu)'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          key: const ValueKey('document_reverse_ok'),
+          onPressed: ok
+              ? () => Navigator.of(context).pop(_reason.text.trim())
+              : null,
+          child: const Text('Ters Kayıt Yap'),
+        ),
       ],
     );
   }

@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:teklif_pro/models/product.dart';
 import 'package:teklif_pro/screens/documents/document_draft_screen.dart';
 import 'package:teklif_pro/screens/documents/document_drafts_screen.dart';
 import 'package:teklif_pro/screens/documents/widgets/document_picker.dart';
@@ -54,6 +56,26 @@ void main() {
     'updated_at': '2026-10-05T10:00:00Z',
   };
 
+  Product catalogProduct() => Product.fromJson({
+    'id': 10,
+    'name': 'IP Kamera 4MP',
+    'sku': 'CAM-4',
+    'product_type': 'inventory',
+    'unit': 'Adet',
+    'list_price': 900,
+    'service_price_usd': 0,
+    'site_price_usd': 0,
+    'price_currency': 'TRY',
+    'vat_rate': 20,
+    'track_inventory': true,
+    'stock_quantity': 1,
+    'reorder_level': 0,
+    'is_service_material': false,
+    'is_active': true,
+    'created_at': '2026-10-01T00:00:00Z',
+    'updated_at': '2026-10-01T00:00:00Z',
+  });
+
   Future<void> pumpDraft(WidgetTester tester, _FakeService service) async {
     tester.view.physicalSize = const Size(420, 3200);
     tester.view.devicePixelRatio = 1;
@@ -64,6 +86,7 @@ void main() {
         home: DocumentDraftScreen(
           draftId: 5,
           service: service,
+          loadProducts: () async => [catalogProduct()],
           pdfPreview: (_) async => null,
         ),
       ),
@@ -148,6 +171,58 @@ void main() {
     expect(find.byKey(const ValueKey('document_add_line')), findsNothing);
   });
 
+  testWidgets('kalem ürünle eşleşir; onay tek anahtarla gider, bağlantı '
+      'hatasında tekrar aynı anahtar kullanılır; sonra ters kayıt', (
+    tester,
+  ) async {
+    final service = _FakeService(draftJson())..failConfirmOnce = true;
+    await pumpDraft(tester, service);
+    expect(find.text('Stoksuz gider kalemi'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('document_line_0_match')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('document_match_10')));
+    await tester.pumpAndSettle();
+    expect(find.text('Stoğa girer: IP Kamera 4MP'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('document_field_grand_total')),
+      '1200',
+    );
+
+    Future<void> confirmOnce() async {
+      await tester.tap(find.byKey(const ValueKey('document_confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('document_confirm_ok')));
+      await tester.pumpAndSettle();
+    }
+
+    await confirmOnce();
+    expect(find.textContaining('güvenlidir'), findsOneWidget);
+    expect((service.updates.last.$1['lines'] as List).first['product_id'], 10);
+    expect(find.byKey(const ValueKey('document_reverse')), findsNothing);
+
+    await confirmOnce();
+    expect(service.confirmKeys, hasLength(2));
+    expect(service.confirmKeys.toSet(), hasLength(1));
+    expect(find.textContaining('1 ürün stoğa girdi'), findsOneWidget);
+    expect(find.byKey(const ValueKey('document_ledger')), findsOneWidget);
+    expect(find.textContaining('IP Kamera 4MP: +2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('document_confirm')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('document_reverse')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('document_reverse_reason')),
+      'Miktar hatalı',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('document_reverse_ok')));
+    await tester.pumpAndSettle();
+    expect(service.reverseReasons, ['Miktar hatalı']);
+    expect(find.byKey(const ValueKey('document_confirm')), findsOneWidget);
+    expect(find.textContaining('(ters kayıt)'), findsOneWidget);
+  });
+
   test('tutar ve tarih dönüşümü kayıpsızdır', () {
     expect(draftAmountFromInput('1.234,56'), '1234.56');
     expect(draftAmountFromInput('1234.5'), '1234.5');
@@ -207,4 +282,87 @@ class _FakeService extends DocumentDraftService {
   @override
   Future<Uint8List> content(int id) async =>
       Uint8List.fromList([0xff, 0xd8, 0xff, 0]);
+
+  bool failConfirmOnce = false;
+  final confirmKeys = <String>[];
+  final reverseReasons = <String>[];
+  Map<String, dynamic>? _saved;
+
+  Map<String, dynamic> _ledgerJson(String status, List<Map> movements) => {
+    'draft': {
+      ...json,
+      'status': status,
+      'fields': _saved ?? json['fields'],
+      'flags': {},
+    },
+    'invoices': [
+      {
+        'id': 3,
+        'supplier': 'ORNEK LTD',
+        'invoice_number': 'ABC2026000000123',
+        'amount': 1200.0,
+        'currency': 'TRY',
+        'is_active': status == 'confirmed',
+        'reversed_at': null,
+        'reversal_note': status == 'confirmed' ? null : 'Miktar hatalı',
+      },
+    ],
+    'movements': movements,
+    'expense_lines': 0,
+  };
+
+  Map<String, dynamic> _move(int id, num qty, String kind) => {
+    'id': id,
+    'product_id': 10,
+    'product_name': 'IP Kamera 4MP',
+    'quantity': qty,
+    'kind': kind,
+    'unit_cost': 500.0,
+    'currency': 'TRY',
+    'incoming_invoice_id': 3,
+    'reversal_of_id': kind == 'purchase' ? null : 1,
+    'note': null,
+    'created_at': '2026-10-05T10:00:00Z',
+  };
+
+  @override
+  Future<DraftLedger> ledger(int id) async => DraftLedger.fromJson({
+    'draft': json,
+    'invoices': [],
+    'movements': [],
+    'expense_lines': 0,
+  });
+
+  @override
+  Future<DraftLedger> confirm(
+    int id, {
+    required String idempotencyKey,
+    String? dueDate,
+    bool paid = false,
+    String? notes,
+  }) async {
+    confirmKeys.add(idempotencyKey);
+    _saved = updates.isEmpty ? null : updates.last.$1;
+    if (failConfirmOnce) {
+      failConfirmOnce = false;
+      throw DioException(
+        requestOptions: RequestOptions(path: '/documents/drafts/$id/confirm'),
+        type: DioExceptionType.connectionError,
+      );
+    }
+    return DraftLedger.fromJson(
+      _ledgerJson('confirmed', [_move(1, 2, 'purchase')]),
+    );
+  }
+
+  @override
+  Future<DraftLedger> reverse(int id, String reason) async {
+    reverseReasons.add(reason);
+    return DraftLedger.fromJson(
+      _ledgerJson('draft', [
+        _move(1, 2, 'purchase'),
+        _move(2, -2, 'purchase_reversal'),
+      ]),
+    );
+  }
 }

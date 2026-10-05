@@ -76,5 +76,55 @@ class DraftResponse(BaseModel):
     extracted_fields: dict
     fields: dict
     flags: dict
+    incoming_invoice_id: int | None = None
+    confirmed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class DraftConfirm(BaseModel):
+    """Kullanıcı onayı. Aynı anahtarla tekrar gönderim ikinci kayıt açmaz."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    idempotency_key: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    due_date: date | None = None
+    paid: bool = False
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DraftReverse(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class MovementResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int
+    product_name: str | None = None
+    quantity: float
+    kind: str
+    unit_cost: float | None
+    currency: str | None
+    incoming_invoice_id: int | None
+    reversal_of_id: int | None
+    note: str | None
+    created_at: datetime
+
+
+class LedgerInvoice(BaseModel):
+    id: int
+    supplier: str
+    invoice_number: str
+    amount: float
+    currency: str
+    is_active: bool
+    reversed_at: datetime | None
+    reversal_note: str | None
+
+
+class DraftLedger(BaseModel):
+    """Taslaktan doğan kayıtların izi (ters kayıtlar dahil)."""
+    draft: DraftResponse
+    invoices: list[LedgerInvoice]
+    movements: list[MovementResponse]
+    expense_lines: int = 0

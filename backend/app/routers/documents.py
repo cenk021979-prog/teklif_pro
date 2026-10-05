@@ -6,8 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.routers.auth import get_current_user
-from app.schemas.documents import DocumentUpload, DraftResponse, DraftSummary, DraftUpdate
+from app.schemas.documents import (
+    DocumentUpload, DraftConfirm, DraftLedger, DraftResponse, DraftReverse, DraftSummary, DraftUpdate,
+)
 from app.services import document_service as service
+from app.services import purchase_service
 
 router = APIRouter(prefix="/documents/drafts", tags=["document-drafts"])
 
@@ -36,6 +39,23 @@ async def update_draft(draft_id: int, payload: DraftUpdate, session: AsyncSessio
 @router.post("/{draft_id}/discard", response_model=DraftResponse)
 async def discard_draft(draft_id: int, session: AsyncSession = Depends(get_session)):
     return await service.discard_draft(session, draft_id)
+
+
+@router.post("/{draft_id}/confirm", response_model=DraftLedger)
+async def confirm_draft(draft_id: int, payload: DraftConfirm, session: AsyncSession = Depends(get_session),
+                        user=Depends(get_current_user)):
+    return await purchase_service.confirm_draft(session, draft_id, payload, user)
+
+
+@router.post("/{draft_id}/reverse", response_model=DraftLedger)
+async def reverse_draft(draft_id: int, payload: DraftReverse, session: AsyncSession = Depends(get_session),
+                        user=Depends(get_current_user)):
+    return await purchase_service.reverse_draft(session, draft_id, payload, user)
+
+
+@router.get("/{draft_id}/ledger", response_model=DraftLedger)
+async def draft_ledger(draft_id: int, session: AsyncSession = Depends(get_session)):
+    return await purchase_service.ledger(session, await service.get_draft(session, draft_id))
 
 
 @router.get("/{draft_id}/content")

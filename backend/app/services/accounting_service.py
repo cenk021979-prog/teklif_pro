@@ -151,6 +151,8 @@ async def create_incoming(session: AsyncSession, payload: IncomingInvoiceCreate)
 
 async def update_incoming(session: AsyncSession, invoice_id: int, payload: IncomingInvoiceCreate):
     record = await get_record(session, IncomingInvoice, invoice_id)
+    from app.services.purchase_service import check_manual_edit
+    check_manual_edit(record, payload.model_dump())
     for key, value in payload.model_dump().items():
         setattr(record, key, value)
     return await save(session, record)

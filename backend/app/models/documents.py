@@ -33,6 +33,11 @@ class DocumentDraft(Base):
     # draft | confirmed | discarded
     status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
     uploaded_by_user_id: Mapped[int | None] = mapped_column(Integer)
+    # TP-024 onayı: oluşan gelen fatura ve tekrar gönderim anahtarı.
+    incoming_invoice_id: Mapped[int | None] = mapped_column(Integer)
+    confirm_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by_user_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

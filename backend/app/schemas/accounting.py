@@ -104,5 +104,10 @@ class IncomingInvoiceResponse(IncomingInvoiceCreate):
     id: int
     amount: float
     is_active: bool
+    # TP-024: belgeden onaylanan faturada dolu.
+    supplier_tax_id: str | None = None
+    source_draft_id: int | None = None
+    reversed_at: datetime | None = None
+    reversal_note: str | None = None
     created_at: datetime
     updated_at: datetime

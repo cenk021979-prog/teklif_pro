@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -65,4 +65,8 @@ async def update_incoming(invoice_id: int, payload: IncomingInvoiceCreate, sessi
 
 @router.delete("/incoming-invoices/{invoice_id}")
 async def delete_incoming(invoice_id: int, session: AsyncSession = Depends(get_session)):
+    invoice = await get_record(session, IncomingInvoice, invoice_id)
+    if invoice.source_draft_id is not None:
+        # Stok hareketi doğurmuş olabilir; silme yerine ters kayıt izlenebilir.
+        raise HTTPException(409, "Belgeden onaylanan fatura silinemez; belge taslağından ters kayıt yapın.")
     return await delete_record(session, IncomingInvoice, invoice_id)

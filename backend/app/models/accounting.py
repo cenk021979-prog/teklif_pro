@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, JSON, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -54,6 +54,15 @@ class IncomingInvoice(Base):
     currency: Mapped[str] = mapped_column(String(3))
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)
+    # TP-024: belgeden onaylanan fatura (elle girilende boş).
+    supplier_tax_id: Mapped[str | None] = mapped_column(String(11))
+    ettn: Mapped[str | None] = mapped_column(String(64), index=True)
+    subtotal: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    vat_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    source_draft_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    # Ters kayıtla düzeltildiyse: pasif + neden (silinmez, izlenebilir).
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reversal_note: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
