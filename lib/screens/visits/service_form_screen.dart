@@ -107,8 +107,9 @@ class _MaterialRow {
   double get quantity =>
       double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
 
-  /// Liste fiyatı → iskontolu net birim (kendi para biriminde).
-  double get unitNetPrice => unitListPrice * (100 - discountRate) / 100;
+  /// Liste fiyatı → iskontolu net birim; backend ile aynı 4 ondalık yuvarlama.
+  double get unitNetPrice =>
+      ServicePricingV2.unitNet(unitListPrice, discountRate);
 
   Map<String, dynamic> toJson() => {
     if (productId != null) 'product_id': productId,
@@ -234,9 +235,12 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   }
 
   Future<void> _loadStandardFee() async {
+    final laborBefore = _laborCtrl.text;
     try {
       final fee = await _settingsService.getStandardFeeTry();
       if (!mounted) return;
+      // Geciken yanıt, kullanıcı ücreti bu arada değiştirdiyse onu ezmez.
+      if (_laborCtrl.text != laborBefore) return;
       // Yeni formun başlangıç değeri; kullanıcı değiştirmediyse imzaya dahil.
       final pristine = _signature() == _savedSignature;
       _laborCtrl.text = formatQuantityInput(fee);
@@ -529,23 +533,34 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             item.state = _PhotoState.failed;
             item.error = parseApiError(error);
           });
+          continue;
         }
-      } else if (item.captionChanged) {
-        try {
-          final saved = await _photoService.updateCaption(
-            visitId,
-            item.remote!.id,
-            item.captionCtrl.text.trim().isEmpty
-                ? null
-                : item.captionCtrl.text.trim(),
-          );
-          if (mounted) setState(() => item.remote = saved);
-        } catch (error) {
+        // Yanıt kaybolup aynı UID ile yeniden gönderildiyse sunucu ilk kaydı
+        // (eski açıklama) döndürür; yükleme sürerken değişen açıklama da böyle
+        // kalır. Fark burada yazılır, yoksa form "kaydedildi" diye kapanırdı.
+        if (item.captionChanged && !await _saveCaption(visitId, item)) {
           failures++;
         }
+      } else if (item.captionChanged) {
+        if (!await _saveCaption(visitId, item)) failures++;
       }
     }
     return failures;
+  }
+
+  Future<bool> _saveCaption(int visitId, _PhotoItem item) async {
+    try {
+      final text = item.captionCtrl.text.trim();
+      final saved = await _photoService.updateCaption(
+        visitId,
+        item.remote!.id,
+        text.isEmpty ? null : text,
+      );
+      if (mounted) setState(() => item.remote = saved);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   String? _percentError(String? text) {
@@ -572,6 +587,8 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       return;
     }
     setState(() => _saving = true);
+    // Gönderilen içeriğin imzası: kayıt sürerken yapılan değişiklik bu imzada yoktur.
+    final sentSignature = _signature();
     final data = <String, dynamic>{
       'customer_id': _customerId,
       if (_visitId == null) 'pricing_version': 2,
@@ -618,13 +635,21 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     if (!mounted) return;
     setState(() {
       _saving = false;
-      _savedSignature = _signature();
+      _savedSignature = sentSignature;
     });
     if (failures > 0) {
       // Servis kaydedildi; formda kalınır, "Kaydet" yalnız eksikleri tamamlar.
       _showError(
         'Servis kaydedildi; $failures fotoğraf yüklenemedi. '
         'Bağlantıyı kontrol edip tekrar kaydedin.',
+      );
+      return;
+    }
+    if (_signature() != sentSignature || _photosDirty) {
+      // Kayıt sürerken form/fotoğraf değişti: gönderilmeyen sürüm kaydedilmiş sayılmaz.
+      _showError(
+        'Kayıt sürerken yaptığınız değişiklikler henüz kaydedilmedi; '
+        'tekrar kaydedin.',
       );
       return;
     }
@@ -739,6 +764,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                   child: OutlinedButton.icon(
                     key: const ValueKey('service_form_add_material'),
                     onPressed: _addMaterial,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
                     icon: const Icon(Icons.add),
                     label: const Text('Servis Malzemesi Ekle'),
                   ),
@@ -794,6 +822,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                         onPressed: _saving
                             ? null
                             : () => _pickPhotos(camera: true),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                        ),
                         icon: const Icon(Icons.photo_camera_outlined),
                         label: const Text('Fotoğraf Çek'),
                       ),
@@ -802,6 +833,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                       onPressed: _saving
                           ? null
                           : () => _pickPhotos(camera: false),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
                       icon: const Icon(Icons.photo_library_outlined),
                       label: const Text('Galeriden Seç'),
                     ),
@@ -821,6 +855,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                     ButtonSegment(value: 'free', label: Text('Ücretsiz')),
                   ],
                   selected: {_chargeType},
+                  style: const ButtonStyle(
+                    minimumSize: WidgetStatePropertyAll(Size(0, 48)),
+                  ),
                   onSelectionChanged: (s) =>
                       setState(() => _chargeType = s.first),
                 ),
@@ -1016,18 +1053,29 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 InkWell(
+                  key: const ValueKey('service_form_material_price'),
                   onTap: () => _editPrice(row),
-                  child: Text(
-                    [
-                      priceText,
-                      if (row.currency != 'TRY' && unitTl != null)
-                        '≈ ${formatCustomerTl(unitTl)}',
-                    ].join(' · '),
-                    style: TextStyle(
-                      color: row.unitListPrice > 0
-                          ? AppTheme.textMedium
-                          : AppTheme.danger,
-                      fontSize: 13,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 1,
+                      child: Text(
+                        [
+                          priceText,
+                          if (row.currency != 'TRY' && unitTl != null)
+                            '≈ ${formatCustomerTl(unitTl)}',
+                        ].join(' · '),
+                        style: TextStyle(
+                          color: row.unitListPrice > 0
+                              ? AppTheme.textMedium
+                              : AppTheme.danger,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ),
                 ),

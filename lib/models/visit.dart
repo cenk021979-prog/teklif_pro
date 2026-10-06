@@ -315,6 +315,12 @@ class ServicePricingV2 {
     );
   }
 
+  /// Liste fiyatı → iskontolu net birim (kendi para biriminde). Backend
+  /// `operations_service.money` gibi 4 ondalığa yarım yukarı yuvarlanır; TL
+  /// hesabı bu saklanan değerle yapılır.
+  static double unitNet(double listPrice, double discountRate) =>
+      _halfUp(listPrice * (100 - discountRate) / 100 * 10000) / 10000;
+
   /// Python ROUND_HALF_UP (sıfırdan uzağa) ile aynı; kayan nokta payı ile.
   static int _halfUp(double value) {
     if (value < 0) return -_halfUp(-value);

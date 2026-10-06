@@ -74,6 +74,8 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Kısa ekran/klavye/büyük yazıda başlık+içerik kayar; eylemler sabit kalır.
+      scrollable: true,
       title: const Text('Geri Bildirim Notu'),
       content: SizedBox(
         width: 460,

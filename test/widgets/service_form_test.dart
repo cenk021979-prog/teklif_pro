@@ -243,6 +243,131 @@ void main() {
     expect(find.text('DETAY 77'), findsOneWidget);
   });
 
+  /// [target]'ın merkezinden her yöne ~24dp uzaktaki noktalara gerçek hit-test
+  /// atar: nokta hedefin render ağacına düşmüyorsa dokunma alanı 48dp'den küçüktür.
+  void expectHitbox48(WidgetTester tester, Finder target, String reason) {
+    expect(target, findsWidgets, reason: reason);
+    final root = tester.renderObject(target.first);
+    final center = tester.getCenter(target.first);
+    for (final delta in const [
+      Offset(23.5, 0),
+      Offset(-23.5, 0),
+      Offset(0, 23.5),
+      Offset(0, -23.5),
+    ]) {
+      var hit = false;
+      for (final entry in tester.hitTestOnBinding(center + delta).path) {
+        RenderObject? node = entry.target is RenderObject
+            ? entry.target as RenderObject
+            : null;
+        while (node != null && !hit) {
+          hit = identical(node, root);
+          node = node.parent;
+        }
+        if (hit) break;
+      }
+      expect(hit, isTrue, reason: '$reason: merkezden $delta noktası dışarıda');
+    }
+  }
+
+  Future<void> addCustomerAndMaterial(WidgetTester tester) async {
+    await tester.enterText(
+      find.byKey(const ValueKey('quote_customer_field')),
+      'Test',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test Firma').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('service_form_add_material')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('service_material_10')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('ana eylemlerin gerçek dokunma alanı en az 48dp '
+      '(kamera destekli)', (tester) async {
+    await pumpForm(tester, picker: _FakePicker(camera: true));
+    await addCustomerAndMaterial(tester);
+    await tester.tap(find.byKey(const ValueKey('service_form_photo_gallery')));
+    await tester.pumpAndSettle();
+
+    final targets = <String, Finder>{
+      'malzeme ekle': find.byKey(const ValueKey('service_form_add_material')),
+      'malzeme fiyatı': find.byKey(const ValueKey('service_form_material_price')),
+      'miktar azalt': find.byTooltip('Azalt'),
+      'miktar alanı': find.widgetWithText(TextField, '1'),
+      'miktar artır': find.byTooltip('Artır'),
+      'malzeme kaldır': find.byTooltip('Kaldır'),
+      'fotoğraf çek': find.byKey(const ValueKey('service_form_photo_camera')),
+      'galeriden seç': find.byKey(const ValueKey('service_form_photo_gallery')),
+      'fotoğraf kaldır': find.byTooltip('Fotoğrafı kaldır'),
+      'kaydet': find.byKey(const ValueKey('service_form_save')),
+    };
+    for (final MapEntry(:key, :value) in targets.entries) {
+      await tester.ensureVisible(value.first);
+      await tester.pumpAndSettle();
+      if (key == 'miktar azalt') continue; // 1 adette devre dışı; aşağıda.
+      expectHitbox48(tester, value, key);
+    }
+  });
+
+  testWidgets('ücret seçimi segmentleri 48dp dışından da seçilir', (
+    tester,
+  ) async {
+    await pumpForm(tester);
+    SegmentedButton<String> segmented() => tester.widget(
+      find.byKey(const ValueKey('service_form_charge_type')),
+    );
+    expect(segmented().selected, {'paid'});
+    final free = tester.getCenter(find.text('Ücretsiz'));
+    final paid = tester.getCenter(find.text('Ücretli'));
+    final height = tester.getSize(
+      find.byKey(const ValueKey('service_form_charge_type')),
+    ).height;
+    expect(height, greaterThanOrEqualTo(48));
+    // Segment metninin 23dp üstü ve altı hâlâ aynı segmenti seçer.
+    await tester.tapAt(free + const Offset(0, -23));
+    await tester.pumpAndSettle();
+    expect(segmented().selected, {'free'});
+    await tester.tapAt(paid + const Offset(0, 23));
+    await tester.pumpAndSettle();
+    expect(segmented().selected, {'paid'});
+    await tester.tapAt(free + const Offset(0, 23));
+    await tester.pumpAndSettle();
+    expect(segmented().selected, {'free'});
+  });
+
+  testWidgets('miktar azaltma düğmesi 48dp ve 2 adette etkin', (tester) async {
+    await pumpForm(tester);
+    await addCustomerAndMaterial(tester);
+    await tester.tap(find.byTooltip('Artır'));
+    await tester.pumpAndSettle();
+    expectHitbox48(tester, find.byTooltip('Azalt'), 'miktar azalt');
+    await tester.tap(find.byTooltip('Azalt'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '1'), findsOneWidget);
+  });
+
+  testWidgets('kamera desteklenmiyorsa kalan fotoğraf eylemi 48dp kalır', (
+    tester,
+  ) async {
+    await pumpForm(tester, picker: _FakePicker(camera: false));
+    expect(
+      find.byKey(const ValueKey('service_form_photo_camera')),
+      findsNothing,
+    );
+    expectHitbox48(
+      tester,
+      find.byKey(const ValueKey('service_form_photo_gallery')),
+      'galeriden seç',
+    );
+    expectHitbox48(
+      tester,
+      find.byKey(const ValueKey('service_form_save')),
+      'kaydet',
+    );
+  });
+
   testWidgets('kamera desteklenmiyorsa yalnız galeri düğmesi görünür', (
     tester,
   ) async {
