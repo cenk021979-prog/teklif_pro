@@ -5,7 +5,11 @@ Sunucuda kayıt ucu yoktur; ilk kullanıcı bu araçla açılır.
     python tools/create_user.py create --username cenk --email cenk@firma.com \
         --full-name "Cenk" --company "Güde Teknoloji"
     python tools/create_user.py set-password --username cenk
+    python tools/create_user.py set-roles --username ahmet --roles service,sales
     python tools/create_user.py list
+
+Yetkiler: sales (Satış), service (Servis), accounting (Muhasebe), admin (Yönetici).
+`create` için --roles verilmezse kişi Yönetici olur (bugünkü davranış).
 
 Şifre komut satırında verilmez: ekranda görünmeyen istemle sorulur (ya da
 otomasyon için TEKLIFPRO_NEW_PASSWORD ortam değişkeninden okunur). Şifre
@@ -29,9 +33,21 @@ from sqlalchemy import or_, select  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.database import create_engine, create_session_factory  # noqa: E402
 from app.config import get_settings  # noqa: E402
+from app.core.roles import normalize_roles, ROLES  # noqa: E402
 from app.models.user import User  # noqa: E402
 
 MIN_PASSWORD_LENGTH = 10
+
+
+def parse_roles(text: str) -> list[str]:
+    raw = [part.strip().lower() for part in text.split(",") if part.strip()]
+    unknown = sorted(set(raw) - set(ROLES))
+    if unknown:
+        raise SystemExit("Bilinmeyen yetki: " + ", ".join(unknown) + " (geçerli: " + ", ".join(ROLES) + ")")
+    roles = normalize_roles(raw)
+    if not roles:
+        raise SystemExit("En az bir yetki verin.")
+    return roles
 
 
 def read_password() -> str:
@@ -56,7 +72,8 @@ async def run(args, database_url: str) -> int:
                 users = (await session.scalars(select(User).order_by(User.id))).all()
                 for u in users:
                     state = "aktif" if u.is_active else "pasif"
-                    print(f"{u.id:>3}  {u.username:<20} {u.email:<32} {state}")
+                    roles = ",".join(normalize_roles(u.roles)) or "-"
+                    print(f"{u.id:>3}  {u.username:<20} {u.email:<32} {state:<6} {roles}")
                 if not users:
                     print("Kullanıcı yok. İlk kullanıcı için: create")
                 return 0
@@ -73,6 +90,7 @@ async def run(args, database_url: str) -> int:
                     full_name=args.full_name,
                     company_name=args.company,
                     is_active=True,
+                    roles=parse_roles(args.roles),
                 )
                 session.add(user)
                 await session.commit()
@@ -86,6 +104,10 @@ async def run(args, database_url: str) -> int:
                 user.is_active = True
                 await session.commit()
                 print(f"Şifre güncellendi: {user.username}")
+            elif args.cmd == "set-roles":
+                user.roles = parse_roles(args.roles)
+                await session.commit()
+                print(f"Yetkiler güncellendi: {user.username} → {','.join(user.roles)}")
             elif args.cmd == "deactivate":
                 user.is_active = False
                 await session.commit()
@@ -106,8 +128,12 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--email", required=True)
     create.add_argument("--full-name", required=True)
     create.add_argument("--company", default=None)
+    create.add_argument("--roles", default="admin", help="virgülle: sales,service,accounting,admin")
     for name in ("set-password", "deactivate"):
         sub.add_parser(name).add_argument("--username", required=True)
+    roles_cmd = sub.add_parser("set-roles")
+    roles_cmd.add_argument("--username", required=True)
+    roles_cmd.add_argument("--roles", required=True, help="virgülle: sales,service,accounting,admin")
     sub.add_parser("list")
     args = parser.parse_args(argv)
     database_url = get_settings().database_url

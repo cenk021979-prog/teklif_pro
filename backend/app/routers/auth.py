@@ -3,7 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, verify_access_token
 from app.database import get_session
-from app.schemas.auth import LoginRequest, LoginResponse, UserResponse
+from app.core import roles as role_rules
+from app.schemas.auth import LoginRequest, LoginResponse, StartScreenUpdate, UserResponse
 from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -57,13 +58,28 @@ async def login(
     return LoginResponse(
         access_token=token,
         token_type="bearer",
-        user=UserResponse.model_validate(user),
+        user=UserResponse.from_user(user),
     )
 
 
 @router.get("/me", response_model=UserResponse)
 async def me(current_user=Depends(get_current_user)) -> UserResponse:
-    return UserResponse.model_validate(current_user)
+    return UserResponse.from_user(current_user)
+
+
+@router.put("/me/start-screen", response_model=UserResponse)
+async def set_start_screen(
+    payload: StartScreenUpdate,
+    current_user=Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> UserResponse:
+    """Açılış ekranı yalnız kişinin yetkili olduğu alanlardan seçilir."""
+    if payload.start_screen not in role_rules.permitted_homes(current_user):
+        raise HTTPException(status_code=403, detail="Bu alan için yetkiniz yok; açılış olarak seçilemez.")
+    current_user.start_screen = payload.start_screen
+    await session.commit()
+    await session.refresh(current_user)
+    return UserResponse.from_user(current_user)
 
 
 @router.post("/logout")

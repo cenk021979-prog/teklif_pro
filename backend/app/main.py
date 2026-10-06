@@ -15,6 +15,8 @@ from .routers.settings import router as settings_router
 from .routers.photos import router as photos_router
 from .routers.documents import router as documents_router
 from .routers.document_rules import router as document_rules_router
+from .routers.users import router as users_router
+from .core.permissions import module_guard
 
 # Token olmadan erişilebilen tek uçlar: /health ve auth_router içindeki
 # /auth/login, /auth/logout (/auth/me kendi içinde token ister).
@@ -33,6 +35,7 @@ PROTECTED_ROUTERS = (
     photos_router,
     documents_router,
     document_rules_router,
+    users_router,
 )
 
 
@@ -74,7 +77,8 @@ def create_app() -> FastAPI:
 
     router.include_router(auth_router)
     for protected in PROTECTED_ROUTERS:
-        router.include_router(protected, dependencies=[Depends(get_current_user)])
+        # Oturum + yetki kapısı (app.core.roles.MODULE_RULES); yetkisiz bölüm 403.
+        router.include_router(protected, dependencies=[Depends(get_current_user), Depends(module_guard)])
     application.include_router(router)
     return application
 

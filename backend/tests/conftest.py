@@ -25,7 +25,9 @@ def _authenticated_api_tests(request, monkeypatch):
     from app.routers.auth import get_current_user
 
     async def fake_user():
-        return SimpleNamespace(id=1, username="test", is_active=True)
+        # Uç davranışını sınayan testler Yönetici ile çalışır; yetki kapısı
+        # test_user_roles.py'de rol rol sınanır.
+        return SimpleNamespace(id=1, username="test", is_active=True, roles=["admin"], start_screen=None)
 
     original_init = TestClient.__init__
 
