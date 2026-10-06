@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../core/app_theme.dart';
 import '../../core/branding.dart';
 import '../../core/constants.dart';
+import '../../core/workspace.dart';
+import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
 import 'feedback_dialog.dart';
 
@@ -71,71 +73,22 @@ class AppDrawer extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
+                // Yetkisi olmayan bölüm hiç çizilmez (gri/pasif değil).
                 _DrawerItem(
-                  icon: Icons.grid_view_rounded,
-                  label: 'Panel',
-                  route: '/panel',
+                  icon: Icons.home_outlined,
+                  label: 'Ana Sayfa',
+                  route: Workspace.homeRoute(user),
                   currentRoute: currentRoute,
                 ),
-                const _DrawerDivider(label: 'SAHA VE SERVİS'),
-                _DrawerItem(
-                  icon: Icons.build_circle_outlined,
-                  label: 'Servis Talepleri',
-                  route: '/service-requests',
-                  currentRoute: currentRoute,
-                ),
-                _DrawerItem(
-                  icon: Icons.calendar_month_outlined,
-                  label: 'Servis Formları',
-                  route: '/visits',
-                  currentRoute: currentRoute,
-                ),
-                _DrawerItem(
-                  icon: Icons.folder_copy_outlined,
-                  label: 'Projeler',
-                  route: '/projects',
-                  currentRoute: currentRoute,
-                ),
-                const _DrawerDivider(label: 'MÜŞTERİ VE TEKLİF'),
-                _DrawerItem(
-                  icon: Icons.people_alt_outlined,
-                  label: 'Firmalar',
-                  route: '/customers',
-                  currentRoute: currentRoute,
-                ),
-                _DrawerItem(
-                  icon: Icons.request_quote_outlined,
-                  label: 'Teklifler',
-                  route: '/quotes',
-                  currentRoute: currentRoute,
-                ),
-                _DrawerItem(
-                  icon: Icons.compare_arrows,
-                  label: 'Fiyat Karşılaştırma',
-                  route: '/quotes/compare',
-                  currentRoute: currentRoute,
-                ),
-                const _DrawerDivider(label: 'KATALOG VE STOK'),
-                _DrawerItem(
-                  icon: Icons.inventory_2_outlined,
-                  label: 'Ürünler',
-                  route: '/products',
-                  currentRoute: currentRoute,
-                ),
-                const _DrawerDivider(label: 'FİNANS VE BELGELER'),
-                _DrawerItem(
-                  icon: Icons.receipt_long_outlined,
-                  label: 'Faturalar',
-                  route: '/invoices',
-                  currentRoute: currentRoute,
-                ),
-                _DrawerItem(
-                  icon: Icons.account_balance_outlined,
-                  label: 'Muhasebe',
-                  route: '/accounting',
-                  currentRoute: currentRoute,
-                ),
+                for (final group in _orderedGroups(user))
+                  ..._visible(group, user, currentRoute),
                 const _DrawerDivider(label: 'TERCİHLER'),
+                _DrawerItem(
+                  icon: Icons.person_outline,
+                  label: 'Profilim',
+                  route: '/profil',
+                  currentRoute: currentRoute,
+                ),
                 if (AppConstants.deviceSessions)
                   _DrawerItem(
                     icon: Icons.devices_other_outlined,
@@ -157,12 +110,6 @@ class AppDrawer extends StatelessWidget {
                     route: '/notifications',
                     currentRoute: currentRoute,
                   ),
-                _DrawerItem(
-                  icon: Icons.health_and_safety_outlined,
-                  label: 'Yedek & Sistem',
-                  route: '/system',
-                  currentRoute: currentRoute,
-                ),
                 _DrawerItem(
                   icon: Icons.rate_review_outlined,
                   label: 'Geri Bildirim Notu',
@@ -210,6 +157,68 @@ class AppDrawer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Menü grubu: başlık, gösterildiği çalışma alanı ve öğeleri (etiket, simge, rota).
+class _MenuGroup {
+  final String title;
+  final String workspace;
+  final List<(String, IconData, String)> items;
+
+  const _MenuGroup(this.title, this.workspace, this.items);
+}
+
+const _groups = [
+  _MenuGroup('SERVİS', Workspace.service, [
+    ('Servis Talepleri', Icons.build_circle_outlined, '/service-requests'),
+    ('Servis Formları', Icons.calendar_month_outlined, '/visits'),
+  ]),
+  _MenuGroup('SATIŞ', Workspace.sales, [
+    ('Teklifler', Icons.request_quote_outlined, '/quotes'),
+    ('Projeler', Icons.folder_copy_outlined, '/projects'),
+    ('Fiyat Karşılaştırma', Icons.compare_arrows, '/quotes/compare'),
+  ]),
+  _MenuGroup('MÜŞTERİ VE KATALOG', '', [
+    ('Firmalar', Icons.people_alt_outlined, '/customers'),
+    ('Ürünler', Icons.inventory_2_outlined, '/products'),
+  ]),
+  _MenuGroup('MUHASEBE', Workspace.accounting, [
+    ('Muhasebe', Icons.account_balance_outlined, '/accounting'),
+    ('Faturalar', Icons.receipt_long_outlined, '/invoices'),
+    ('Belgeler', Icons.document_scanner_outlined, '/documents'),
+  ]),
+  _MenuGroup('YÖNETİM', Workspace.admin, [
+    (
+      'Kullanıcılar ve Yetkiler',
+      Icons.manage_accounts_outlined,
+      '/kullanicilar',
+    ),
+    ('Yedek & Sistem', Icons.health_and_safety_outlined, '/system'),
+  ]),
+];
+
+/// Kişinin açılış alanının grubu önce gelir; diğerleri sabit sırada.
+List<_MenuGroup> _orderedGroups(User? user) {
+  final home = user?.startScreen;
+  return [
+    ..._groups.where((g) => g.workspace == home),
+    ..._groups.where((g) => g.workspace != home),
+  ];
+}
+
+List<Widget> _visible(_MenuGroup group, User? user, String currentRoute) {
+  final items = [
+    for (final (label, icon, route) in group.items)
+      if (Workspace.canOpen(user, route))
+        _DrawerItem(
+          icon: icon,
+          label: label,
+          route: route,
+          currentRoute: currentRoute,
+        ),
+  ];
+  if (items.isEmpty) return const [];
+  return [_DrawerDivider(label: group.title), ...items];
 }
 
 class _DrawerDivider extends StatelessWidget {

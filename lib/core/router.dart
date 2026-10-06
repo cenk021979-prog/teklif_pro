@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'constants.dart';
+import 'workspace.dart';
+import '../models/user.dart';
 import '../providers/auth_provider.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
@@ -36,16 +38,30 @@ import '../screens/documents/document_drafts_screen.dart';
 import '../screens/documents/document_rules_screen.dart';
 import '../screens/quotes/quote_comparison_screen.dart';
 import '../screens/system/system_status_screen.dart';
+import '../screens/workspaces/accounting_home_screen.dart';
+import '../screens/workspaces/admin_home_screen.dart';
+import '../screens/workspaces/profile_screen.dart';
+import '../screens/workspaces/sales_home_screen.dart';
+import '../screens/workspaces/service_home_screen.dart';
+import '../screens/workspaces/users_screen.dart';
 
-/// Oturuma göre yönlendirme. Oturum açıksa tanıtım sayfası ve giriş
-/// ekranları atlanır: program açılır → panel → tek tık ile teklif.
-String? appRedirect({required bool loggedIn, required String location}) {
-  if (isDisabledFeatureRoute(location)) return loggedIn ? '/panel' : '/login';
+/// Oturuma ve yetkiye göre yönlendirme. Oturum açıksa tanıtım/giriş ekranları
+/// ve eski `/panel` adresi kişinin açılış ekranına gider; yetkisi olmayan
+/// bölüm açılmaz (kişinin kendi ana sayfasına döner).
+String? appRedirect({
+  required bool loggedIn,
+  required String location,
+  User? user,
+}) {
+  final home = Workspace.homeRoute(user);
+  if (isDisabledFeatureRoute(location)) return loggedIn ? home : '/login';
   final onAuth = location == '/login' || location == '/register';
   final isPublic = location == '/' || onAuth;
 
   if (!loggedIn && !isPublic) return '/login';
-  if (loggedIn && (onAuth || location == '/')) return '/panel';
+  if (!loggedIn) return null;
+  if (onAuth || location == '/' || location == '/panel') return home;
+  if (!Workspace.canOpen(user, location)) return home;
   return null;
 }
 
@@ -61,14 +77,26 @@ GoRouter buildRouter(BuildContext context) {
 
   return GoRouter(
     initialLocation: '/',
-    redirect: (ctx, state) =>
-        appRedirect(loggedIn: auth.isLoggedIn, location: state.matchedLocation),
+    redirect: (ctx, state) => appRedirect(
+      loggedIn: auth.isLoggedIn,
+      location: state.matchedLocation,
+      user: auth.user,
+    ),
     refreshListenable: auth,
     routes: [
       GoRoute(path: '/', builder: (_, _) => const CompanyHomeScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/register', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/panel', builder: (_, _) => const DashboardScreen()),
+      GoRoute(path: '/satis', builder: (_, _) => const SalesHomeScreen()),
+      GoRoute(path: '/servis', builder: (_, _) => const ServiceHomeScreen()),
+      GoRoute(
+        path: '/muhasebe',
+        builder: (_, _) => const AccountingHomeScreen(),
+      ),
+      GoRoute(path: '/yonetim', builder: (_, _) => const AdminHomeScreen()),
+      GoRoute(path: '/profil', builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/kullanicilar', builder: (_, _) => const UsersScreen()),
       GoRoute(path: '/devices', builder: (_, _) => const DevicesScreen()),
       GoRoute(
         path: '/devices/qr-login',
@@ -169,7 +197,10 @@ GoRouter buildRouter(BuildContext context) {
       ),
       GoRoute(path: '/visits', builder: (_, _) => const VisitsScreen()),
       // TP-021: yeni servis sade mobil formla; düzenleme kaydın sürümüne göre.
-      GoRoute(path: '/visits/new', builder: (_, _) => const ServiceFormScreen()),
+      GoRoute(
+        path: '/visits/new',
+        builder: (_, _) => const ServiceFormScreen(),
+      ),
       GoRoute(
         path: '/visits/:id/edit',
         builder: (_, s) =>

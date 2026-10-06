@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/workspace.dart';
 import '../../models/visit.dart' show ServiceVisit;
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../widgets/action_menu_row.dart';
@@ -82,6 +84,11 @@ class _VisitsScreenState extends State<VisitsScreen> {
   Widget build(BuildContext context) {
     final visits = context.watch<VisitProvider>();
     final filteredItems = _filtered(visits.items);
+    // Muhasebe servis formlarını görür; oluşturma/düzenleme yalnız Servis.
+    final canWrite = Workspace.canOpen(
+      context.watch<AuthProvider>().user,
+      '/visits/new',
+    );
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -90,18 +97,20 @@ class _VisitsScreenState extends State<VisitsScreen> {
         parentRoute: '/panel',
       ),
       endDrawer: const AppDrawer(currentRoute: '/visits'),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.go('/visits/new'),
-        icon: const Icon(Icons.build_circle_outlined),
-        label: const Text('Yeni Form'),
-      ),
+      floatingActionButton: canWrite
+          ? FloatingActionButton.extended(
+              onPressed: () => context.go('/visits/new'),
+              icon: const Icon(Icons.build_circle_outlined),
+              label: const Text('Yeni Form'),
+            )
+          : null,
       body: visits.loading
           ? const Center(child: CircularProgressIndicator())
           : visits.items.isEmpty
           ? _EmptyState(
               icon: Icons.build_circle_outlined,
               message: 'Henüz servis formu oluşturulmadı',
-              actionLabel: 'Form Ekle',
+              actionLabel: canWrite ? 'Form Ekle' : null,
               onAction: () => context.go('/visits/new'),
             )
           : RefreshIndicator(
@@ -221,29 +230,31 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                       await context.read<VisitProvider>().delete(visit.id);
                                     }
                                   },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
+                                  itemBuilder: (_) => [
+                                    const PopupMenuItem(
                                       value: 'show',
                                       child: ActionMenuRow(
                                         icon: Icons.visibility_outlined,
                                         label: 'Servis Formunu Göster',
                                       ),
                                     ),
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: ActionMenuRow(
-                                        icon: Icons.edit_outlined,
-                                        label: 'Düzenle',
+                                    if (canWrite) ...const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: ActionMenuRow(
+                                          icon: Icons.edit_outlined,
+                                          label: 'Düzenle',
+                                        ),
                                       ),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: ActionMenuRow(
-                                        icon: Icons.delete_outline,
-                                        label: 'Sil',
-                                        color: Color(0xFFEF4444),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: ActionMenuRow(
+                                          icon: Icons.delete_outline,
+                                          label: 'Sil',
+                                          color: Color(0xFFEF4444),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                                 _StatusBadge(label: visit.statusLabel, color: color),
@@ -460,7 +471,8 @@ class _StatusBadge extends StatelessWidget {
 class _EmptyState extends StatelessWidget {
   final IconData icon;
   final String message;
-  final String actionLabel;
+  /// Boşsa (yetki yoksa) düğme hiç çizilmez.
+  final String? actionLabel;
   final VoidCallback onAction;
 
   const _EmptyState({
@@ -487,13 +499,15 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(message, style: const TextStyle(color: AppTheme.textMedium, fontSize: 15)),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: onAction,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(actionLabel),
-            style: FilledButton.styleFrom(minimumSize: const Size(160, 44)),
-          ),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onAction,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(actionLabel!),
+              style: FilledButton.styleFrom(minimumSize: const Size(160, 44)),
+            ),
+          ],
         ],
       ),
     );

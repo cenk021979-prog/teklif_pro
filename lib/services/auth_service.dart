@@ -37,6 +37,15 @@ class AuthService {
     return User.fromJson(res.data['user']);
   }
 
+  /// Açılış ekranı yalnız kişinin yetkili olduğu alanlardan (sunucu doğrular).
+  Future<User> setStartScreen(String startScreen) async {
+    final res = await ApiClient.instance.put(
+      '/auth/me/start-screen',
+      data: {'start_screen': startScreen},
+    );
+    return User.fromJson(Map<String, dynamic>.from(res.data));
+  }
+
   Future<User> me() async {
     final res = await ApiClient.instance.get('/auth/me');
     return User.fromJson(res.data);

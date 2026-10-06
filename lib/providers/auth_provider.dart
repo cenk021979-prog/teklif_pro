@@ -120,5 +120,17 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Profilde açılış ekranı değişince oturumdaki kullanıcı güncellenir.
+  Future<void> setStartScreen(String startScreen) async {
+    _user = await _service.setStartScreen(startScreen);
+    notifyListeners();
+  }
+
+  /// Yönetici yetkileri değiştirdiyse kişinin kendi bilgisi yenilenir.
+  Future<void> refreshUser() async {
+    _user = await _service.me();
+    notifyListeners();
+  }
+
   bool _isTokenInvalid(Object error) => isTokenExpiredError(error);
 }

@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/workspace.dart';
 import '../../models/customer.dart';
 import '../../models/visit.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../../services/service_photo_service.dart';
@@ -142,6 +144,11 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
     }
 
     final pricing = visit.customerPricing;
+    // Muhasebe formu görür ve çıktı alır; gönderme/düzenleme/silme Servis'te.
+    final canWrite = Workspace.canOpen(
+      context.watch<AuthProvider>().user,
+      '/visits/new',
+    );
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -154,36 +161,38 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
             tooltip: 'Servis formu işlemleri',
             onSelected: (value) =>
                 _handleMenuAction(value, visit, customer: customer),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
                 value: 'print',
                 child: ActionMenuRow(
                   icon: Icons.print_outlined,
                   label: 'Servis Çıktısı',
                 ),
               ),
-              PopupMenuItem(
-                value: 'mail',
-                child: ActionMenuRow(
-                  icon: Icons.email_outlined,
-                  label: 'Mail Gönder',
+              if (canWrite) ...const [
+                PopupMenuItem(
+                  value: 'mail',
+                  child: ActionMenuRow(
+                    icon: Icons.email_outlined,
+                    label: 'Mail Gönder',
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'edit',
-                child: ActionMenuRow(
-                  icon: Icons.edit_outlined,
-                  label: 'Düzenle',
+                PopupMenuItem(
+                  value: 'edit',
+                  child: ActionMenuRow(
+                    icon: Icons.edit_outlined,
+                    label: 'Düzenle',
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: ActionMenuRow(
-                  icon: Icons.delete_outline,
-                  label: 'Sil',
-                  color: Color(0xFFEF4444),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: ActionMenuRow(
+                    icon: Icons.delete_outline,
+                    label: 'Sil',
+                    color: Color(0xFFEF4444),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],

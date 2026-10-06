@@ -10,6 +10,7 @@ import 'package:teklif_pro/models/customer.dart';
 import 'package:teklif_pro/models/product.dart';
 import 'package:teklif_pro/models/user.dart';
 import 'package:teklif_pro/models/visit.dart';
+import 'package:teklif_pro/providers/auth_provider.dart';
 import 'package:teklif_pro/providers/customer_provider.dart';
 import 'package:teklif_pro/providers/product_provider.dart';
 import 'package:teklif_pro/providers/visit_provider.dart';
@@ -568,6 +569,9 @@ void main() {
           await tester.pumpWidget(
             MultiProvider(
               providers: [
+                ChangeNotifierProvider<AuthProvider>(
+                  create: (_) => AuthProvider(),
+                ),
                 ChangeNotifierProvider<VisitProvider>.value(
                   value: _TestVisitProvider([visitWithRounding, exactVisit]),
                 ),
@@ -605,6 +609,9 @@ void main() {
           await tester.pumpWidget(
             MultiProvider(
               providers: [
+                ChangeNotifierProvider<AuthProvider>(
+                  create: (_) => AuthProvider(),
+                ),
                 ChangeNotifierProvider<VisitProvider>.value(
                   value: _TestVisitProvider([visitWithRounding, exactVisit]),
                 ),

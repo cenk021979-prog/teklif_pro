@@ -3,32 +3,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:teklif_pro/core/constants.dart';
+import 'package:teklif_pro/models/user.dart';
 import 'package:teklif_pro/providers/auth_provider.dart';
 import 'package:teklif_pro/screens/widgets/app_drawer.dart';
 
+/// Oturumdaki kişi sabit; sunucuya gitmez.
+class _SignedIn extends AuthProvider {
+  final User? signedIn;
+
+  _SignedIn(this.signedIn);
+
+  @override
+  User? get user => signedIn;
+}
+
+User _person(List<String> roles, {String? start, List<String>? homes}) => User(
+  id: 1,
+  email: 'kisi@local.test',
+  fullName: 'Kişi',
+  roles: roles,
+  startScreen: start,
+  homes: homes ?? roles,
+);
+
 /// Çekmece: grup başlıkları, yetkili rotaların korunması, seçilen öğenin
-/// doğru rotaya gitmesi ve dar/kısa ekranda kaydırarak erişilebilirlik.
+/// doğru rotaya gitmesi, yetkisiz bölümün hiç çizilmemesi ve dar/kısa
+/// ekranda kaydırarak erişilebilirlik.
 void main() {
-  /// (etiket, rota) — AppConstants bayraklarından bağımsız, her zaman görünen.
+  final admin = _person(
+    ['admin'],
+    start: 'admin',
+    homes: ['admin', 'service', 'sales', 'accounting'],
+  );
+
+  /// (etiket, rota) — Yönetici için bayraklardan bağımsız görünen, çekmece sırasıyla
+  /// (açılış alanı YÖNETİM önce gelir).
   const alwaysVisible = <(String, String)>[
-    ('Panel', '/panel'),
+    ('Ana Sayfa', '/yonetim'),
+    ('Kullanıcılar ve Yetkiler', '/kullanicilar'),
+    ('Yedek & Sistem', '/system'),
     ('Servis Talepleri', '/service-requests'),
     ('Servis Formları', '/visits'),
-    ('Projeler', '/projects'),
-    ('Firmalar', '/customers'),
     ('Teklifler', '/quotes'),
+    ('Projeler', '/projects'),
     ('Fiyat Karşılaştırma', '/quotes/compare'),
+    ('Firmalar', '/customers'),
     ('Ürünler', '/products'),
-    ('Faturalar', '/invoices'),
     ('Muhasebe', '/accounting'),
-    ('Yedek & Sistem', '/system'),
+    ('Faturalar', '/invoices'),
+    ('Belgeler', '/documents'),
+    ('Profilim', '/profil'),
   ];
 
   const groupTitles = [
-    'SAHA VE SERVİS',
-    'MÜŞTERİ VE TEKLİF',
-    'KATALOG VE STOK',
-    'FİNANS VE BELGELER',
+    'YÖNETİM',
+    'SERVİS',
+    'SATIŞ',
+    'MÜŞTERİ VE KATALOG',
+    'MUHASEBE',
     'TERCİHLER',
   ];
 
@@ -43,8 +75,9 @@ void main() {
   Future<void> pumpDrawer(
     WidgetTester tester, {
     Size size = const Size(320, 420),
-    String current = '/panel',
+    String current = '/yonetim',
     double textScale = 1,
+    User? user,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -54,8 +87,10 @@ void main() {
       initialLocation: current,
       routes: [
         for (final route in {
-          '/panel',
           for (final item in alwaysVisible) item.$2,
+          '/servis',
+          '/satis',
+          '/muhasebe',
           '/devices',
           '/devices/qr-login',
           '/notifications',
@@ -65,8 +100,8 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => AuthProvider(),
+      ChangeNotifierProvider<AuthProvider>(
+        create: (_) => _SignedIn(user ?? admin),
         child: MaterialApp.router(
           routerConfig: router,
           builder: (context, child) => MediaQuery(
@@ -125,7 +160,7 @@ void main() {
   ) async {
     for (final (label, route) in alwaysVisible) {
       // Etkin rota kendisine gitmez; farklı bir sayfadan başlanır.
-      final start = route == '/system' ? '/panel' : '/system';
+      final start = route == '/system' ? '/profil' : '/system';
       await pumpDrawer(tester, current: start);
       await openDrawer(tester);
       await reveal(tester, find.text(label));
@@ -216,6 +251,92 @@ void main() {
         reason: label,
       );
     }
+  });
+
+  testWidgets('Servis yetkilisi yalnız kendi bölümlerini görür', (
+    tester,
+  ) async {
+    await pumpDrawer(
+      tester,
+      size: const Size(400, 1400),
+      current: '/servis',
+      user: _person(['service'], start: 'service'),
+    );
+    await openDrawer(tester);
+    for (final label in [
+      'Ana Sayfa',
+      'Servis Talepleri',
+      'Servis Formları',
+      'Firmalar',
+      'Profilim',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // Yetkisiz bölüm gri/pasif de değil: hiç yok.
+    for (final hidden in [
+      'SATIŞ',
+      'MUHASEBE',
+      'YÖNETİM',
+      'Teklifler',
+      'Projeler',
+      'Ürünler',
+      'Muhasebe',
+      'Faturalar',
+      'Belgeler',
+      'Kullanıcılar ve Yetkiler',
+      'Yedek & Sistem',
+    ]) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
+    await tester.tap(find.text('Ana Sayfa'));
+    await tester.pumpAndSettle();
+    expect(location(), '/servis');
+  });
+
+  testWidgets('Muhasebe servis formlarını görür, teklif/yönetim görmez', (
+    tester,
+  ) async {
+    await pumpDrawer(
+      tester,
+      size: const Size(400, 1400),
+      current: '/muhasebe',
+      user: _person(['accounting'], start: 'accounting'),
+    );
+    await openDrawer(tester);
+    for (final label in [
+      'Muhasebe',
+      'Faturalar',
+      'Belgeler',
+      'Ürünler',
+      'Servis Formları',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    for (final hidden in [
+      'Servis Talepleri',
+      'Teklifler',
+      'Kullanıcılar ve Yetkiler',
+      'YÖNETİM',
+      'SATIŞ',
+    ]) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
+  });
+
+  testWidgets('iki yetkili kişide açılış alanının grubu önce gelir', (
+    tester,
+  ) async {
+    await pumpDrawer(
+      tester,
+      size: const Size(400, 1400),
+      current: '/satis',
+      user: _person(['sales', 'service'], start: 'sales'),
+    );
+    await openDrawer(tester);
+    final sales = tester.getTopLeft(find.text('SATIŞ')).dy;
+    final service = tester.getTopLeft(find.text('SERVİS')).dy;
+    expect(sales, lessThan(service));
+    expect(find.text('MUHASEBE'), findsNothing);
   });
 
   testWidgets('geniş yazı ölçeğinde de taşma olmadan erişilir', (tester) async {
