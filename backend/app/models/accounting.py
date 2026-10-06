@@ -69,6 +69,9 @@ class IncomingInvoice(Base):
     ettn: Mapped[str | None] = mapped_column(String(64), index=True)
     subtotal: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
     vat_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    # 0021: belge iskontosu ve KDV tevkifatı (amount = ödenecek tutar).
+    discount_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    withholding_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
     source_draft_id: Mapped[int | None] = mapped_column(Integer, index=True)
     # Ters kayıtla düzeltildiyse: pasif + neden (silinmez, izlenebilir).
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

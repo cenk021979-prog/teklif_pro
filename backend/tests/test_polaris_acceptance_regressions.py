@@ -106,16 +106,19 @@ def test_line_total_and_vat_inconsistency_is_rejected_with_correction_hint(clien
     assert res.status_code == 422 and 'KDV' in res.json()['detail']
 
 
-def test_withholding_document_is_flagged_and_not_silently_recorded(client, archive):
+def test_withholding_document_is_read_flagged_and_recorded_as_payable(client, archive):
+    # FIX01 ara koruması ("tevkifatlı belgeyi reddet") TP-DOC-DISCOUNT-001 ile desteğe çevrildi:
+    # tevkifat okunur, işaretlenir; onayda ödenecek tutar = ara toplam + KDV − tevkifat denetlenir.
     raw = UBL.replace(
         b'<cac:LegalMonetaryTotal>',
         b'<cac:WithholdingTaxTotal><cbc:TaxAmount currencyID="TRY">18.00</cbc:TaxAmount></cac:WithholdingTaxTotal>'
         b'<cac:LegalMonetaryTotal>').replace(b'>216.00</cbc:PayableAmount>', b'>198.00</cbc:PayableAmount>')
     draft = upload(client, raw)
-    assert draft['flags']['grand_total']['level'] == 'uncertain' and 'Tevkifat' in draft['flags']['grand_total']['reason']
+    assert draft['fields']['withholding_total'] == '18.00' and draft['fields']['grand_total'] == '198.00'
+    assert draft['flags']['withholding_total']['level'] == 'uncertain'
     res = confirm(client, draft['id'], key='withhold-key-0001')
-    assert res.status_code == 422 and 'Tevkifat' in res.json()['detail']
-    assert client.get(f"/api/v1/documents/drafts/{draft['id']}").json()['status'] == 'draft'
+    assert res.status_code == 200, res.text
+    assert client.get(f"/api/v1/documents/drafts/{draft['id']}").json()['status'] == 'confirmed'
 
 
 def test_discard_and_patch_work_on_open_drafts_but_not_confirmed(client, archive):

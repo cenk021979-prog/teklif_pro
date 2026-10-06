@@ -23,6 +23,8 @@ class DraftLine(BaseModel):
     vat_rate: Decimal | None = Field(default=None, ge=0, le=100)
     line_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     product_id: int | None = Field(default=None, gt=0)
+    # Satır iskontosu (tutar): miktar × birim fiyat − iskonto = satır tutarı.
+    discount_amount: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     # Birim kuralı: 1 belge birimi = stock_factor stok birimi (boş = 1).
     stock_factor: Decimal | None = Field(default=None, gt=0, le=100000)
 
@@ -40,6 +42,10 @@ class DraftFields(BaseModel):
     subtotal: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     vat_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     grand_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    # Belge düzeyi iskonto ve KDV tevkifatı (isteğe bağlı). Genel toplam ödenecek
+    # tutardır: ara toplam + KDV − tevkifat.
+    discount_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    withholding_total: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     lines: list[DraftLine] = Field(default_factory=list, max_length=500)
 
 

@@ -70,38 +70,56 @@ UNIT_PRICE_RATE = Decimal("0.0005")
 
 
 def _check_consistency(fields: DraftFields) -> None:
-    """Kalem/ara toplam/KDV/genel toplam tutarsızsa onayı reddeder (422).
+    """Kalem/ara toplam/KDV/tevkifat/ödenecek tutar tutarsızsa onayı reddeder (422).
 
-    Tevkifat, belge düzeyi iskonto gibi desteklenmeyen yapılar toplamları
-    tutturmaz; sessizce kaydedilmez, kullanıcıdan düzeltme istenir.
+    Satır iskontosu: miktar × birim fiyat − iskonto = satır tutarı. Belge
+    iskontosu iki yazımla kabul edilir: satırlara dağıtılmış (kalem toplamı =
+    ara toplam) ya da belge düzeyinde (kalem toplamı − iskonto = ara toplam).
+    Genel toplam ödenecek tutardır: ara toplam + KDV − tevkifat.
     """
-    hint = " Tevkifat/iskonto gibi desteklenmeyen bir yapı olabilir; tutarları belgeye göre düzeltin."
+    hint = " Tutarları belgeye göre düzeltin (iskonto/tevkifat alanları dahil)."
     lines = fields.lines
     for index, line in enumerate(lines, start=1):
         if line.quantity is None or line.unit_price is None or line.line_total is None:
             continue
+        gross = line.quantity * line.unit_price
+        net = gross - (line.discount_amount or Decimal(0))
         allowed = TOTAL_TOLERANCE + line.line_total * UNIT_PRICE_RATE
-        if abs(line.quantity * line.unit_price - line.line_total) > allowed:
+        if abs(net - line.line_total) > allowed:
+            discount = f" − iskonto {line.discount_amount}" if line.discount_amount else ""
             raise HTTPException(
-                422, f"{index}. kalemde miktar × birim fiyat ({line.quantity * line.unit_price:.2f}) "
+                422, f"{index}. kalemde miktar × birim fiyat ({gross:.2f}){discount} "
                      f"satır tutarına ({line.line_total}) eşit değil." + hint)
     allowed_lines = TOTAL_TOLERANCE + PER_LINE_ROUNDING * len(lines)
     totals = [line.line_total for line in lines]
+    discount_total = fields.discount_total or Decimal(0)
+    line_sum = sum((t for t in totals if t is not None), Decimal(0))
+    base_ratio = Decimal(1)
     if lines and all(total is not None for total in totals) and fields.subtotal is not None:
-        if abs(sum(totals, Decimal(0)) - fields.subtotal) > allowed_lines:
+        spread = abs(line_sum - fields.subtotal) <= allowed_lines
+        document_level = discount_total and abs(line_sum - discount_total - fields.subtotal) <= allowed_lines
+        if not (spread or document_level):
+            discount = f" − belge iskontosu {discount_total}" if discount_total else ""
             raise HTTPException(
-                422, f"Kalem toplamı ({sum(totals, Decimal(0))}) ara toplama ({fields.subtotal}) eşit değil." + hint)
+                422, f"Kalem toplamı ({line_sum}){discount} ara toplama ({fields.subtotal}) eşit değil." + hint)
+        if document_level and not spread and line_sum:
+            base_ratio = fields.subtotal / line_sum  # belge iskontosu KDV matrahını orantılı düşürür
     rates = [line.vat_rate for line in lines]
     if (lines and fields.vat_total is not None and all(total is not None for total in totals)
             and all(rate is not None for rate in rates)):
-        expected = sum((total * rate / 100 for total, rate in zip(totals, rates)), Decimal(0))
-        if abs(expected - fields.vat_total) > allowed_lines:
+        expected = sum((total * rate / 100 for total, rate in zip(totals, rates)), Decimal(0)) * base_ratio
+        allowed_vat = allowed_lines + (Decimal("0.01") * len(set(rates)) if base_ratio != 1 else 0)
+        if abs(expected - fields.vat_total) > allowed_vat:
             raise HTTPException(
                 422, f"Kalem KDV'leri toplamı ({expected:.2f}) KDV toplamına ({fields.vat_total}) eşit değil." + hint)
+    withholding = fields.withholding_total or Decimal(0)
+    if fields.vat_total is not None and withholding > fields.vat_total + TOTAL_TOLERANCE:
+        raise HTTPException(422, f"KDV tevkifatı ({withholding}) KDV toplamından ({fields.vat_total}) büyük olamaz." + hint)
     if fields.subtotal is not None and fields.vat_total is not None:
-        if abs(fields.subtotal + fields.vat_total - fields.grand_total) > TOTAL_TOLERANCE:
+        if abs(fields.subtotal + fields.vat_total - withholding - fields.grand_total) > TOTAL_TOLERANCE:
+            part = f" − tevkifat ({withholding})" if withholding else ""
             raise HTTPException(
-                422, f"Ara toplam ({fields.subtotal}) + KDV ({fields.vat_total}) genel toplama "
+                422, f"Ara toplam ({fields.subtotal}) + KDV ({fields.vat_total}){part} ödenecek tutara "
                      f"({fields.grand_total}) eşit değil." + hint)
 
 
@@ -199,6 +217,7 @@ async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConf
             currency=fields.currency, paid=payload.paid, notes=payload.notes,
             supplier_tax_id=fields.supplier_tax_id, ettn=fields.ettn,
             subtotal=fields.subtotal, vat_total=fields.vat_total, source_draft_id=draft_id,
+            discount_total=fields.discount_total, withholding_total=fields.withholding_total,
         )
         session.add(invoice)
         await session.flush()
@@ -207,6 +226,7 @@ async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConf
                 invoice_id=invoice.id, line_no=number, description=line.description,
                 quantity=line.quantity, unit=line.unit, unit_cost=line.unit_price,
                 vat_rate=line.vat_rate, line_total=line.line_total, product_id=line.product_id,
+                discount_amount=line.discount_amount,
             )
             session.add(row)
             await session.flush()
@@ -216,7 +236,10 @@ async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConf
             # Birim kuralı: 1 Kutu = 305 m gibi; maliyet stok birimine bölünür.
             factor = line.stock_factor or Decimal(1)
             stock_qty = (line.quantity * factor).quantize(Decimal("0.001"))
-            unit_cost = None if line.unit_price is None else (line.unit_price / factor).quantize(Decimal("0.0001"))
+            # Alış maliyeti net birimdir (satır iskontosu düşülmüş): satır tutarı / miktar.
+            net_unit = (line.line_total / line.quantity if line.line_total is not None and line.quantity
+                        else line.unit_price)
+            unit_cost = None if net_unit is None else (net_unit / factor).quantize(Decimal("0.0001"))
             note = f"{fields.supplier_name} {fields.invoice_number}"
             if factor != 1:
                 note += f" · {line.quantity:f} {line.unit or 'birim'} × {factor.normalize():f}"

@@ -42,7 +42,8 @@ def empty_fields() -> dict:
     return {
         "supplier_name": None, "supplier_tax_id": None, "invoice_number": None,
         "invoice_date": None, "ettn": None, "currency": "TRY",
-        "subtotal": None, "vat_total": None, "grand_total": None, "lines": [],
+        "subtotal": None, "vat_total": None, "grand_total": None,
+        "discount_total": None, "withholding_total": None, "lines": [],
     }
 
 
@@ -177,7 +178,14 @@ _UUID = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 _TOTALS = {
     "subtotal": [r"Mal\s*Hizmet\s*Toplam\s*Tutar[ıi]", r"Ara\s*Toplam", r"KDV\s*Hari[çc]\s*Toplam", r"Toplam\s*Tutar\s*\(KDV\s*Hari[çc]\)"],
     "vat_total": [r"Hesaplanan\s*KDV(?:\s*\(\s*%?\s*\d+(?:[.,]\d+)?\s*\))?", r"Toplam\s*KDV", r"KDV\s*Toplam[ıi]?"],
-    "grand_total": [r"Vergiler\s*Dahil\s*Toplam\s*Tutar", r"[ÖO]denecek\s*Tutar", r"Genel\s*Toplam", r"KDV\s*Dahil\s*Toplam"],
+    # Ödenecek tutar önce: tevkifatlı belgede "Vergiler Dahil" tevkifat düşülmemiş tutardır.
+    "grand_total": [r"[ÖO]denecek\s*(?:Net\s*)?Tutar", r"Vergiler\s*Dahil\s*Toplam\s*Tutar", r"Genel\s*Toplam", r"KDV\s*Dahil\s*Toplam"],
+    # "İskonto Düşülmüş Toplam" bir ara toplamdır, iskonto tutarı değildir; bilerek yok.
+    "discount_total": [r"Toplam\s*[İI]skonto", r"[İI]skonto\s*Toplam[ıi]?", r"Fatura\s*[İI]skontosu", r"Toplam\s*[İI]ndirim"],
+    # "Tevkifata Tabi İşlem Tutarı" matrahtır; eşleşmez (Tevkifat + boşluk + Tutar gerekir).
+    "withholding_total": [r"(?:Hesaplanan\s*)?KDV\s*Tevkifat[ıi]?(?:\s*Tutar[ıi])?(?:\s*\(\s*%?\s*\d+\s*/\s*\d+\s*\))?",
+                          r"Tevkifat\s*Tutar[ıi]", r"Tevkif\s*Edilen\s*KDV",
+                          r"Al[ıi]c[ıi]\s*Taraf[ıi]ndan\s*Beyan\s*Edilecek\s*KDV"],
 }
 _CURRENCY = re.compile(r"\b(TRY|TL|USD|EUR)\b|[₺$€]")
 
@@ -263,10 +271,14 @@ def parse_invoice_text(text: str) -> Extraction:
             fields[name] = _money(values[-1] if name == "grand_total" else values[0])
 
     subtotal, vat, grand = (parse_amount(fields[k]) for k in ("subtotal", "vat_total", "grand_total"))
+    withholding = parse_amount(fields["withholding_total"]) or Decimal(0)
     if subtotal is not None and vat is not None and grand is not None:
-        if abs(subtotal + vat - grand) > Decimal("0.05"):
+        if abs(subtotal + vat - withholding - grand) > Decimal("0.05"):
             for name in ("subtotal", "vat_total", "grand_total"):
-                _flag(flags, name, "uncertain", "Ara toplam + KDV genel toplamı tutmuyor")
+                _flag(flags, name, "uncertain", "Ara toplam + KDV − tevkifat ödenecek tutarı tutmuyor")
+    for name, label in (("discount_total", "İskonto"), ("withholding_total", "KDV tevkifatı")):
+        if fields[name] is not None:
+            _flag(flags, name, "uncertain", f"{label} metinden okundu; belgeyle karşılaştırın")
 
     fields["lines"] = _guess_lines(lines)
     if fields["lines"]:
@@ -385,17 +397,39 @@ def extract_ubl(raw: bytes) -> Extraction:
     if totals is not None:
         fields["subtotal"] = _money(parse_xml_amount(text("cbc:TaxExclusiveAmount", totals) or text("cbc:LineExtensionAmount", totals)))
         fields["grand_total"] = _money(parse_xml_amount(text("cbc:PayableAmount", totals) or text("cbc:TaxInclusiveAmount", totals)))
-    vat_total = Decimal("0")
-    vat_seen = False
-    for tax in root.findall("cac:TaxTotal", _NS):
-        amount = parse_xml_amount(text("cbc:TaxAmount", tax))
+    # KDV = kök TaxTotal içindeki TaxTypeCode 0015 alt toplamları. TaxAmount ÖTV gibi
+    # diğer vergileri de içerebilir; birden çok TaxTotal varsa toplanmaz (mükerrer olabilir).
+    vat_total, vat_seen, other_tax = Decimal("0"), False, False
+    tax_totals = root.findall("cac:TaxTotal", _NS)
+    for tax in tax_totals[:1]:
+        for sub in tax.findall("cac:TaxSubtotal", _NS):
+            code = text("cac:TaxCategory/cac:TaxScheme/cbc:TaxTypeCode", sub)
+            amount = parse_xml_amount(text("cbc:TaxAmount", sub))
+            if code == "0015" and amount is not None:
+                vat_total += amount
+                vat_seen = True
+            elif code and amount:
+                other_tax = True
+    if not vat_seen and tax_totals:
+        amount = parse_xml_amount(text("cbc:TaxAmount", tax_totals[0]))
         if amount is not None:
-            vat_total += amount
-            vat_seen = True
+            vat_total, vat_seen = amount, True
     fields["vat_total"] = _money(vat_total) if vat_seen else None
+    if other_tax:
+        _flag(flags, "vat_total", "uncertain", "KDV dışı vergi (ÖTV vb.) var; desteklenmiyor, tutarları belgeye göre düzeltin")
+    if len(tax_totals) > 1:
+        _flag(flags, "vat_total", "uncertain", "Belgede birden çok vergi toplamı var; ilki alındı, kontrol edin")
 
+    line_charge = False
     for line in root.findall("cac:InvoiceLine", _NS):
         qty_node = line.find("cbc:InvoicedQuantity", _NS)
+        # Satır iskontosu: ChargeIndicator=false olan AllowanceCharge tutarları.
+        discount = Decimal(0)
+        for item in line.findall("cac:AllowanceCharge", _NS):
+            if (text("cbc:ChargeIndicator", item) or "").lower() == "false":
+                discount += parse_xml_amount(text("cbc:Amount", item)) or Decimal(0)
+            else:
+                line_charge = True  # satır artırımı: aşağıda işaretlenir
         fields["lines"].append({
             "description": (text("cac:Item/cbc:Name", line) or text("cac:Item/cbc:Description", line) or "")[:300],
             "quantity": qty_node.text.strip() if qty_node is not None and qty_node.text else None,
@@ -404,18 +438,33 @@ def extract_ubl(raw: bytes) -> Extraction:
             "vat_rate": text("cac:TaxTotal/cac:TaxSubtotal/cbc:Percent", line),
             "line_total": _money(parse_xml_amount(text("cbc:LineExtensionAmount", line))),
             "product_id": None,
+            "discount_amount": _money(discount) if discount else None,
         })
     for name in HEADER_FIELDS:
         if fields.get(name) in (None, "") and name != "currency":
             _flag(flags, name, "missing", "XML'de bulunamadı")
     if not fields["lines"]:
         _flag(flags, "lines", "missing", "XML'de kalem yok")
-    # Desteklenmeyen yapılar sessizce kaydedilmez: kullanıcıya işaretlenir, onayda
-    # tutarlılık denetimi (purchase_service) tutmayan toplamı reddeder.
-    if root.find("cac:WithholdingTaxTotal", _NS) is not None:
-        _flag(flags, "grand_total", "uncertain", "Tevkifat var; desteklenmiyor, tutarları belgeye göre düzeltin")
-    if root.find("cac:AllowanceCharge", _NS) is not None or root.find("cac:InvoiceLine/cac:AllowanceCharge", _NS) is not None:
-        _flag(flags, "subtotal", "uncertain", "İskonto/artırım var; kalem ve ara toplamı belgeye göre kontrol edin")
+    # İskonto ve KDV tevkifatı okunur, işaretlenir; onayda tutarlılık denetimi
+    # (purchase_service) bunları hesaba katar. Artırım (charge) desteklenmez.
+    withholding, withholding_seen = Decimal(0), False
+    for item in root.findall("cac:WithholdingTaxTotal", _NS):
+        amount = parse_xml_amount(text("cbc:TaxAmount", item))
+        if amount is not None:
+            withholding += amount
+            withholding_seen = True
+    if withholding_seen:
+        fields["withholding_total"] = _money(withholding)
+        _flag(flags, "withholding_total", "uncertain",
+              "KDV tevkifatı okundu; ödenecek tutar tevkifat düşülmüş tutardır, kontrol edin")
+    if totals is not None:
+        allowance = parse_xml_amount(text("cbc:AllowanceTotalAmount", totals))
+        if allowance:
+            fields["discount_total"] = _money(allowance)
+            _flag(flags, "discount_total", "uncertain", "Belge iskontosu okundu; kalem ve ara toplamla kontrol edin")
+    charge = parse_xml_amount(text("cbc:ChargeTotalAmount", totals)) if totals is not None else None
+    if charge or line_charge:
+        _flag(flags, "subtotal", "uncertain", "Artırım (ek ücret) var; desteklenmiyor, tutarları belgeye göre düzeltin")
     return Extraction("ubl_xml", 1, None, fields, flags)
 
 

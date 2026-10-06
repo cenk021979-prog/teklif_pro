@@ -55,3 +55,14 @@ Kapsam dışı: production deploy, canlı veri, push, başka projeler, sırlar, 
 - kirli çalışma ağacındaki mevcut değişiklikler (başlangıç özeti alındı).
 
 Final rapor: `docs/checkpoints/TP_CLAUDE_DEVIR_RAPORU_2026-10-05.md`.
+
+## 06.10.2026 — devralma ve devam (Claude, Cenk: "tek başınasın")
+
+| İş | Durum |
+|---|---|
+| Gece yapılan kabul düzeltmeleri (TP-DEV-005-FIX01, TP-LOCAL-002/003, TP-PDF-LAYOUT-001) | Gözden geçirildi, birleştirildi: `b536d19` (backend + 0020), `c0fc1e5` (form/48dp/menü), `9019765` (uzun PDF). Zayıf Flutter yuvarlama testi gerçek yardımcıyla (`ServicePricingV2.unitNet`) sınanır hale getirildi. |
+| TP-DOC-DISCOUNT-001 — satır/belge iskontosu, KDV tevkifatı | Migration `0021`; ödenecek tutar = ara toplam + KDV − tevkifat; belge iskontosu iki yazımla kabul; KDV yalnız `TaxTypeCode 0015`; ÖTV vb. işaretlenir; alış maliyeti net (satır tutarı / miktar). |
+| Güneş bağımsız incelemesi TP-G14 | Antigravity ile, donmuş kod kopyası, kendi klasörü (`work/TP-G14-…`, `outputs/TP_G14_…`). Deneme 1 süre aşımı, deneme 2 teslim (19.232 token). Bulgu bazında karar: `outputs/TP_G14_DISCOUNT_WITHHOLDING_REVIEW/CLAUDE_VERDICT.md`. |
+| Yerel DB | Yedek alındı (`backend/backups/dev_teklif_pro_before_0015-0021_*.db`), `0021`'e yükseltildi; satır sayıları aynı, bütünlük ok. Yerel-DB testleri 7/7. |
+
+Not: Uygulama varsayılan olarak **canlı sunucuya** bağlanır; canlıda 0015–0021 yok. Yeni ekranlar yalnız yerel sunucuyla (`baslat.bat` + `--dart-define=API_BASE_URL=http://127.0.0.1:8055/api/v1`) denenmeli.

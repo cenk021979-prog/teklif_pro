@@ -259,6 +259,50 @@ void main() {
     expect((line['product_id'], line['stock_factor']), (10, '50'));
   });
 
+  testWidgets('tevkifat ve iskonto alanları görünür, kontrol uyarısı ödenecek '
+      'tutara göre çalışır ve kayda gider', (tester) async {
+    final json = draftJson();
+    final fields = Map<String, dynamic>.from(json['fields'] as Map)
+      ..['grand_total'] = '1100.00'
+      ..['withholding_total'] = '100.00'
+      ..['lines'] = [
+        {
+          'description': 'Güvenlik hizmeti',
+          'quantity': '10',
+          'unit': 'Adet',
+          'unit_price': '105.00',
+          'discount_amount': '50.00',
+          'vat_rate': '20',
+          'line_total': '1000.00',
+          'product_id': null,
+        },
+      ];
+    fields['vat_total'] = '200.00';
+    json['fields'] = fields;
+    json['flags'] = {
+      'withholding_total': {
+        'level': 'uncertain',
+        'reason': 'KDV tevkifatı okundu; kontrol edin',
+      },
+    };
+    final service = _FakeService(json);
+    await pumpDraft(tester, service);
+    expect(find.text('KDV tevkifatı okundu; kontrol edin'), findsOneWidget);
+    // 1000 + 200 − 100 = 1100: uyarı yok.
+    expect(find.byKey(const ValueKey('document_checks')), findsNothing);
+    await tester.enterText(
+      find.byKey(const ValueKey('document_field_withholding_total')),
+      '50',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ödenecek tutarı tutmuyor'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('document_save')));
+    await tester.pumpAndSettle();
+    final sent = service.updates.single.$1;
+    expect(sent['withholding_total'], '50');
+    expect(((sent['lines'] as List).single as Map)['discount_amount'], '50.00');
+  });
+
   test('tutar ve tarih dönüşümü kayıpsızdır', () {
     expect(draftAmountFromInput('1.234,56'), '1234.56');
     expect(draftAmountFromInput('1234.5'), '1234.5');

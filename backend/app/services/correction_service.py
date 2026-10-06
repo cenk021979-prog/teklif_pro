@@ -25,7 +25,7 @@ from app.models.settings import AppSetting
 SUGGESTIONS_KEY = "documents.suggestions_enabled"
 TRACKED_FIELDS = (
     "supplier_name", "supplier_tax_id", "invoice_number", "invoice_date", "ettn",
-    "currency", "subtotal", "vat_total", "grand_total",
+    "currency", "subtotal", "vat_total", "grand_total", "discount_total", "withholding_total",
 )
 _TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosucgiosu")
 

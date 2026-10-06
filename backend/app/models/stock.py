@@ -25,6 +25,7 @@ class IncomingInvoiceLine(Base):
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
     vat_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     line_total: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
+    discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
     # Boşsa stoksuz gider kalemi (ör. nakliye, işçilik).
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     created_at: Mapped[datetime] = mapped_column(

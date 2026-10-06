@@ -87,6 +87,9 @@ class _LineRow {
   final TextEditingController vatRate;
   final TextEditingController lineTotal;
 
+  /// Satır iskontosu (tutar): miktar × birim fiyat − iskonto = satır tutarı.
+  final TextEditingController discountAmount;
+
   /// TP-025 birim kuralı: 1 belge birimi = kaç stok birimi (boş = 1).
   final TextEditingController stockFactor;
 
@@ -108,6 +111,9 @@ class _LineRow {
       lineTotal = TextEditingController(
         text: draftAmountToInput(json['line_total']),
       ),
+      discountAmount = TextEditingController(
+        text: draftAmountToInput(json['discount_amount']),
+      ),
       stockFactor = TextEditingController(
         text: draftAmountToInput(json['stock_factor']),
       );
@@ -119,6 +125,7 @@ class _LineRow {
     unitPrice,
     vatRate,
     lineTotal,
+    discountAmount,
     stockFactor,
   ];
 
@@ -129,6 +136,7 @@ class _LineRow {
     'unit_price': draftAmountFromInput(unitPrice.text),
     'vat_rate': draftAmountFromInput(vatRate.text),
     'line_total': draftAmountFromInput(lineTotal.text),
+    'discount_amount': draftAmountFromInput(discountAmount.text),
     'product_id': productId,
     'stock_factor': productId == null
         ? null
@@ -153,7 +161,9 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
   static const _amountFields = [
     ('subtotal', 'Ara Toplam (KDV hariç)'),
     ('vat_total', 'KDV Toplamı'),
-    ('grand_total', 'Genel Toplam'),
+    ('discount_total', 'Belge iskontosu (varsa)'),
+    ('withholding_total', 'KDV tevkifatı (varsa)'),
+    ('grand_total', 'Ödenecek Tutar'),
   ];
 
   late final DocumentDraftService _service =
@@ -835,12 +845,18 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
             ],
           ),
           AdaptiveFieldRow(
-            maxColumns: 5,
+            maxColumns: 6,
             minItemWidth: 90,
             children: [
               field(line.quantity, 'Miktar', number: true),
               field(line.unit, 'Birim'),
               field(line.unitPrice, 'Birim fiyat', number: true),
+              field(
+                line.discountAmount,
+                'İskonto',
+                number: true,
+                key: 'document_line_${index}_discount',
+              ),
               field(line.vatRate, 'KDV %', number: true),
               field(line.lineTotal, 'Tutar', number: true),
             ],
@@ -956,20 +972,31 @@ class _DocumentDraftScreenState extends State<DocumentDraftScreen> {
     final subtotal = value(draftAmountFromInput(_ctrl['subtotal']!.text));
     final vat = value(draftAmountFromInput(_ctrl['vat_total']!.text));
     final grand = value(draftAmountFromInput(_ctrl['grand_total']!.text));
+    final discount =
+        value(draftAmountFromInput(_ctrl['discount_total']!.text)) ?? 0;
+    final withholding =
+        value(draftAmountFromInput(_ctrl['withholding_total']!.text)) ?? 0;
     final lineSum = _lines.fold<double>(
       0,
       (sum, l) => sum + (value(draftAmountFromInput(l.lineTotal.text)) ?? 0),
     );
+    // Sunucu kuralıyla aynı: iskonto satırlara dağıtılmış ya da belge düzeyinde
+    // olabilir; ödenecek = ara toplam + KDV − tevkifat.
+    final linesMatch =
+        subtotal == null ||
+        (lineSum - subtotal).abs() <= 0.05 ||
+        (discount > 0 && (lineSum - discount - subtotal).abs() <= 0.05);
     final warnings = <String>[
       if (subtotal != null &&
           vat != null &&
           grand != null &&
-          (subtotal + vat - grand).abs() > 0.05)
-        'Ara toplam + KDV genel toplamı tutmuyor.',
-      if (_lines.isNotEmpty &&
-          subtotal != null &&
-          (lineSum - subtotal).abs() > 0.05)
-        'Kalem tutarları toplamı (${lineSum.toStringAsFixed(2)}) ara toplamla aynı değil.',
+          (subtotal + vat - withholding - grand).abs() > 0.05)
+        'Ara toplam + KDV − tevkifat ödenecek tutarı tutmuyor.',
+      if (vat != null && withholding > vat + 0.02)
+        'KDV tevkifatı KDV toplamından büyük olamaz.',
+      if (_lines.isNotEmpty && !linesMatch)
+        'Kalem tutarları toplamı (${lineSum.toStringAsFixed(2)}) ara toplamla '
+            '(iskonto dahil) aynı değil.',
     ];
     if (warnings.isEmpty) return const SizedBox.shrink();
     return Column(
