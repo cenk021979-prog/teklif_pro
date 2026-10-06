@@ -1,8 +1,8 @@
-# Rol bazlı çalışma alanları ve servis formu — karar kaydı (06.10.2026, 2. tur)
+# Rol bazlı çalışma alanları ve servis formu — karar kaydı (06.10.2026, 3. tur · onaylandı)
 
 Karar veren: Cenk. Hazırlayan: Claude. **Bağımsız Polaris kabulü yapılmadı.**
-Görsel taslak (10 ekran, Claude tasarım tuvali): https://claude.ai/artifact/9CK4ZuovVNpSbsLn1r8byR (varsayılan özel; ekip için Share menüsünden paylaşılmalı).
-Uygulama kodu değişmedi. Altyapı Cenk'in görsel onayından sonra yapılır.
+Görsel taslak (12 ekran, Claude tasarım tuvali): https://claude.ai/artifact/9CK4ZuovVNpSbsLn1r8byR (varsayılan özel; ekip için Share menüsünden paylaşılmalı).
+Cenk kararları onayladı; yerel geliştirmeye geçildi. Canlıya alma ayrı onay gerektirir.
 
 ## Bugünkü durum (kodda)
 - Giriş yapan herkes `/panel`'e düşer; Panel teklif ağırlıklıdır ("Teklif Hazırla" ana düğme).
@@ -23,10 +23,16 @@ Uygulama kodu değişmedi. Altyapı Cenk'in görsel onayından sonra yapılır.
 5. **Fotoğraf zorunlu değil.** Uygulama kamerasıyla çekilen fotoğraf sahada bulunmanın doğal kanıtıdır; galeriden yüklenen aynı kanıt sayılmaz. Ayrıca "ziyaret gerçekleşti mi?" sorulmaz.
 6. **Katalog dışı malzeme açık:** ürün adı + adet + birim + fiyat + para birimi; gerekirse iskonto. Kurumsal büyümede yetki/limit sonra. Katalog malzemesinin fiyatı otomatik gelir.
 7. **İskonto:** personel hem servis bedeline hem malzemeye iskonto uygular. Ücretli servis 2.500 TL başlangıç bedeliyle gelir.
-8. **Akış:** Firma → kullanılan malzemeler → yapılan işlem → müşteri notu → fotoğraflar → servis sonucu → ücretli / ücretsiz → iskontolar → toplam → **SERVİSİ KAPAT**. Tarih ve teknik personel otomatik, KDV görünmez, kur yalnız USD ürün varsa görünür; servis kataloğundaki EUR ürünler TL fiyatla tanımlanır.
+8. **Akış:** Firma → kullanılan malzemeler → yapılan işlem → müşteri notu → fotoğraflar → servis sonucu → gerekiyorsa takip servis talebi → ücretli / ücretsiz → servis ve malzeme iskontosu → TL toplam → **SERVİSİ KAPAT**. Tarih ve teknik personel otomatik, KDV görünmez.
 9. Varsayılan malzeme listesi küçük Servis Malzemeleri kataloğu; ikinci seçenek "Tüm katalogda ara".
 
 İlk turdaki "Tamamlanmamış formlar / taslak durumu / Sonra devam et" ve "katalog dışı kalemi kısıtla" önerileri bu turda **kaldırıldı**.
+
+### 3. tur (06.10.2026)
+10. **Servis daima TL.** Servis formu ve müşteriye çıkan servis belgesi yalnız TL. Katalog fiyatı TL / USD / EUR olabilir; servis sırasında o günkü kayıtlı kurla TL'ye çevrilir ve hesaba yalnız TL girer (ör. 20 USD → 985 TL, 15 EUR → o günkü EUR kuruyla TL). Personel USD + EUR + TL ayrı toplam görmez. Kur ve dönüşüm servisle snapshot olarak saklanır; kur sonra değişse de eski servisin tutarı değişmez. Kalemin altında küçük bilgi ("20 USD → 985 TL") gösterilebilir. Katalog dışı kalemde de kaynak fiyat TL / USD / EUR girilebilir, TL'ye çevrilir. (2. turdaki "kur yalnız USD malzemede görünür" kuralının yerini alır.) **Yalnız Servis modülü için;** Teklif modülünün para birimi yapısı değişmez ("X USD + Y EUR" devam eder).
+11. **Takip zinciri:** "Parça gerekli" / "Tekrar ziyaret gerekli"de "Yeni servis talebi aç" sunulur; zorunlu değil, servis her durumda kapanır. Açılan talep müşteriye ve önceki servise bağlıdır: önceki servis no, tarih, sonuç, yapılan işlem / notlar ve gerekirse ihtiyaç duyulan parça görünür; başka teknik personele atanabilir (ör. Ahmet "Parça gerekli" ile kapattı, Mehmet üç gün sonra gidince nedeni görür).
+12. **Müşteri kartında servis geçmişi zinciri:** ilk ziyaret → sonucu → açılan takip talebi → ikinci ziyaret → sonucu. Kapalı servisten sonradan da "Bu servisten yeni takip talebi oluştur" denebilir.
+13. **Fotoğraf etiketleri:** "Uygulamada çekildi" / "Galeriden eklendi" olarak saklanır. "Ziyaret gerçekleşti mi?" alanı yok; formun oluşması, teknisyen, tarih ve varsa uygulamada çekilmiş fotoğraf ziyaret geçmişinin parçasıdır.
 
 ## Ertelenenler
 - OTP ile müşteri silme bekler.
@@ -36,5 +42,5 @@ Uygulama kodu değişmedi. Altyapı Cenk'in görsel onayından sonra yapılır.
 ## Onaydan sonra uygulama planı (öneri, sıra)
 1. **Yetki modeli (backend):** kullanıcıya `roles` (sales, service, accounting, admin) ve `start_screen`; migration; `/auth/me` bunları döndürür; açılış yalnız yetkili alanlardan (sunucu doğrular); modül uçlarında yetki denetimi (403). Mevcut `cenk` → admin. Kullanıcı/yetki yönetimi önce `teklifpro-admin` aracıyla, sonra Yönetici ekranıyla.
 2. **Flutter çalışma alanları:** girişte açılış ekranına yönlendirme; Satış / Servis / Muhasebe / Yönetici ana sayfaları; menü yetkiye göre süzülür (yetkisiz öğe hiç çizilmez), yetkisiz rotalar açılmaz; Profil'de başlangıç ekranı.
-3. **Servis formu:** `service_result` (+ "Diğer" açıklaması) ve isteğe bağlı takip talebi (yeni servis talebi, önceki servise bağlı); fotoğrafta kaynak (`camera`/`gallery`, uygulamanın bildirdiği; sunucu tek başına kanıtlayamaz, bu dürüstçe belirtilir); kalemde birim; katalog dışı kalem formu (ad, adet, birim, fiyat, para birimi, iskonto); katalog fiyatı formda düzenlenmez; malzeme seçici varsayılan servis kataloğu + "Tüm katalogda ara"; kur satırı yalnız USD; buton "SERVİSİ KAPAT".
+3. **Servis formu ve zincir:** `service_result` (+ "Diğer" açıklaması); takip talebi servisle aynı işlemde isteğe bağlı açılır (önceki servise ve müşteriye bağlı, ihtiyaç duyulan parça, atanan teknisyen, plan tarihi) ve kapalı servisten sonradan da açılabilir; servis talebi ekranında "neden tekrar gidiliyor" bloğu; müşteri kartında servis zinciri; fotoğrafta kaynak (`camera`/`gallery`, uygulamanın bildirdiği — sunucu tek başına kanıtlayamaz, dürüstçe belirtilir); kalemde birim; katalog dışı kalem formu (ad, adet, birim, fiyat, para birimi TL/USD/EUR, iskonto); katalog fiyatı formda düzenlenmez; satırda "20 USD → 985 TL" bilgisi, toplam yalnız TL (mevcut v2 fiyatlandırma zaten kalem bazında TL'ye çevirip kur snapshot'ı saklıyor); malzeme seçici varsayılan servis kataloğu + "Tüm katalogda ara"; buton "SERVİSİ KAPAT".
 4. Testler, yerel deneme, Güneş bağımsız kullanılabilirlik/denetim; canlıya alma ayrı karar.
