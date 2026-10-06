@@ -11,13 +11,17 @@ import '../../core/quantity_format.dart';
 import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
 import '../../models/product.dart';
+import '../../models/service_request.dart';
 import '../../models/visit.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/product_provider.dart';
 import '../../providers/visit_provider.dart';
 import '../../services/exchange_rate_service.dart';
+import '../../services/service_chain_service.dart';
 import '../../services/service_photo_service.dart';
 import '../../services/service_settings_service.dart';
+import '../../services/user_admin_service.dart';
 import '../quotes/widgets/customer_picker.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
@@ -32,18 +36,32 @@ import 'widgets/service_photo_picker.dart';
 /// yazılır; formda planlanan tarih, durum, teknik personel ve şikâyet yoktur.
 /// KDV personele gösterilmez, arka planda uygulanır. Ödenecek toplam backend
 /// `price_service_v2` ile aynı hesaptır; kayıtta sunucu kesinleştirir.
+///
+/// Karar kaydı 2026-10-06: akış Firma → malzemeler → yapılan işlem → müşteri
+/// notu → fotoğraflar → servis sonucu → (gerekirse) takip talebi → ücretli/
+/// ücretsiz → indirimler → TL toplam → SERVİSİ KAPAT. Servis her zaman TL'dir;
+/// katalog fiyatı kilitlidir, personel yalnız iskonto verir.
 class ServiceFormScreen extends StatefulWidget {
   final int? visitId;
+
+  /// Bir servis talebi (ör. takip talebi) için açılan form: müşteri talepten
+  /// gelir, servis talebe bağlanır.
+  final int? serviceRequestId;
 
   /// Testlerde sahte kamera/galeri ve fotoğraf servisi verilir.
   final ServicePhotoPicker? photoPicker;
   final ServicePhotoService? photoService;
+  final UserAdminService? userService;
+  final ServiceChainService? chainService;
 
   const ServiceFormScreen({
     super.key,
     this.visitId,
+    this.serviceRequestId,
     this.photoPicker,
     this.photoService,
+    this.userService,
+    this.chainService,
   });
 
   @override
@@ -63,17 +81,24 @@ class _PhotoItem {
   ServicePhoto? remote;
   String? error;
 
-  _PhotoItem.local({required this.bytes, required this.fileName})
-    : clientUid = ServicePhotoService.newClientUid(),
-      captionCtrl = TextEditingController(),
-      state = _PhotoState.pending;
+  /// "camera" = uygulamada çekildi, "gallery" = galeriden eklendi.
+  final String? source;
+
+  _PhotoItem.local({
+    required this.bytes,
+    required this.fileName,
+    required this.source,
+  }) : clientUid = ServicePhotoService.newClientUid(),
+       captionCtrl = TextEditingController(),
+       state = _PhotoState.pending;
 
   _PhotoItem.remote(ServicePhoto photo)
     : clientUid = photo.clientUid,
       fileName = photo.fileName,
       captionCtrl = TextEditingController(text: photo.caption ?? ''),
       state = _PhotoState.uploaded,
-      remote = photo;
+      remote = photo,
+      source = photo.source;
 
   bool get needsUpload =>
       state == _PhotoState.pending || state == _PhotoState.failed;
@@ -87,11 +112,17 @@ class _PhotoItem {
 
 class _MaterialRow {
   final int? productId;
-  final String name;
+  String name;
   final String? code;
-  final String currency;
+  String currency;
   double unitListPrice;
-  final double discountRate;
+  double discountRate;
+  String? unit;
+
+  /// Katalog fiyatı kilitli: personel fiyatı değiştiremez, yalnız iskonto
+  /// verir (sunucu da katalog fiyatını yazar). Katalogda fiyatı olmayan ürün
+  /// ve katalog dışı kalem fiyatı girilebilir.
+  final bool priceLocked;
   final TextEditingController qtyCtrl;
 
   _MaterialRow({
@@ -101,8 +132,12 @@ class _MaterialRow {
     required this.currency,
     required this.unitListPrice,
     this.discountRate = 0,
+    this.unit,
     double quantity = 1,
-  }) : qtyCtrl = TextEditingController(text: formatQuantityInput(quantity));
+  }) : priceLocked = productId != null && unitListPrice > 0,
+       qtyCtrl = TextEditingController(text: formatQuantityInput(quantity));
+
+  bool get isOffCatalog => productId == null;
 
   double get quantity =>
       double.tryParse(qtyCtrl.text.trim().replaceAll(',', '.')) ?? 0;
@@ -119,6 +154,7 @@ class _MaterialRow {
     'price_currency': currency,
     'unit_list_price': unitListPrice,
     'discount_rate': discountRate,
+    if ((unit ?? '').isNotEmpty) 'unit': unit,
   };
 
   void dispose() => qtyCtrl.dispose();
@@ -139,6 +175,27 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       widget.photoPicker ?? ImagePickerServicePhotoPicker();
   late final ServicePhotoService _photoService =
       widget.photoService ?? ServicePhotoService();
+  late final UserAdminService _userService =
+      widget.userService ?? UserAdminService();
+  late final ServiceChainService _chain =
+      widget.chainService ?? ServiceChainService();
+
+  /// Servis sonucu (zorunlu) ve isteğe bağlı açıklaması.
+  String? _serviceResult;
+  final _resultNoteCtrl = TextEditingController();
+
+  /// Parça / tekrar ziyaret: eski servise bağlı yeni talep (isteğe bağlı).
+  bool _followUp = false;
+  final _followReasonCtrl = TextEditingController();
+  final _followPartsCtrl = TextEditingController();
+  int? _followAssignee;
+  bool _followAssigneeTouched = false;
+  DateTime? _followDate;
+  List<Technician>? _technicians;
+  bool _techniciansFailed = false;
+
+  /// Form bir talep için açıldıysa o talep (müşteri ve bağlantı).
+  ServiceRequest? _linkedRequest;
 
   /// İlk kayıttan sonra (fotoğraf yüklemesi yarım kalsa da) tekrar kayıt
   /// güncelleme olur; mükerrer servis açılmaz.
@@ -211,9 +268,60 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       setState(() => _feeLoading = false);
       await _loadExistingPhotos(widget.visitId!);
     } else {
-      await _loadStandardFee();
+      await Future.wait([_loadStandardFee(), _loadLinkedRequest()]);
     }
     await _loadMissingRates();
+  }
+
+  Future<void> _loadLinkedRequest() async {
+    final id = widget.serviceRequestId;
+    if (id == null) return;
+    try {
+      final request = await _chain.request(id);
+      if (!mounted) return;
+      final pristine = _signature() == _savedSignature;
+      setState(() {
+        _linkedRequest = request;
+        _customerId ??= request.customerId;
+      });
+      if (pristine) _savedSignature = _signature();
+    } catch (_) {
+      // Talep okunamazsa form bağımsız servis olarak açık kalır.
+    }
+  }
+
+  Future<void> _loadTechnicians() async {
+    if (_technicians != null) return;
+    try {
+      final list = await _userService.technicians();
+      if (!mounted) return;
+      final me = context.read<AuthProvider?>()?.user?.id;
+      setState(() {
+        _technicians = list;
+        _techniciansFailed = false;
+        // Varsayılan: servisi kapatan kişi; başka teknisyen seçilebilir.
+        if (!_followAssigneeTouched && list.any((t) => t.id == me)) {
+          _followAssignee = me;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _techniciansFailed = true);
+    }
+  }
+
+  Future<void> _pickFollowDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _followDate ?? now.add(const Duration(days: 1)),
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => _followDate = DateTime(picked.year, picked.month, picked.day, 9),
+      );
+    }
   }
 
   Future<void> _loadExistingPhotos(int visitId) async {
@@ -258,6 +366,8 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     _chargeType = visit.chargeType == 'paid' ? 'paid' : 'free';
     _techNotesCtrl.text = visit.technicianNotes ?? '';
     _customerNotesCtrl.text = visit.notes ?? '';
+    _serviceResult = visit.serviceResult;
+    _resultNoteCtrl.text = visit.resultNote ?? '';
     _laborCtrl.text = formatQuantityInput(visit.laborAmountTry);
     _serviceDiscountCtrl.text = formatQuantityInput(visit.serviceDiscountRate);
     _materialDiscountCtrl.text = formatQuantityInput(
@@ -299,6 +409,7 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             currency: item.priceCurrency,
             unitListPrice: item.unitListPrice ?? item.unitPriceUsd,
             discountRate: item.discountRate,
+            unit: item.unit,
             quantity: item.quantity,
           ),
         ),
@@ -345,11 +456,20 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     _laborCtrl.text,
     _serviceDiscountCtrl.text,
     _materialDiscountCtrl.text,
+    _serviceResult,
+    _resultNoteCtrl.text,
+    _followUp,
+    _followReasonCtrl.text,
+    _followPartsCtrl.text,
+    _followAssignee,
+    _followDate,
     for (final row in _rows) ...[
       row.productId,
       row.name,
       row.currency,
       row.unitListPrice,
+      row.discountRate,
+      row.unit,
       row.qtyCtrl.text,
     ],
   ].join('\u0001');
@@ -403,11 +523,47 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             code: selection.code,
             currency: selection.currency,
             unitListPrice: selection.unitListPrice,
+            discountRate: selection.discountRate,
+            unit: selection.unit,
             quantity: selection.quantity,
           ),
         );
       }
     });
+  }
+
+  /// Katalog dışı kalem her alanıyla düzenlenir (ad, miktar, birim, fiyat,
+  /// para birimi, iskonto).
+  Future<void> _editOffCatalog(_MaterialRow row) async {
+    final edited = await showOffCatalogMaterialDialog(
+      context,
+      initial: ServiceMaterialSelection(
+        product: null,
+        name: row.name,
+        code: null,
+        currency: row.currency,
+        unitListPrice: row.unitListPrice,
+        quantity: row.quantity,
+        unit: row.unit,
+        discountRate: row.discountRate,
+      ),
+    );
+    if (edited == null || !mounted) return;
+    setState(() {
+      row
+        ..name = edited.name
+        ..currency = edited.currency
+        ..unitListPrice = edited.unitListPrice
+        ..discountRate = edited.discountRate
+        ..unit = edited.unit;
+      row.qtyCtrl.text = formatQuantityInput(edited.quantity);
+    });
+    await _loadMissingRatesFor(edited.currency);
+  }
+
+  /// Katalog dışı kalem yeni bir döviz seçtiyse o kur alınır.
+  Future<void> _loadMissingRatesFor(String currency) async {
+    if (_rateFor(currency) == null) await _loadMissingRates();
   }
 
   void _changeQuantity(_MaterialRow row, double delta) {
@@ -463,7 +619,13 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       if (!mounted || picked.isEmpty) return;
       setState(() {
         _photos.addAll(
-          picked.map((p) => _PhotoItem.local(bytes: p.bytes, fileName: p.name)),
+          picked.map(
+            (p) => _PhotoItem.local(
+              bytes: p.bytes,
+              fileName: p.name,
+              source: camera ? 'camera' : 'gallery',
+            ),
+          ),
         );
       });
     } catch (error) {
@@ -520,6 +682,7 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             bytes: item.bytes!,
             fileName: item.fileName,
             caption: item.captionCtrl.text,
+            source: item.source,
           );
           if (!mounted) break;
           setState(() {
@@ -569,10 +732,17 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     return null;
   }
 
+  bool get _followUpAllowed =>
+      _visitId == null && ServiceVisit.followUpResults.contains(_serviceResult);
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_customerId == null) {
       _showError('Firma seçin');
+      return;
+    }
+    if (_serviceResult == null) {
+      _showError('Servis sonucunu seçin');
       return;
     }
     if (_rows.any((row) => row.quantity <= 0)) {
@@ -602,6 +772,21 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       'notes': _customerNotesCtrl.text.trim().isEmpty
           ? null
           : _customerNotesCtrl.text.trim(),
+      'service_result': _serviceResult,
+      'result_note': _resultNoteCtrl.text.trim().isEmpty
+          ? null
+          : _resultNoteCtrl.text.trim(),
+      if (_visitId == null && _linkedRequest != null)
+        'service_request_id': _linkedRequest!.id,
+      // Takip talebi servisle aynı kayıtta açılır; tekrar kayıt (güncelleme)
+      // ikinci talep açmaz.
+      if (_followUpAllowed && _followUp)
+        'follow_up': ServiceChainService.followUpBody(
+          reason: _followReasonCtrl.text,
+          neededParts: _followPartsCtrl.text,
+          assignedUserId: _followAssignee,
+          scheduledDate: _followDate,
+        ),
       if (_usd != null) ...{
         'exchange_rate': _usd!.rate,
         'exchange_rate_date': _usd!.rateDate.toIso8601String(),
@@ -665,6 +850,9 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   void dispose() {
     _techNotesCtrl.dispose();
     _customerNotesCtrl.dispose();
+    _resultNoteCtrl.dispose();
+    _followReasonCtrl.dispose();
+    _followPartsCtrl.dispose();
     _laborCtrl.dispose();
     _serviceDiscountCtrl.dispose();
     _materialDiscountCtrl.dispose();
@@ -724,6 +912,15 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                   '${(editing.technicianName ?? '').isEmpty ? '' : ' · ${editing.technicianName}'}',
                   key: const ValueKey('service_form_record_info'),
                   style: const TextStyle(color: AppTheme.textMedium),
+                ),
+              ),
+            if (_linkedRequest != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Talep: ${_linkedRequest!.title}',
+                  key: const ValueKey('service_form_linked_request'),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
             AppSectionCard(
@@ -844,6 +1041,12 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
               ],
             ),
             const SizedBox(height: 12),
+            _buildResultSection(),
+            if (_followUpAllowed) ...[
+              const SizedBox(height: 12),
+              _buildFollowUpSection(),
+            ],
+            const SizedBox(height: 12),
             AppSectionCard(
               icon: Icons.payments_outlined,
               title: 'Servis Ücreti',
@@ -935,13 +1138,154 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.save_outlined),
-              label: const Text('Servis Formunu Kaydet'),
+                  : Icon(
+                      _isEdit ? Icons.save_outlined : Icons.task_alt_outlined,
+                    ),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+              label: Text(_isEdit ? 'Değişiklikleri Kaydet' : 'SERVİSİ KAPAT'),
             ),
             const SizedBox(height: 24),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildResultSection() {
+    return AppSectionCard(
+      key: const ValueKey('service_form_result_section'),
+      icon: Icons.flag_outlined,
+      title: 'Servis Sonucu',
+      description: 'Her servis kapanır; sonucu seçin.',
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final MapEntry(:key, :value)
+                in ServiceVisit.serviceResultLabels.entries)
+              ChoiceChip(
+                key: ValueKey('service_form_result_$key'),
+                label: Text(value),
+                selected: _serviceResult == key,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                onSelected: _saving
+                    ? null
+                    : (_) => setState(() => _serviceResult = key),
+              ),
+          ],
+        ),
+        if (_serviceResult != null)
+          TextFormField(
+            key: const ValueKey('service_form_result_note'),
+            controller: _resultNoteCtrl,
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: _serviceResult == 'other'
+                  ? 'Açıklama (zorunlu)'
+                  : 'Sonuç notu (isteğe bağlı)',
+            ),
+            validator: (text) =>
+                _serviceResult == 'other' && (text ?? '').trim().isEmpty
+                ? 'Açıklama yazın'
+                : null,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFollowUpSection() {
+    final technicians = _technicians ?? const <Technician>[];
+    return AppSectionCard(
+      key: const ValueKey('service_form_follow_up_section'),
+      icon: Icons.event_repeat_outlined,
+      title: 'Takip Talebi',
+      description:
+          'İsteğe bağlı. Bu servis kapanır; yeni talep bu servise bağlanır.',
+      children: [
+        SwitchListTile(
+          key: const ValueKey('service_form_follow_up_toggle'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Yeni servis talebi aç'),
+          value: _followUp,
+          onChanged: _saving
+              ? null
+              : (on) {
+                  setState(() => _followUp = on);
+                  if (on) _loadTechnicians();
+                },
+        ),
+        if (_followUp) ...[
+          TextFormField(
+            key: const ValueKey('service_form_follow_up_reason'),
+            controller: _followReasonCtrl,
+            minLines: 1,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Neden tekrar gidiliyor?',
+            ),
+          ),
+          TextFormField(
+            key: const ValueKey('service_form_follow_up_parts'),
+            controller: _followPartsCtrl,
+            decoration: InputDecoration(
+              labelText: _serviceResult == 'parts_needed'
+                  ? 'Gereken parça'
+                  : 'Gereken parça (varsa)',
+            ),
+          ),
+          const SizedBox(height: 8),
+          InputDecorator(
+            decoration: InputDecoration(
+              labelText: 'Atanacak teknisyen',
+              helperText: _techniciansFailed
+                  ? 'Teknisyen listesi alınamadı; talep atanmadan açılır.'
+                  : null,
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int?>(
+                key: const ValueKey('service_form_follow_up_technician'),
+                value: technicians.any((t) => t.id == _followAssignee)
+                    ? _followAssignee
+                    : null,
+                isExpanded: true,
+                isDense: true,
+                items: [
+                  const DropdownMenuItem<int?>(
+                    value: null,
+                    child: Text('Atanmadı'),
+                  ),
+                  for (final t in technicians)
+                    DropdownMenuItem<int?>(
+                      value: t.id,
+                      child: Text(t.fullName),
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  _followAssignee = value;
+                  _followAssigneeTouched = true;
+                }),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('service_form_follow_up_date'),
+              onPressed: _pickFollowDate,
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: const Icon(Icons.event_outlined),
+              label: Text(
+                _followDate == null
+                    ? 'Planlanan tarih (isteğe bağlı)'
+                    : DateFormat('dd.MM.yyyy', 'tr_TR').format(_followDate!),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1008,7 +1352,12 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                       ),
                     Flexible(
                       child: Text(
-                        photo.error == null ? label : '$label: ${photo.error}',
+                        [
+                          photo.error == null
+                              ? label
+                              : '$label: ${photo.error}',
+                          ?ServicePhoto.sourceLabel(photo.source),
+                        ].join(' · '),
                         key: ValueKey(
                           'service_form_photo_status_${photo.clientUid}',
                         ),
@@ -1034,12 +1383,29 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
     );
   }
 
-  Widget _buildMaterialRow(_MaterialRow row, ServicePricingV2 pricing) {
+  /// Satır notu: "20 USD → 985 TL" (servis her zaman TL; kur kayıtta
+  /// snapshot olur), varsa birim ve iskonto.
+  String _priceNote(_MaterialRow row) {
+    if (row.unitListPrice <= 0) return 'Fiyat yok — fiyat girin';
+    final unit = (row.unit ?? '').isEmpty ? '' : ' / ${row.unit}';
+    final base = '${formatMaterialPrice(row.unitListPrice, row.currency)}$unit';
     final rate = _rateFor(row.currency);
-    final unitTl = rate == null ? null : (row.unitNetPrice * rate).round();
-    final priceText = row.unitListPrice > 0
-        ? formatMaterialPrice(row.unitListPrice, row.currency)
-        : 'Fiyat yok';
+    final converted = row.currency == 'TRY' || rate == null
+        ? base
+        : '$base → ${formatCustomerTl((row.unitListPrice * rate).round())}';
+    return row.discountRate > 0
+        ? '$converted · %${formatQuantityInput(row.discountRate)} iskonto'
+        : converted;
+  }
+
+  Widget _buildMaterialRow(_MaterialRow row, ServicePricingV2 pricing) {
+    final note = Text(
+      _priceNote(row),
+      style: TextStyle(
+        color: row.unitListPrice > 0 ? AppTheme.textMedium : AppTheme.danger,
+        fontSize: 13,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -1052,33 +1418,41 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                   row.name,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                InkWell(
-                  key: const ValueKey('service_form_material_price'),
-                  onTap: () => _editPrice(row),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: 1,
-                      child: Text(
-                        [
-                          priceText,
-                          if (row.currency != 'TRY' && unitTl != null)
-                            '≈ ${formatCustomerTl(unitTl)}',
-                        ].join(' · '),
-                        style: TextStyle(
-                          color: row.unitListPrice > 0
-                              ? AppTheme.textMedium
-                              : AppTheme.danger,
-                          fontSize: 13,
+                if (row.priceLocked)
+                  // Katalog fiyatı: değiştirilemez, yalnız iskonto verilir.
+                  Row(
+                    key: const ValueKey('service_form_material_price'),
+                    children: [
+                      Flexible(child: note),
+                      const SizedBox(width: 4),
+                      const Tooltip(
+                        message: 'Katalog fiyatı (değiştirilemez)',
+                        child: Icon(
+                          Icons.lock_outline,
+                          size: 14,
+                          color: AppTheme.textLight,
                         ),
+                      ),
+                    ],
+                  )
+                else
+                  InkWell(
+                    key: const ValueKey('service_form_material_price'),
+                    onTap: () => row.isOffCatalog
+                        ? _editOffCatalog(row)
+                        : _editPrice(row),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        child: note,
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

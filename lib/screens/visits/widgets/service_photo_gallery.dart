@@ -69,6 +69,8 @@ class _ServicePhotoGalleryState extends State<ServicePhotoGallery> {
                 padding: const EdgeInsets.all(12),
                 child: Text(photo.caption!),
               ),
+            if (ServicePhoto.sourceLabel(photo.source) != null)
+              Text(ServicePhoto.sourceLabel(photo.source)!),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Kapat'),
@@ -136,6 +138,15 @@ class _ServicePhotoGalleryState extends State<ServicePhotoGallery> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12),
+                        ),
+                      if (ServicePhoto.sourceLabel(photo.source) != null)
+                        Text(
+                          ServicePhoto.sourceLabel(photo.source)!,
+                          key: ValueKey('service_photo_source_${photo.id}'),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textMedium,
+                          ),
                         ),
                     ],
                   ),

@@ -4,9 +4,14 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/workspace.dart';
 import '../../models/service_request.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/service_request_provider.dart';
+import '../../services/service_chain_service.dart';
+import '../../services/user_admin_service.dart';
+import '../visits/widgets/service_chain_widgets.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
@@ -14,8 +19,15 @@ import '../widgets/destructive_confirm_dialog.dart';
 
 class ServiceRequestDetailScreen extends StatefulWidget {
   final int requestId;
+  final ServiceChainService? chainService;
+  final UserAdminService? userService;
 
-  const ServiceRequestDetailScreen({super.key, required this.requestId});
+  const ServiceRequestDetailScreen({
+    super.key,
+    required this.requestId,
+    this.chainService,
+    this.userService,
+  });
 
   @override
   State<ServiceRequestDetailScreen> createState() =>
@@ -80,6 +92,10 @@ class _ServiceRequestDetailScreenState
     final requestProvider = context.watch<ServiceRequestProvider>();
     final customerProvider = context.watch<CustomerProvider>();
     final request = _request(requestProvider);
+    final canOpenForm = Workspace.canOpen(
+      context.watch<AuthProvider?>()?.user,
+      '/visits/new',
+    );
 
     if (requestProvider.loading && request == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -144,11 +160,25 @@ class _ServiceRequestDetailScreenState
               spacing: 10,
               runSpacing: 10,
               children: [
+                if (canOpenForm &&
+                    const {
+                      'new',
+                      'quoted',
+                      'in_progress',
+                    }.contains(request.status))
+                  AppIntroActionButton(
+                    key: const ValueKey('request_open_service_form'),
+                    icon: Icons.build_circle_outlined,
+                    label: 'Servis Formu Aç',
+                    onPressed: () =>
+                        context.go('/visits/new?request=${request.id}'),
+                    emphasized: true,
+                  ),
                 AppIntroActionButton(
                   icon: Icons.edit_outlined,
                   label: 'Düzenle',
                   onPressed: () => _handleMenuAction('edit', request),
-                  emphasized: true,
+                  emphasized: !canOpenForm,
                 ),
                 AppIntroActionButton(
                   icon: Icons.delete_outline,
@@ -160,6 +190,14 @@ class _ServiceRequestDetailScreenState
             ),
           ),
           const SizedBox(height: 20),
+          if (request.isFollowUp) ...[
+            PreviousVisitCard(
+              request: request,
+              chain: widget.chainService ?? ServiceChainService(),
+              users: widget.userService ?? UserAdminService(),
+            ),
+            const SizedBox(height: 20),
+          ],
           AppSectionCard(
             icon: Icons.info_outline,
             title: 'Talep Bilgileri',

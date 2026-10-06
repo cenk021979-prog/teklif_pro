@@ -7,7 +7,7 @@ from app.database import get_session
 from app.models.operations import Invoice, ServiceRequest, ServiceVisit
 from app.routers.auth import get_current_user
 from app.schemas.operations import (
-    InvoiceCreate, InvoiceResponse, InvoiceUpdate,
+    FollowUpCreate, InvoiceCreate, InvoiceResponse, InvoiceUpdate,
     ServiceRequestCreate, ServiceRequestResponse, ServiceRequestUpdate,
     VisitCreate, VisitResponse, VisitUpdate,
 )
@@ -18,8 +18,12 @@ router = APIRouter(tags=["operations"])
 
 @router.get("/service-requests", response_model=list[ServiceRequestResponse], include_in_schema=False)
 @router.get("/service-requests/", response_model=list[ServiceRequestResponse])
-async def list_requests(customer_id: int | None = None, status: str | None = None, include_inactive: bool = False, session: AsyncSession = Depends(get_session)):
-    return await service.list_records(session, ServiceRequest, customer_id=customer_id, status=status, include_inactive=include_inactive)
+async def list_requests(customer_id: int | None = None, status: str | None = None, include_inactive: bool = False,
+                        follow_up_of_visit_id: int | None = None, assigned_user_id: int | None = None,
+                        session: AsyncSession = Depends(get_session)):
+    return await service.list_records(session, ServiceRequest, customer_id=customer_id, status=status,
+                                      include_inactive=include_inactive, follow_up_of_visit_id=follow_up_of_visit_id,
+                                      assigned_user_id=assigned_user_id)
 
 
 @router.post("/service-requests", response_model=ServiceRequestResponse, status_code=201, include_in_schema=False)
@@ -64,6 +68,12 @@ async def get_visit(id: int, include_inactive: bool = False, session: AsyncSessi
 @router.put("/visits/{id}", response_model=VisitResponse)
 async def update_visit(id: int, payload: VisitUpdate, session: AsyncSession = Depends(get_session)):
     return await service.update_visit(session, id, payload)
+
+
+@router.post("/visits/{id}/follow-up", response_model=ServiceRequestResponse, status_code=201)
+async def create_follow_up(id: int, payload: FollowUpCreate, session: AsyncSession = Depends(get_session)):
+    """Kapanmış servisten yeni takip talebi (eski servise bağlı)."""
+    return await service.create_follow_up(session, id, payload)
 
 
 @router.delete("/visits/{id}")

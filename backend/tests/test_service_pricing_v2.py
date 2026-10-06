@@ -77,8 +77,10 @@ def test_v2_visit_is_completed_with_server_time_and_logged_in_technician(client)
 
 def test_v2_foreign_items_store_rate_and_tl_and_reject_missing_rate(client):
     cid = customer(client)
+    pid = client.post('/api/v1/products/', json={
+        'name': 'PoE switch', 'list_price': 50, 'price_currency': 'USD'}).json()['id']
     items = [
-        {'product_id': 7, 'product_code': 'SW-POE-8', 'material_name': 'PoE switch', 'quantity': 1,
+        {'product_id': pid, 'product_code': 'SW-POE-8', 'material_name': 'PoE switch', 'quantity': 1,
          'price_currency': 'USD', 'unit_list_price': 50, 'discount_rate': 10},
         {'material_name': 'HDD 2 TB', 'quantity': 1, 'price_currency': 'EUR', 'unit_list_price': 60},
     ]
@@ -90,7 +92,7 @@ def test_v2_foreign_items_store_rate_and_tl_and_reject_missing_rate(client):
     assert res.status_code == 201, res.text
     usd, eur = res.json()['items']
     assert (usd['unit_list_price'], usd['discount_rate'], usd['unit_net_price']) == (50, 10, 45)
-    assert usd['exchange_rate_used'] == 40 and usd['unit_price'] == 1800 and usd['product_id'] == 7
+    assert usd['exchange_rate_used'] == 40 and usd['unit_price'] == 1800 and usd['product_id'] == pid
     assert eur['exchange_rate_used'] == 45 and eur['unit_price'] == 2700
 
 

@@ -17,6 +17,7 @@ import 'package:teklif_pro/services/service_photo_service.dart';
 
 /// TP-021 sade mobil servis formu: alan sırası, ayardan gelen standart bedel,
 /// kayıtlı satış fiyatı, ücretsiz serviste işçilik, v2 kayıt gövdesi.
+/// Karar kaydı 2026-10-06: servis sonucu zorunlu, SERVİSİ KAPAT.
 void main() {
   late Map<String, dynamic>? posted;
   late List<String> visitCalls;
@@ -71,12 +72,20 @@ void main() {
     'items': [],
   };
 
+  Future<void> selectResult(WidgetTester tester, String key) async {
+    final chip = find.byKey(ValueKey('service_form_result_$key'));
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> pumpForm(
     WidgetTester tester, {
     ServicePhotoPicker? picker,
     ServicePhotoService? photos,
   }) async {
-    tester.view.physicalSize = const Size(420, 2600);
+    tester.view.physicalSize = const Size(420, 3400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -153,6 +162,7 @@ void main() {
       'Yapılan İşlem / Teknisyen Notu',
       'Müşteri Notu',
       'Servis Fotoğrafları',
+      'Servis Sonucu',
       'Servis Ücreti',
       'Servis İndirimi ve Malzeme İndirimi',
       'Ödenecek Toplam',
@@ -161,7 +171,12 @@ void main() {
       for (final t in titles) tester.getTopLeft(find.text(t).first).dy,
     ];
     expect(dy, [...dy]..sort());
-    expect(find.text('Servis Formunu Kaydet'), findsOneWidget);
+    expect(find.text('SERVİSİ KAPAT'), findsOneWidget);
+    // Takip talebi bölümü yalnız parça/tekrar ziyaret sonucunda görünür.
+    expect(
+      find.byKey(const ValueKey('service_form_follow_up_section')),
+      findsNothing,
+    );
     for (final removed in [
       'Planlanan Tarih',
       'Durum',
@@ -224,9 +239,18 @@ void main() {
     await tester.tap(find.text('Ücretli'));
     await tester.pumpAndSettle();
 
+    // Sonuç seçilmeden servis kapanmaz.
+    await tester.tap(find.byKey(const ValueKey('service_form_save')));
+    await tester.pumpAndSettle();
+    expect(posted, isNull);
+    expect(find.text('Servis sonucunu seçin'), findsOneWidget);
+    await selectResult(tester, 'done');
+
     await tester.tap(find.byKey(const ValueKey('service_form_save')));
     await tester.pumpAndSettle();
     expect(posted, isNotNull);
+    expect(posted!['service_result'], 'done');
+    expect(posted!.containsKey('follow_up'), isFalse);
     expect(posted!['pricing_version'], 2);
     expect(posted!['customer_id'], 1);
     expect(posted!['charge_type'], 'paid');
@@ -293,7 +317,6 @@ void main() {
 
     final targets = <String, Finder>{
       'malzeme ekle': find.byKey(const ValueKey('service_form_add_material')),
-      'malzeme fiyatı': find.byKey(const ValueKey('service_form_material_price')),
       'miktar azalt': find.byTooltip('Azalt'),
       'miktar alanı': find.widgetWithText(TextField, '1'),
       'miktar artır': find.byTooltip('Artır'),
@@ -301,6 +324,7 @@ void main() {
       'fotoğraf çek': find.byKey(const ValueKey('service_form_photo_camera')),
       'galeriden seç': find.byKey(const ValueKey('service_form_photo_gallery')),
       'fotoğraf kaldır': find.byTooltip('Fotoğrafı kaldır'),
+      'servis sonucu': find.byKey(const ValueKey('service_form_result_done')),
       'kaydet': find.byKey(const ValueKey('service_form_save')),
     };
     for (final MapEntry(:key, :value) in targets.entries) {
@@ -403,17 +427,19 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('service_form_photo_gallery')));
     await tester.pumpAndSettle();
-    expect(find.text('Kaydedilmedi'), findsNWidgets(2));
+    expect(find.text('Kaydedilmedi · Galeriden eklendi'), findsNWidgets(2));
     await tester.enterText(
       find.widgetWithText(TextField, 'Açıklama (isteğe bağlı)').first,
       'Pano önce',
     );
     await tester.pumpAndSettle();
+    await selectResult(tester, 'done');
 
     await tester.tap(find.byKey(const ValueKey('service_form_save')));
     await tester.pumpAndSettle();
     expect(visitCalls, ['POST']);
-    expect(find.text('Yüklendi'), findsOneWidget);
+    expect(find.text('Yüklendi · Galeriden eklendi'), findsOneWidget);
+    expect(photos.sources, ['gallery', 'gallery']);
     expect(find.textContaining('Yüklenemedi'), findsOneWidget);
     expect(find.textContaining('1 fotoğraf yüklenemedi'), findsOneWidget);
     expect(find.text('DETAY 77'), findsNothing);
@@ -456,6 +482,7 @@ class _FakePhotoService extends ServicePhotoService {
 
   /// (client_uid, açıklama) — her yükleme denemesi.
   final uploads = <(String, String?)>[];
+  final sources = <String?>[];
   var _nextId = 1;
 
   @override
@@ -468,8 +495,10 @@ class _FakePhotoService extends ServicePhotoService {
     required Uint8List bytes,
     String? fileName,
     String? caption,
+    String? source,
   }) async {
     uploads.add((clientUid, caption));
+    sources.add(source);
     if (failNames.contains(fileName)) {
       throw DioException(
         requestOptions: RequestOptions(path: '/visits/$visitId/photos'),
@@ -485,6 +514,7 @@ class _FakePhotoService extends ServicePhotoService {
       contentType: 'image/jpeg',
       sizeBytes: bytes.length,
       caption: caption,
+      source: source,
     );
   }
 }

@@ -24,6 +24,8 @@ class ServiceVisitPhoto(Base):
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     caption: Mapped[str | None] = mapped_column(Text)
     uploaded_by_user_id: Mapped[int | None] = mapped_column(Integer)
+    # "camera" = uygulamada çekildi, "gallery" = galeriden eklendi.
+    source: Mapped[str | None] = mapped_column(String(16))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

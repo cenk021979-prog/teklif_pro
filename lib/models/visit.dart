@@ -377,6 +377,9 @@ class ServiceVisitItem {
   final double? unitNetPrice;
   final double? exchangeRateUsed;
 
+  /// Birim (adet, metre, takım…); katalog dışı kalemde girilir.
+  final String? unit;
+
   const ServiceVisitItem({
     this.id,
     this.productCode,
@@ -392,6 +395,7 @@ class ServiceVisitItem {
     this.discountRate = 0,
     this.unitNetPrice,
     this.exchangeRateUsed,
+    this.unit,
   });
 
   /// v2 kayıt gövdesi: kaydedilmiş snapshot aynen geri gönderilir; sonradan
@@ -405,6 +409,7 @@ class ServiceVisitItem {
     'price_currency': priceCurrency,
     'unit_list_price': unitListPrice ?? 0,
     'discount_rate': discountRate,
+    if ((unit ?? '').isNotEmpty) 'unit': unit,
   };
 
   factory ServiceVisitItem.fromJson(
@@ -436,6 +441,7 @@ class ServiceVisitItem {
     discountRate: ((json['discount_rate'] as num?) ?? 0).toDouble(),
     unitNetPrice: (json['unit_net_price'] as num?)?.toDouble(),
     exchangeRateUsed: (json['exchange_rate_used'] as num?)?.toDouble(),
+    unit: json['unit'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -495,6 +501,10 @@ class ServiceVisit {
   final DateTime? eurExchangeRateDate;
   final int? technicianUserId;
 
+  /// Servis sonucu (her servis kapanır); eski kayıtlarda boş.
+  final String? serviceResult;
+  final String? resultNote;
+
   bool get isV2 => pricingVersion >= 2;
 
   const ServiceVisit({
@@ -542,6 +552,8 @@ class ServiceVisit {
     this.eurExchangeRate,
     this.eurExchangeRateDate,
     this.technicianUserId,
+    this.serviceResult,
+    this.resultNote,
   });
 
   factory ServiceVisit.fromJson(Map<String, dynamic> json) => ServiceVisit(
@@ -627,7 +639,27 @@ class ServiceVisit {
         ? DateTime.parse(json['eur_exchange_rate_date'])
         : null,
     technicianUserId: json['technician_user_id'] as int?,
+    serviceResult: json['service_result'] as String?,
+    resultNote: json['result_note'] as String?,
   );
+
+  /// Karar kaydı 2026-10-06: servis sonucu seçenekleri (sıra ekrandaki sıra).
+  static const Map<String, String> serviceResultLabels = {
+    'done': 'İşlem tamamlandı',
+    'parts_needed': 'Parça gerekli',
+    'customer_absent': 'Müşteri yerinde yoktu',
+    'customer_declined': 'Müşteri işlemi istemedi',
+    'no_action': 'Sorun tespit edildi / işlem yapılmadı',
+    'revisit_needed': 'Tekrar ziyaret gerekli',
+    'other': 'Diğer',
+  };
+
+  /// Bu sonuçlarda formdan yeni (takip) servis talebi açılabilir.
+  static const followUpResults = {'parts_needed', 'revisit_needed'};
+
+  String? get serviceResultLabel => serviceResult == null
+      ? null
+      : serviceResultLabels[serviceResult] ?? serviceResult;
 
   static const Map<String, String> statusLabels = {
     'scheduled': 'Planlandı',

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +13,8 @@ class PhotoCreate(BaseModel):
     file_name: str | None = Field(default=None, max_length=255)
     caption: str | None = Field(default=None, max_length=500)
     data_base64: str = Field(min_length=4)
+    # "camera" = uygulamada çekildi, "gallery" = galeriden eklendi.
+    source: Literal["camera", "gallery"] | None = None
 
 
 class PhotoUpdate(BaseModel):
@@ -30,3 +33,4 @@ class PhotoResponse(BaseModel):
     size_bytes: int
     caption: str | None
     created_at: datetime
+    source: str | None = None

@@ -4,13 +4,17 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/workspace.dart';
 import '../../models/customer.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
+import '../../services/service_chain_service.dart';
 import '../../services/customer_delete_service.dart';
 import '../../services/customer_delete_verification_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
+import '../visits/widgets/service_chain_widgets.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'customer_delete_verification_dialog.dart';
 
@@ -143,6 +147,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<CustomerProvider>();
     final customer = _customer(provider);
+    final user = context.watch<AuthProvider?>()?.user;
 
     if (provider.loading && customer == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -309,6 +314,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               _DetailLine('Notlar', customer.notes),
             ],
           ),
+          // Servis zinciri yalnız servis formlarını görebilene çizilir.
+          if (Workspace.canOpen(user, '/visits')) ...[
+            const SizedBox(height: 20),
+            CustomerServiceChainCard(
+              customerId: customer.id,
+              canReadRequests: Workspace.canOpen(user, '/service-requests'),
+              chain: ServiceChainService(),
+            ),
+          ],
         ],
       ),
     );

@@ -10,13 +10,16 @@ import '../../models/visit.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
 import '../../providers/visit_provider.dart';
+import '../../services/service_chain_service.dart';
 import '../../services/service_photo_service.dart';
+import '../../services/user_admin_service.dart';
 import '../../services/visit_document_service.dart';
 import '../widgets/action_menu_row.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/destructive_confirm_dialog.dart';
 import 'visit_ui_actions.dart';
+import 'widgets/service_chain_widgets.dart';
 import 'widgets/service_photo_gallery.dart';
 
 class VisitDetailScreen extends StatefulWidget {
@@ -24,11 +27,15 @@ class VisitDetailScreen extends StatefulWidget {
 
   /// Testlerde sahte fotoğraf servisi verilir.
   final ServicePhotoService? photoService;
+  final ServiceChainService? chainService;
+  final UserAdminService? userService;
 
   const VisitDetailScreen({
     super.key,
     required this.visitId,
     this.photoService,
+    this.chainService,
+    this.userService,
   });
 
   @override
@@ -145,10 +152,8 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
 
     final pricing = visit.customerPricing;
     // Muhasebe formu görür ve çıktı alır; gönderme/düzenleme/silme Servis'te.
-    final canWrite = Workspace.canOpen(
-      context.watch<AuthProvider>().user,
-      '/visits/new',
-    );
+    final user = context.watch<AuthProvider>().user;
+    final canWrite = Workspace.canOpen(user, '/visits/new');
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -243,12 +248,16 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    AppIntroActionButton(
-                      icon: Icons.edit_outlined,
-                      label: 'Düzenle',
-                      onPressed: () =>
-                          _handleMenuAction('edit', visit, customer: customer),
-                    ),
+                    if (canWrite)
+                      AppIntroActionButton(
+                        icon: Icons.edit_outlined,
+                        label: 'Düzenle',
+                        onPressed: () => _handleMenuAction(
+                          'edit',
+                          visit,
+                          customer: customer,
+                        ),
+                      ),
                     AppIntroActionButton(
                       icon: Icons.print_outlined,
                       label: 'Yazdır',
@@ -256,22 +265,27 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
                           _handleMenuAction('print', visit, customer: customer),
                       emphasized: true,
                     ),
-                    AppIntroActionButton(
-                      icon: Icons.email_outlined,
-                      label: 'Mail',
-                      onPressed: () =>
-                          _handleMenuAction('mail', visit, customer: customer),
-                    ),
-                    AppIntroActionButton(
-                      icon: Icons.delete_outline,
-                      label: 'Sil',
-                      onPressed: () => _handleMenuAction(
-                        'delete',
-                        visit,
-                        customer: customer,
+                    if (canWrite) ...[
+                      AppIntroActionButton(
+                        icon: Icons.email_outlined,
+                        label: 'Mail',
+                        onPressed: () => _handleMenuAction(
+                          'mail',
+                          visit,
+                          customer: customer,
+                        ),
                       ),
-                      destructive: true,
-                    ),
+                      AppIntroActionButton(
+                        icon: Icons.delete_outline,
+                        label: 'Sil',
+                        onPressed: () => _handleMenuAction(
+                          'delete',
+                          visit,
+                          customer: customer,
+                        ),
+                        destructive: true,
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -316,6 +330,15 @@ class _VisitDetailScreenState extends State<VisitDetailScreen> {
               _DetailLine('Şikayet / Talep', visit.complaint),
               _DetailLine('Yapılan İşlem', visit.technicianNotes),
             ],
+          ),
+          const SizedBox(height: 20),
+          VisitResultCard(
+            visit: visit,
+            canWrite: canWrite,
+            canReadRequests: Workspace.canOpen(user, '/service-requests'),
+            currentUserId: user?.id,
+            chain: widget.chainService ?? ServiceChainService(),
+            users: widget.userService ?? UserAdminService(),
           ),
           const SizedBox(height: 20),
           AppSectionCard(

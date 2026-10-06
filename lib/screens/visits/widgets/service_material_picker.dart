@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/product_search.dart';
+import '../../../core/quantity_format.dart';
 import '../../../models/product.dart';
 
 /// Servis formuna eklenecek malzeme: kayıt anındaki fiyat snapshot'ı.
@@ -12,6 +13,10 @@ class ServiceMaterialSelection {
   final double unitListPrice;
   final double quantity;
 
+  /// Katalog dışı kalemde girilen birim ve satır iskontosu.
+  final String? unit;
+  final double discountRate;
+
   const ServiceMaterialSelection({
     required this.product,
     required this.name,
@@ -19,6 +24,8 @@ class ServiceMaterialSelection {
     required this.currency,
     required this.unitListPrice,
     this.quantity = 1,
+    this.unit,
+    this.discountRate = 0,
   });
 
   /// Kayıtlı satış fiyatı: liste fiyatı (kendi para birimi), yoksa servis USD.
@@ -121,10 +128,7 @@ class _ServiceMaterialSheetState extends State<_ServiceMaterialSheet> {
   }
 
   Future<void> _manualEntry() async {
-    final result = await showDialog<ServiceMaterialSelection>(
-      context: context,
-      builder: (_) => const _ManualMaterialDialog(),
-    );
+    final result = await showOffCatalogMaterialDialog(context);
     if (result != null && mounted) Navigator.of(context).pop(result);
   }
 
@@ -246,8 +250,21 @@ class _ServiceMaterialSheetState extends State<_ServiceMaterialSheet> {
   }
 }
 
+/// Katalog dışı kalem: ad, miktar, birim, fiyat, para birimi (TL/USD/EUR),
+/// iskonto. [initial] verilirse formdaki kalem düzenlenir. Dövizli fiyat
+/// serviste günün kuruyla TL'ye çevrilir (servis her zaman TL).
+Future<ServiceMaterialSelection?> showOffCatalogMaterialDialog(
+  BuildContext context, {
+  ServiceMaterialSelection? initial,
+}) => showDialog<ServiceMaterialSelection>(
+  context: context,
+  builder: (_) => _ManualMaterialDialog(initial: initial),
+);
+
 class _ManualMaterialDialog extends StatefulWidget {
-  const _ManualMaterialDialog();
+  final ServiceMaterialSelection? initial;
+
+  const _ManualMaterialDialog({this.initial});
 
   @override
   State<_ManualMaterialDialog> createState() => _ManualMaterialDialogState();
@@ -255,46 +272,130 @@ class _ManualMaterialDialog extends StatefulWidget {
 
 class _ManualMaterialDialogState extends State<_ManualMaterialDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _priceCtrl = TextEditingController();
+  late final _nameCtrl = TextEditingController(text: widget.initial?.name);
+  late final _qtyCtrl = TextEditingController(
+    text: formatQuantityInput(widget.initial?.quantity ?? 1),
+  );
+  late final _unitCtrl = TextEditingController(
+    text: widget.initial?.unit ?? 'Adet',
+  );
+  late final _priceCtrl = TextEditingController(
+    text: widget.initial == null
+        ? ''
+        : formatQuantityInput(widget.initial!.unitListPrice),
+  );
+  late final _discountCtrl = TextEditingController(
+    text: formatQuantityInput(widget.initial?.discountRate ?? 0),
+  );
+  late String _currency = widget.initial?.currency ?? 'TRY';
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _qtyCtrl.dispose();
+    _unitCtrl.dispose();
     _priceCtrl.dispose();
+    _discountCtrl.dispose();
     super.dispose();
   }
 
-  double? get _price =>
-      double.tryParse(_priceCtrl.text.trim().replaceAll(',', '.'));
+  static double? _number(TextEditingController c) =>
+      double.tryParse(c.text.trim().replaceAll(',', '.'));
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Katalog dışı malzeme'),
+      title: Text(
+        widget.initial == null
+            ? 'Katalog dışı malzeme'
+            : 'Katalog dışı malzemeyi düzenle',
+      ),
       content: Form(
         key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Malzeme adı'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Ad zorunlu' : null,
-            ),
-            TextFormField(
-              controller: _priceCtrl,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                key: const ValueKey('off_catalog_name'),
+                controller: _nameCtrl,
+                decoration: const InputDecoration(labelText: 'Malzeme adı'),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Ad zorunlu' : null,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Birim fiyat (TL, KDV hariç)',
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('off_catalog_qty'),
+                      controller: _qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(labelText: 'Miktar'),
+                      validator: (_) =>
+                          (_number(_qtyCtrl) ?? 0) <= 0 ? 'Miktar girin' : null,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('off_catalog_unit'),
+                      controller: _unitCtrl,
+                      maxLength: 32,
+                      decoration: const InputDecoration(
+                        labelText: 'Birim',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              validator: (_) => (_price == null || _price! < 0)
-                  ? 'Geçerli fiyat girin'
-                  : null,
-            ),
-          ],
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                key: const ValueKey('off_catalog_currency'),
+                segments: const [
+                  ButtonSegment(value: 'TRY', label: Text('TL')),
+                  ButtonSegment(value: 'USD', label: Text('USD')),
+                  ButtonSegment(value: 'EUR', label: Text('EUR')),
+                ],
+                selected: {_currency},
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size(0, 48)),
+                ),
+                onSelectionChanged: (s) => setState(() => _currency = s.first),
+              ),
+              TextFormField(
+                key: const ValueKey('off_catalog_price'),
+                controller: _priceCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      'Birim fiyat (${_currency == 'TRY' ? 'TL' : _currency}, KDV hariç)',
+                  helperText: _currency == 'TRY'
+                      ? null
+                      : 'Serviste günün kuruyla TL\'ye çevrilir',
+                ),
+                validator: (_) => (_number(_priceCtrl) ?? -1) < 0
+                    ? 'Geçerli fiyat girin'
+                    : null,
+              ),
+              TextFormField(
+                key: const ValueKey('off_catalog_discount'),
+                controller: _discountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'İskonto (%)'),
+                validator: (_) {
+                  final v = _number(_discountCtrl);
+                  return v == null || v < 0 || v > 100 ? '0–100 arası' : null;
+                },
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -303,19 +404,24 @@ class _ManualMaterialDialogState extends State<_ManualMaterialDialog> {
           child: const Text('Vazgeç'),
         ),
         FilledButton(
+          key: const ValueKey('off_catalog_save'),
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
+            final unit = _unitCtrl.text.trim();
             Navigator.of(context).pop(
               ServiceMaterialSelection(
                 product: null,
                 name: _nameCtrl.text.trim(),
                 code: null,
-                currency: 'TRY',
-                unitListPrice: _price!,
+                currency: _currency,
+                unitListPrice: _number(_priceCtrl)!,
+                quantity: _number(_qtyCtrl)!,
+                unit: unit.isEmpty ? null : unit,
+                discountRate: _number(_discountCtrl)!,
               ),
             );
           },
-          child: const Text('Ekle'),
+          child: Text(widget.initial == null ? 'Ekle' : 'Kaydet'),
         ),
       ],
     );

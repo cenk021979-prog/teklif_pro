@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
 import '../../models/customer.dart';
+import '../../models/service_request.dart';
 import '../../models/visit.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/customer_provider.dart';
@@ -68,8 +69,13 @@ class _ServiceHomeScreenState extends State<ServiceHomeScreen> {
           a.actualDate ?? a.scheduledDate,
         ),
       );
+    // Bana atanan talepler önce; sonra yeniden eskiye.
+    bool assignedToMe(ServiceRequest r) => r.assignedUserId == user?.id;
     final open = requests.where((r) => openStatuses.contains(r.status)).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) {
+        final byMine = (assignedToMe(b) ? 1 : 0) - (assignedToMe(a) ? 1 : 0);
+        return byMine != 0 ? byMine : b.createdAt.compareTo(a.createdAt);
+      });
 
     return WorkspaceScaffold(
       title: 'Servis',
@@ -95,8 +101,13 @@ class _ServiceHomeScreenState extends State<ServiceHomeScreen> {
             for (final r in open.take(5))
               WorkspaceRow(
                 title: r.title,
-                subtitle:
-                    '${_customerName(r.customerId, customers)} · ${r.statusLabel}',
+                subtitle: [
+                  _customerName(r.customerId, customers),
+                  r.statusLabel,
+                  if (assignedToMe(r)) 'Bana atandı',
+                  if ((r.neededParts ?? '').isNotEmpty)
+                    'Parça: ${r.neededParts}',
+                ].join(' · '),
                 onTap: () => context.go('/service-requests/${r.id}'),
               ),
           ],

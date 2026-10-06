@@ -68,7 +68,7 @@ async def add_photo(session: AsyncSession, visit_id: int, payload: PhotoCreate, 
         visit_id=visit_id, client_uid=payload.client_uid, stored_path=relative,
         original_name=payload.file_name, content_type=content_type, size_bytes=len(raw),
         sha256=file_archive.sha256(raw), caption=payload.caption,
-        uploaded_by_user_id=getattr(user, "id", None),
+        uploaded_by_user_id=getattr(user, "id", None), source=payload.source,
     )
     session.add(record)
     try:

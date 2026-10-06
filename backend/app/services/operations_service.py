@@ -10,12 +10,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import roles as role_rules
 from app.models.customer import Customer
 from app.models.operations import Invoice, InvoiceItem, ServiceRequest, ServiceVisit, ServiceVisitItem
+from app.models.product import Product
 from app.models.quote import Quote
+from app.models.user import User
 from app.schemas.operations import (
-    InvoiceCreate, InvoiceUpdate, ServiceRequestCreate, ServiceRequestUpdate,
-    VisitCreate, VisitUpdate,
+    SERVICE_RESULT_LABELS, FollowUpCreate, InvoiceCreate, InvoiceUpdate,
+    ServiceRequestCreate, ServiceRequestUpdate, VisitCreate, VisitUpdate,
 )
 from app.services.service_pricing import final_service_total_tl, price_service_v2
 from app.services.settings_service import get_standard_fee_try
@@ -53,7 +56,8 @@ async def get_record(session: AsyncSession, model, record_id: int, *, include_in
     return record
 
 
-async def list_records(session: AsyncSession, model, *, customer_id=None, status=None, include_inactive=False):
+async def list_records(session: AsyncSession, model, *, customer_id=None, status=None, include_inactive=False,
+                       **filters):
     statement = select(model)
     if not include_inactive:
         statement = statement.where(model.is_active.is_(True))
@@ -61,6 +65,9 @@ async def list_records(session: AsyncSession, model, *, customer_id=None, status
         statement = statement.where(model.customer_id == customer_id)
     if status is not None:
         statement = statement.where(model.status == status)
+    for field, value in filters.items():
+        if value is not None:
+            statement = statement.where(getattr(model, field) == value)
     return list((await session.scalars(statement.order_by(model.created_at.desc(), model.id.desc()))).all())
 
 
@@ -103,8 +110,18 @@ async def delete_record(session: AsyncSession, model, record_id: int):
     return {"id": record_id, "is_active": False}
 
 
+async def check_assignee(session: AsyncSession, user_id: int | None) -> None:
+    """Servis talebi yalnız etkin, Servis (ya da Yönetici) yetkili kişiye atanır."""
+    if user_id is None:
+        return
+    user = await session.get(User, user_id)
+    if user is None or not user.is_active or not ({"service", "admin"} & set(role_rules.user_roles(user))):
+        raise HTTPException(422, "Talep yalnız etkin ve Servis yetkili bir kişiye atanabilir.")
+
+
 async def create_request(session: AsyncSession, payload: ServiceRequestCreate):
     await customer_for(session, payload.customer_id)
+    await check_assignee(session, payload.assigned_user_id)
     return await save(session, ServiceRequest(**payload.model_dump()))
 
 
@@ -115,8 +132,10 @@ async def update_request(session: AsyncSession, record_id: int, payload: Service
         await customer_for(session, changes["customer_id"])
         linked_visit = await session.scalar(select(ServiceVisit.id).where(ServiceVisit.service_request_id == record.id).limit(1))
         linked_quote = await session.scalar(select(Quote.id).where(Quote.service_request_id == record.id).limit(1))
-        if linked_visit is not None or linked_quote is not None:
+        if linked_visit is not None or linked_quote is not None or record.follow_up_of_visit_id is not None:
             raise HTTPException(409, "Ziyaret veya teklif bağlantısı olan talebin müşterisi değiştirilemez.")
+    if "assigned_user_id" in changes:
+        await check_assignee(session, changes["assigned_user_id"])
     for field, value in changes.items():
         setattr(record, field, value)
     return await save(session, record)
@@ -232,15 +251,85 @@ def _v1_item(data: dict) -> dict:
 def _v2_item(data: dict) -> dict:
     return _pick(data, (
         "product_id", "product_code", "material_name", "quantity",
-        "price_currency", "unit_list_price", "discount_rate",
+        "price_currency", "unit_list_price", "discount_rate", "unit",
     ))
+
+
+def catalog_service_price(product: Product) -> tuple[str, Decimal]:
+    """Servis formunun katalog fiyatı (Flutter ``ServiceMaterialSelection``):
+    liste fiyatı kendi para biriminde, yoksa servis USD fiyatı."""
+    currency = (product.price_currency or "").upper()
+    if product.list_price and product.list_price > 0 and currency in ("USD", "EUR", "TRY"):
+        return currency, Decimal(product.list_price)
+    return "USD", Decimal(product.service_price_usd or 0)
+
+
+async def lock_catalog_prices(session: AsyncSession, items: list[dict], keep: dict | None = None) -> None:
+    """Katalog kalemin fiyatı elle değiştirilemez; personel yalnız iskonto verir.
+
+    Düzenlemede formda zaten olan ürün kayıt anındaki fiyatını korur (snapshot).
+    Katalogda fiyatı olmayan ürün ve katalog dışı kalem fiyatı serbesttir.
+    """
+    ids = {item["product_id"] for item in items if item.get("product_id")}
+    if not ids:
+        return
+    products = {p.id: p for p in (await session.scalars(select(Product).where(Product.id.in_(ids)))).all()}
+    for item in items:
+        product_id = item.get("product_id")
+        if not product_id:
+            continue
+        if keep and product_id in keep:
+            item["price_currency"], item["unit_list_price"] = keep[product_id]
+            continue
+        product = products.get(product_id)
+        if product is None:
+            item["product_id"] = None  # katalogda yok: katalog dışı kalem sayılır
+            continue
+        currency, price = catalog_service_price(product)
+        if price > 0:
+            item["price_currency"], item["unit_list_price"] = currency, price
+
+
+def _follow_up_request(visit: ServiceVisit, payload: FollowUpCreate) -> ServiceRequest:
+    label = SERVICE_RESULT_LABELS.get(visit.service_result or "", "Takip")
+    return ServiceRequest(
+        customer_id=visit.customer_id,
+        title=payload.title or f"Takip: {visit.service_code} · {label}",
+        description=payload.reason,
+        status="new",
+        priority=payload.priority,
+        location=visit.customer_address,
+        scheduled_date=payload.scheduled_date,
+        follow_up_of_visit_id=visit.id,
+        needed_parts=payload.needed_parts,
+        assigned_user_id=payload.assigned_user_id,
+    )
+
+
+async def create_follow_up(session: AsyncSession, visit_id: int, payload: FollowUpCreate) -> ServiceRequest:
+    """Kapanmış servisten sonradan takip talebi ("Bu servisten yeni takip talebi oluştur")."""
+    visit = await get_record(session, ServiceVisit, visit_id)
+    if visit.status != "completed":
+        raise HTTPException(409, "Takip talebi yalnız kapanmış servisten açılır.")
+    # Sonuç sınırı yok (müşteri sonradan arayabilir); ama aynı servisten
+    # ikinci açık takip talebi açılmaz (çift tıklama / mükerrer talep).
+    open_follow_up = await session.scalar(select(ServiceRequest.id).where(
+        ServiceRequest.follow_up_of_visit_id == visit.id, ServiceRequest.is_active.is_(True),
+        ServiceRequest.status.in_(("new", "quoted", "in_progress"))).limit(1))
+    if open_follow_up is not None:
+        raise HTTPException(409, "Bu servisten açılmış açık bir takip talebi zaten var.")
+    await check_assignee(session, payload.assigned_user_id)
+    return await save(session, _follow_up_request(visit, payload))
 
 
 async def create_visit(session: AsyncSession, payload: VisitCreate, user=None):
     customer = await customer_for(session, payload.customer_id)
     await validate_visit_request(session, payload.service_request_id, payload.customer_id)
+    follow_up = payload.follow_up
+    if follow_up is not None:
+        await check_assignee(session, follow_up.assigned_user_id)
     if payload.pricing_version == 2:
-        values = payload.model_dump(exclude={"items"} | SERVER_OWNED_V2_FIELDS)
+        values = payload.model_dump(exclude={"items", "follow_up"} | SERVER_OWNED_V2_FIELDS)
         now = datetime.now(timezone.utc)
         record = ServiceVisit(**values, service_code=f"pending-{uuid4().hex}", items=[])
         # Gerçekleşen servis: kayıt anı ve giriş yapan teknisyen sunucudan gelir.
@@ -251,19 +340,27 @@ async def create_visit(session: AsyncSession, payload: VisitCreate, user=None):
         record.technician_name = (getattr(user, "full_name", None) or getattr(user, "username", None))
         record.standard_fee_try = await get_standard_fee_try(session)
         snapshot(record, customer)
-        calculate_visit(record, [_v2_item(item.model_dump()) for item in payload.items])
+        items = [_v2_item(item.model_dump()) for item in payload.items]
+        await lock_catalog_prices(session, items)
+        calculate_visit(record, items)
         session.add(record)
         await session.flush()
         record.service_code = f"SRV{datetime.now(timezone.utc):%y%m%d}-{record.id:06d}"
+        if follow_up is not None:
+            # Servis kapanır; takip talebi aynı işlemde eski servise bağlanır.
+            session.add(_follow_up_request(record, follow_up))
         return await save(session, record)
     values = payload.model_dump(exclude={"items", "labor_amount_try", "service_discount_rate",
-                                         "material_discount_rate", "eur_exchange_rate", "eur_exchange_rate_date"})
+                                         "material_discount_rate", "eur_exchange_rate", "eur_exchange_rate_date",
+                                         "follow_up"})
     record = ServiceVisit(**values, service_code=f"pending-{uuid4().hex}", items=[])
     snapshot(record, customer)
     calculate_visit(record, [_v1_item(item.model_dump()) for item in payload.items])
     session.add(record)
     await session.flush()
     record.service_code = f"SRV{datetime.now(timezone.utc):%y%m%d}-{record.id:06d}"
+    if follow_up is not None and record.status == "completed":
+        session.add(_follow_up_request(record, follow_up))
     return await save(session, record)
 
 
@@ -280,11 +377,19 @@ async def update_visit(session: AsyncSession, record_id: int, payload: VisitUpda
     if customer_id != record.customer_id or "service_request_id" in changes:
         await validate_visit_request(session, request_id, customer_id)
     items = changes.pop("items", None)
+    result = changes.get("service_result", record.service_result)
+    note = changes.get("result_note", record.result_note)
+    if result == "other" and not note:
+        raise HTTPException(422, "Servis sonucu 'Diğer' ise açıklama yazılmalıdır.")
     if record.pricing_version == 2:
         # İlk kayıt zamanı, teknisyen, durum ve standart bedel snapshot'ı korunur.
         for field in SERVER_OWNED_V2_FIELDS:
             changes.pop(field, None)
-        items = [_v2_item(item) for item in items] if items is not None else None
+        if items is not None:
+            items = [_v2_item(item) for item in items]
+            keep = {item.product_id: (item.price_currency, item.unit_list_price)
+                    for item in record.items if item.product_id and item.unit_list_price is not None}
+            await lock_catalog_prices(session, items, keep)
     else:
         for field in ("labor_amount_try", "service_discount_rate", "material_discount_rate",
                       "eur_exchange_rate", "eur_exchange_rate_date"):

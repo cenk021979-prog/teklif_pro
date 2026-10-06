@@ -38,6 +38,11 @@ class ServiceRequest(AuditMixin, Base):
     priority: Mapped[str] = mapped_column(String(16), default="normal")
     location: Mapped[str | None] = mapped_column(Text)
     scheduled_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Takip zinciri: parça/tekrar ziyaret için eski servisten açılan talep.
+    # Döngü (talep → servis → talep) nedeniyle yabancı anahtar yok; serviste denetlenir.
+    follow_up_of_visit_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    needed_parts: Mapped[str | None] = mapped_column(Text)
+    assigned_user_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
 
 class ServiceVisit(CustomerSnapshotMixin, AuditMixin, Base):
@@ -82,6 +87,9 @@ class ServiceVisit(CustomerSnapshotMixin, AuditMixin, Base):
     eur_exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
     eur_exchange_rate_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     technician_user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    # Her servis kapanır ve bir sonuç taşır (eski kayıtlarda boş).
+    service_result: Mapped[str | None] = mapped_column(String(32))
+    result_note: Mapped[str | None] = mapped_column(Text)
     items: Mapped[list[ServiceVisitItem]] = relationship(
         back_populates="visit", cascade="all, delete-orphan", lazy="selectin", order_by="ServiceVisitItem.id"
     )
@@ -105,6 +113,7 @@ class ServiceVisitItem(Base):
     discount_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal(0), server_default="0")
     unit_net_price: Mapped[Decimal | None] = mapped_column(Numeric(15, 4))
     exchange_rate_used: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
+    unit: Mapped[str | None] = mapped_column(String(32))
     visit: Mapped[ServiceVisit] = relationship(back_populates="items")
 
 

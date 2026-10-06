@@ -199,7 +199,12 @@ GoRouter buildRouter(BuildContext context) {
       // TP-021: yeni servis sade mobil formla; düzenleme kaydın sürümüne göre.
       GoRoute(
         path: '/visits/new',
-        builder: (_, _) => const ServiceFormScreen(),
+        // ?request=<id>: talep (ör. takip talebi) için açılan servis formu.
+        builder: (_, s) => ServiceFormScreen(
+          serviceRequestId: int.tryParse(
+            s.uri.queryParameters['request'] ?? '',
+          ),
+        ),
       ),
       GoRoute(
         path: '/visits/:id/edit',

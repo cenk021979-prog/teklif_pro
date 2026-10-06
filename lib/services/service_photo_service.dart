@@ -16,6 +16,9 @@ class ServicePhoto {
   final int sizeBytes;
   final String? caption;
 
+  /// "camera" = uygulamada çekildi, "gallery" = galeriden eklendi.
+  final String? source;
+
   const ServicePhoto({
     required this.id,
     required this.visitId,
@@ -24,6 +27,7 @@ class ServicePhoto {
     required this.contentType,
     required this.sizeBytes,
     this.caption,
+    this.source,
   });
 
   factory ServicePhoto.fromJson(Map<String, dynamic> json) => ServicePhoto(
@@ -34,9 +38,16 @@ class ServicePhoto {
     contentType: json['content_type'] as String,
     sizeBytes: json['size_bytes'] as int,
     caption: json['caption'] as String?,
+    source: json['source'] as String?,
   );
 
   String get fileName => storedPath.split('/').last;
+
+  static String? sourceLabel(String? source) => switch (source) {
+    'camera' => 'Uygulamada çekildi',
+    'gallery' => 'Galeriden eklendi',
+    _ => null,
+  };
 }
 
 /// TP-022: servis fotoğrafı yükleme/listeleme. Her yükleme istemcinin ürettiği
@@ -62,6 +73,7 @@ class ServicePhotoService {
     required Uint8List bytes,
     String? fileName,
     String? caption,
+    String? source,
   }) async {
     final res = await ApiClient.instance.post(
       '/visits/$visitId/photos',
@@ -70,6 +82,7 @@ class ServicePhotoService {
         'file_name': fileName,
         if ((caption ?? '').trim().isNotEmpty) 'caption': caption!.trim(),
         'data_base64': base64Encode(bytes),
+        'source': ?source,
       },
     );
     return ServicePhoto.fromJson(Map<String, dynamic>.from(res.data));

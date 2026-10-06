@@ -9,6 +9,11 @@ class ServiceRequest {
   final DateTime? scheduledDate;
   final DateTime createdAt;
 
+  /// Takip zinciri: bu talep hangi servisten açıldı (parça / tekrar ziyaret).
+  final int? followUpOfVisitId;
+  final String? neededParts;
+  final int? assignedUserId;
+
   ServiceRequest({
     required this.id,
     required this.customerId,
@@ -19,7 +24,12 @@ class ServiceRequest {
     this.location,
     this.scheduledDate,
     required this.createdAt,
+    this.followUpOfVisitId,
+    this.neededParts,
+    this.assignedUserId,
   });
+
+  bool get isFollowUp => followUpOfVisitId != null;
 
   factory ServiceRequest.fromJson(Map<String, dynamic> json) => ServiceRequest(
     id: json['id'],
@@ -33,6 +43,9 @@ class ServiceRequest {
         ? DateTime.parse(json['scheduled_date'])
         : null,
     createdAt: DateTime.parse(json['created_at']),
+    followUpOfVisitId: json['follow_up_of_visit_id'] as int?,
+    neededParts: json['needed_parts'] as String?,
+    assignedUserId: json['assigned_user_id'] as int?,
   );
 
   static const Map<String, String> statusLabels = {

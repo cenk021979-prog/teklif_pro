@@ -19,6 +19,22 @@ Vat = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
 Percent = Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
 Currency = Literal["USD", "EUR", "TRY"]
 Title = Annotated[str, Field(min_length=1, max_length=255)]
+# Her servis kapanır; sonuç bu listeden seçilir (karar kaydı 2026-10-06).
+ServiceResult = Literal[
+    "done", "parts_needed", "customer_absent", "customer_declined",
+    "no_action", "revisit_needed", "other",
+]
+SERVICE_RESULT_LABELS = {
+    "done": "İşlem tamamlandı",
+    "parts_needed": "Parça gerekli",
+    "customer_absent": "Müşteri yerinde yoktu",
+    "customer_declined": "Müşteri işlemi istemedi",
+    "no_action": "Sorun tespit edildi / işlem yapılmadı",
+    "revisit_needed": "Tekrar ziyaret gerekli",
+    "other": "Diğer",
+}
+# Yalnız bu sonuçlarda servis formundan takip talebi açılabilir.
+FOLLOW_UP_RESULTS = {"parts_needed", "revisit_needed"}
 
 
 class Payload(BaseModel):
@@ -44,6 +60,8 @@ class ServiceRequestCreate(Payload):
     priority: Priority = "normal"
     location: str | None = None
     scheduled_date: datetime | None = None
+    needed_parts: str | None = None
+    assigned_user_id: int | None = Field(default=None, gt=0)
 
 
 class ServiceRequestUpdate(PartialPayload):
@@ -55,6 +73,18 @@ class ServiceRequestUpdate(PartialPayload):
     priority: Priority | None = None
     location: str | None = None
     scheduled_date: datetime | None = None
+    needed_parts: str | None = None
+    assigned_user_id: int | None = Field(default=None, gt=0)
+
+
+class FollowUpCreate(Payload):
+    """Eski servise bağlı yeni servis talebi (parça / tekrar ziyaret)."""
+    title: Title | None = None
+    reason: str | None = None  # neden tekrar gidiliyor
+    needed_parts: str | None = None
+    assigned_user_id: int | None = Field(default=None, gt=0)
+    scheduled_date: datetime | None = None
+    priority: Priority = "normal"
 
 
 class VisitItemCreate(Payload):
@@ -67,6 +97,7 @@ class VisitItemCreate(Payload):
     price_currency: Currency = "USD"
     unit_list_price: Money | None = None
     discount_rate: Percent = Decimal(0)
+    unit: str | None = Field(default=None, max_length=32)
 
 
 class VisitCreate(Payload):
@@ -96,11 +127,18 @@ class VisitCreate(Payload):
     material_discount_rate: Percent = Decimal(0)
     eur_exchange_rate: Rate | None = None
     eur_exchange_rate_date: datetime | None = None
+    service_result: ServiceResult | None = None
+    result_note: str | None = None
+    follow_up: FollowUpCreate | None = None
 
     @model_validator(mode="after")
     def v1_needs_schedule(self):
         if self.pricing_version == 1 and self.scheduled_date is None:
             raise ValueError("scheduled_date zorunludur.")
+        if self.service_result == "other" and not self.result_note:
+            raise ValueError("Servis sonucu 'Diğer' ise açıklama yazılmalıdır.")
+        if self.follow_up is not None and self.service_result not in FOLLOW_UP_RESULTS:
+            raise ValueError("Takip talebi yalnız 'Parça gerekli' veya 'Tekrar ziyaret gerekli' sonucunda açılır.")
         return self
 
 
@@ -130,6 +168,8 @@ class VisitUpdate(PartialPayload):
     material_discount_rate: Percent | None = None
     eur_exchange_rate: Rate | None = None
     eur_exchange_rate_date: datetime | None = None
+    service_result: ServiceResult | None = None
+    result_note: str | None = None
 
 
 class InvoiceItemCreate(Payload):
@@ -176,6 +216,9 @@ class ServiceRequestResponse(AuditResponse):
     priority: str
     location: str | None
     scheduled_date: datetime | None
+    follow_up_of_visit_id: int | None = None
+    needed_parts: str | None = None
+    assigned_user_id: int | None = None
 
 
 class CustomerSnapshotResponse(AuditResponse):
@@ -200,6 +243,7 @@ class VisitItemResponse(Response):
     discount_rate: float = 0
     unit_net_price: float | None = None
     exchange_rate_used: float | None = None
+    unit: str | None = None
 
 
 class VisitResponse(CustomerSnapshotResponse):
@@ -240,6 +284,8 @@ class VisitResponse(CustomerSnapshotResponse):
     eur_exchange_rate: float | None = None
     eur_exchange_rate_date: datetime | None = None
     technician_user_id: int | None = None
+    service_result: str | None = None
+    result_note: str | None = None
 
 
 class InvoiceItemResponse(Response):
