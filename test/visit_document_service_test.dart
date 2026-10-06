@@ -624,6 +624,98 @@ void main() {
     },
   );
 
+  group('TP-LOCAL-003 — uzun not ve malzeme tablosu sayfalama', () {
+    ServiceVisit longVisit({
+      required int itemCount,
+      required String technicianNotes,
+      required String notes,
+    }) => ServiceVisit(
+      id: 300,
+      customerId: 1,
+      serviceCode: 'SRV-LONG-300',
+      scheduledDate: DateTime(2026, 10, 5, 10),
+      status: 'completed',
+      customerCompanyName: 'Uzun Not Ltd',
+      technicianName: 'Teknisyen 1',
+      laborAmountUsd: 0,
+      laborAmount: 1000,
+      vatRate: 20,
+      materialTotalUsd: 0,
+      materialTotal: itemCount * 100.0,
+      vatTotalUsd: 0,
+      vatTotal: (1000 + itemCount * 100.0) * 0.2,
+      grandTotalUsd: 0,
+      grandTotal: (1000 + itemCount * 100.0) * 1.2,
+      technicianNotes: technicianNotes,
+      notes: notes,
+      createdAt: DateTime(2026, 10, 5),
+      items: [
+        for (var i = 1; i <= itemCount; i++)
+          ServiceVisitItem(
+            materialName: 'Malzeme $i ${'uzun açıklama ' * (i % 4)}',
+            quantity: 1,
+            unitPriceUsd: 0,
+            unitPrice: 100,
+            totalPriceUsd: 0,
+            totalPrice: 100,
+          ),
+      ],
+    );
+
+    final customer = Customer(id: 1, fullName: 'Uzun Not Ltd');
+    final user = User(id: 1, email: 'info@example.com', fullName: 'John Doe');
+
+    test(
+      'uzun teknisyen/müşteri notu ve 80 kalem metni kırpılmadan belgeye '
+      'girer; PDF üretimi tek sayfaya sığdırma varsayımı olmadan tamamlanır',
+      () async {
+        final techNotes = [
+          for (var i = 1; i <= 30; i++)
+            '$i. adım: pano kontrol edildi, ölçüm değerleri kaydedildi, '
+                'gevşek bağlantılar sıkıldı ve cihaz yeniden başlatıldı.',
+        ].join('\n');
+        final customerNotes = [
+          for (var i = 1; i <= 8; i++)
+            'Müşteri notu $i: arıza yalnızca akşam saatlerinde oluşuyor.',
+        ].join('\n');
+        final visit = longVisit(
+          itemCount: 80,
+          technicianNotes: techNotes,
+          notes: customerNotes,
+        );
+
+        final texts = VisitDocumentService.collectDocumentVisibleStrings(
+          visit: visit,
+          customer: customer,
+          user: user,
+        );
+        expect(texts, contains(techNotes));
+        expect(texts, contains(customerNotes));
+        final itemName = RegExp(r'^Malzeme \d+(\s|$)');
+        expect(texts.where(itemName.hasMatch).length, 80);
+        expect(texts.any(RegExp(r'^Malzeme 80\b').hasMatch), isTrue);
+        // Tutarlar yalnız son satırda; uzun içerik fiyat sızdırmaz.
+        expect(texts.where((t) => t.endsWith(' TL')).length, 1);
+
+        final short = await VisitDocumentService.buildVisitPdf(
+          visit: longVisit(itemCount: 1, technicianNotes: 'Kısa', notes: ''),
+          customer: customer,
+          user: user,
+        );
+        final long = await VisitDocumentService.buildVisitPdf(
+          visit: visit,
+          customer: customer,
+          user: user,
+        );
+        expect(String.fromCharCodes(long.take(4)), '%PDF');
+        expect(String.fromCharCodes(long.skip(long.length - 8)), contains('%%EOF'));
+        // 80 satır + uzun notlar kısa belgeden belirgin biçimde çok içerik taşır
+        // (sayfa sayısı/görsel düzen bu testte doğrulanmaz; render üretilmedi).
+        expect(long.length, greaterThan(short.length));
+      },
+    );
+  });
+
   group(
     'TP-015B.2.1 — 4. Internal Presentation & Exchange Rate Snapshot Persistence',
     () {

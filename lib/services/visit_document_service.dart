@@ -24,6 +24,11 @@ class VisitDocumentService {
 
   static const totalLabel = 'Toplam Servis Bedeli';
 
+  /// TP-PDF-LAYOUT-001: bu eşiğin üstündeki notlar tablo hücresi yerine
+  /// sayfalar arasında akan metin olarak basılır (hücre bölünemez).
+  static const _longTextChars = 240;
+  static const _longTextLines = 4;
+
   static List<(String, String)> headerInfoRows(ServiceVisit visit) => [
     ('Form Tarihi', _formatDateTime(visit.scheduledDate)),
     ('Servis No', visit.serviceCode ?? '-'),
@@ -55,6 +60,10 @@ class VisitDocumentService {
 
   static String _orDash(String? value) =>
       (value ?? '').trim().isEmpty ? '-' : value!.trim();
+
+  static bool _isLongText(String value) =>
+      value.length > _longTextChars ||
+      '\n'.allMatches(value).length >= _longTextLines - 1;
 
   static List<String> collectDocumentVisibleStrings({
     required ServiceVisit visit,
@@ -145,11 +154,35 @@ class VisitDocumentService {
     final customerPhone = visit.customerPhone ?? customer?.phone ?? '-';
     final customerAddress = visit.customerAddress ?? customer?.address ?? '-';
 
+    final complaint = _orDash(visit.complaint);
+    final technicianNotes = _orDash(visit.technicianNotes);
+    final flowServiceNotes =
+        _isLongText(complaint) || _isLongText(technicianNotes);
+    final conditions = conditionLines(visit);
+    final flowConditions = conditions.any(_isLongText);
+    final infoRows = headerInfoRows(visit);
+
     document.addPage(
       pw.MultiPage(
         pageTheme: pw.PageTheme(
           theme: theme,
           margin: const pw.EdgeInsets.all(28),
+        ),
+        // Sabit yükseklik: tek sayfalık belge sade kalır (boş şerit), çok
+        // sayfalı belgede her sayfada form kimliği ve sayfa no okunur.
+        footer: (context) => pw.SizedBox(
+          height: 18,
+          child: context.pagesCount > 1
+              ? pw.Align(
+                  alignment: pw.Alignment.centerRight,
+                  child: pw.Text(
+                    '${infoRows[1].$1}: ${infoRows[1].$2}  |  '
+                    '${infoRows[0].$1}: ${infoRows[0].$2}  |  '
+                    'Sayfa ${context.pageNumber} / ${context.pagesCount}',
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                )
+              : null,
         ),
         build: (context) => [
           pw.Container(
@@ -214,8 +247,7 @@ class VisitDocumentService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        for (final row in headerInfoRows(visit))
-                          _infoRow(row.$1, row.$2),
+                        for (final row in infoRows) _infoRow(row.$1, row.$2),
                       ],
                     ),
                   ),
@@ -259,56 +291,63 @@ class VisitDocumentService {
                     ? '-'
                     : _formatDateTime(visit.actualDate!),
               ),
-              _tableTextRow('Şikayet / Talep', _orDash(visit.complaint)),
-              _tableTextRow('Yapılan İşlem', _orDash(visit.technicianNotes)),
+              if (!flowServiceNotes) ...[
+                _tableTextRow('Şikayet / Talep', complaint),
+                _tableTextRow('Yapılan İşlem', technicianNotes),
+              ],
             ],
           ),
+          if (flowServiceNotes) ...[
+            ..._flowingSection('Şikayet / Talep', [complaint]),
+            ..._flowingSection('Yapılan İşlem', [technicianNotes]),
+          ],
           pw.SizedBox(height: 14),
+          // Başlık satırı ile en az ilk kalem aynı sayfada kalsın.
+          pw.NewPage(freeSpace: 120),
           _buildItemsTable(pricing.items),
           pw.SizedBox(height: 14),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(
-                flex: 3,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    _sectionTitle('Notlar'),
-                    pw.Container(
-                      width: double.infinity,
-                      padding: const pw.EdgeInsets.all(12),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(color: PdfColors.grey600),
+          if (flowConditions) ...[
+            ..._flowingSection('Notlar', conditions),
+            pw.SizedBox(height: 14),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(flex: 3, child: pw.SizedBox()),
+                pw.SizedBox(width: 16),
+                pw.Expanded(flex: 2, child: _summaryTable(visit)),
+              ],
+            ),
+          ] else
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  flex: 3,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle('Notlar'),
+                      pw.Container(
+                        width: double.infinity,
+                        padding: const pw.EdgeInsets.all(12),
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(color: PdfColors.grey600),
+                        ),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            for (final line in conditions)
+                              _conditionLine(line),
+                          ],
+                        ),
                       ),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          for (final line in conditionLines(visit))
-                            _conditionLine(line),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              pw.SizedBox(width: 16),
-              pw.Expanded(
-                flex: 2,
-                child: pw.Table(
-                  border: pw.TableBorder.all(color: PdfColors.grey600),
-                  children: [
-                    for (final row in summaryRows(visit))
-                      _summaryRow(
-                        row.$1,
-                        row.$2,
-                        highlighted: row.$1 == totalLabel,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+                pw.SizedBox(width: 16),
+                pw.Expanded(flex: 2, child: _summaryTable(visit)),
+              ],
+            ),
           pw.SizedBox(height: 30),
           pw.Row(
             children: [
@@ -341,6 +380,8 @@ class VisitDocumentService {
   ) {
     final rows = <pw.TableRow>[
       pw.TableRow(
+        // Devam sayfalarında başlık satırı yeniden basılır.
+        repeat: true,
         decoration: pw.BoxDecoration(color: const PdfColor.fromInt(0xFF1F5EA8)),
         children: [
           for (final header in itemTableHeaders()) _headerCell(header),
@@ -383,6 +424,33 @@ class VisitDocumentService {
       children: rows,
     );
   }
+
+  /// Uzun metin: başlık + paragraflar ayrı widget olarak akar; sayfa
+  /// sonunda başlık yalnız kalmasın diye küçük bir boşluk payı istenir.
+  static List<pw.Widget> _flowingSection(String title, List<String> blocks) => [
+    pw.SizedBox(height: 14),
+    pw.NewPage(freeSpace: 70),
+    _sectionTitle(title),
+    pw.SizedBox(height: 6),
+    for (final block in blocks)
+      for (final paragraph in block.split('\n')) ...[
+        // span: tek uzun paragraf kalan sayfaya yazılır, sonraki sayfaya akar.
+        pw.Text(
+          paragraph,
+          style: const pw.TextStyle(fontSize: 10),
+          overflow: pw.TextOverflow.span,
+        ),
+        pw.SizedBox(height: 4),
+      ],
+  ];
+
+  static pw.Widget _summaryTable(ServiceVisit visit) => pw.Table(
+    border: pw.TableBorder.all(color: PdfColors.grey600),
+    children: [
+      for (final row in summaryRows(visit))
+        _summaryRow(row.$1, row.$2, highlighted: row.$1 == totalLabel),
+    ],
+  );
 
   static pw.Widget _sectionTitle(String text) => pw.Container(
     width: double.infinity,
