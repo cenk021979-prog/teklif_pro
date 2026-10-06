@@ -90,8 +90,35 @@ def parse_amount(text: str | None) -> Decimal | None:
         return None
 
 
+_XML_DECIMAL = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+
+def parse_xml_amount(text: str | None) -> Decimal | None:
+    """UBL sayısı xs:decimal'dir: nokta YALNIZ ondalık ayırıcıdır (1.234 = 1,234).
+
+    Türkçe görüntü yazımı için ``parse_amount`` kullanılır; XML'de ikisi
+    karıştırılmaz. xs:decimal olmayan değer (virgül, binlik ayırıcı) tahminle
+    okunmaz, None döner.
+    """
+    if text is None:
+        return None
+    value = text.strip()
+    if not _XML_DECIMAL.fullmatch(value):
+        return None
+    return Decimal(value)
+
+
 def _money(value: Decimal | None) -> str | None:
     return None if value is None else str(value.quantize(Decimal("0.01")))
+
+
+def _unit_price(value: Decimal | None) -> str | None:
+    """Birim fiyat en fazla 4 ondalık korunur (en az 2): 1.234 → '1.234'."""
+    if value is None:
+        return None
+    text = f"{value.quantize(Decimal('0.0001')):f}"
+    whole, _, frac = text.partition(".")
+    return f"{whole}.{frac.rstrip('0').ljust(2, '0')}"
 
 
 _DATE = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b")
@@ -356,12 +383,12 @@ def extract_ubl(raw: bytes) -> Extraction:
     fields["currency"] = text("cbc:DocumentCurrencyCode") or "TRY"
     totals = root.find("cac:LegalMonetaryTotal", _NS)
     if totals is not None:
-        fields["subtotal"] = _money(parse_amount(text("cbc:TaxExclusiveAmount", totals) or text("cbc:LineExtensionAmount", totals)))
-        fields["grand_total"] = _money(parse_amount(text("cbc:PayableAmount", totals) or text("cbc:TaxInclusiveAmount", totals)))
+        fields["subtotal"] = _money(parse_xml_amount(text("cbc:TaxExclusiveAmount", totals) or text("cbc:LineExtensionAmount", totals)))
+        fields["grand_total"] = _money(parse_xml_amount(text("cbc:PayableAmount", totals) or text("cbc:TaxInclusiveAmount", totals)))
     vat_total = Decimal("0")
     vat_seen = False
     for tax in root.findall("cac:TaxTotal", _NS):
-        amount = parse_amount(text("cbc:TaxAmount", tax))
+        amount = parse_xml_amount(text("cbc:TaxAmount", tax))
         if amount is not None:
             vat_total += amount
             vat_seen = True
@@ -373,9 +400,9 @@ def extract_ubl(raw: bytes) -> Extraction:
             "description": (text("cac:Item/cbc:Name", line) or text("cac:Item/cbc:Description", line) or "")[:300],
             "quantity": qty_node.text.strip() if qty_node is not None and qty_node.text else None,
             "unit": qty_node.get("unitCode") if qty_node is not None else None,
-            "unit_price": _money(parse_amount(text("cac:Price/cbc:PriceAmount", line))),
+            "unit_price": _unit_price(parse_xml_amount(text("cac:Price/cbc:PriceAmount", line))),
             "vat_rate": text("cac:TaxTotal/cac:TaxSubtotal/cbc:Percent", line),
-            "line_total": _money(parse_amount(text("cbc:LineExtensionAmount", line))),
+            "line_total": _money(parse_xml_amount(text("cbc:LineExtensionAmount", line))),
             "product_id": None,
         })
     for name in HEADER_FIELDS:
@@ -383,6 +410,12 @@ def extract_ubl(raw: bytes) -> Extraction:
             _flag(flags, name, "missing", "XML'de bulunamadı")
     if not fields["lines"]:
         _flag(flags, "lines", "missing", "XML'de kalem yok")
+    # Desteklenmeyen yapılar sessizce kaydedilmez: kullanıcıya işaretlenir, onayda
+    # tutarlılık denetimi (purchase_service) tutmayan toplamı reddeder.
+    if root.find("cac:WithholdingTaxTotal", _NS) is not None:
+        _flag(flags, "grand_total", "uncertain", "Tevkifat var; desteklenmiyor, tutarları belgeye göre düzeltin")
+    if root.find("cac:AllowanceCharge", _NS) is not None or root.find("cac:InvoiceLine/cac:AllowanceCharge", _NS) is not None:
+        _flag(flags, "subtotal", "uncertain", "İskonto/artırım var; kalem ve ara toplamı belgeye göre kontrol edin")
     return Extraction("ubl_xml", 1, None, fields, flags)
 
 

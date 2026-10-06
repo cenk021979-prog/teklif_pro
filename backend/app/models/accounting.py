@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -44,7 +44,17 @@ class AccountMovement(Base):
 
 class IncomingInvoice(Base):
     __tablename__ = "incoming_invoices"
-    __table_args__ = (UniqueConstraint("supplier", "invoice_number", name="uq_incoming_invoice_supplier_number"),)
+    __table_args__ = (
+        UniqueConstraint("supplier", "invoice_number", name="uq_incoming_invoice_supplier_number"),
+        # Eşzamanlı onayda aynı ETTN / VKN+fatura no ikinci kez yazılamaz (0020);
+        # ters kayıtla kapanan fatura kapsam dışıdır.
+        Index("uq_incoming_invoice_ettn_open", "ettn", unique=True,
+              sqlite_where=text("ettn IS NOT NULL AND reversed_at IS NULL"),
+              postgresql_where=text("ettn IS NOT NULL AND reversed_at IS NULL")),
+        Index("uq_incoming_invoice_taxid_number_open", "supplier_tax_id", "invoice_number", unique=True,
+              sqlite_where=text("supplier_tax_id IS NOT NULL AND reversed_at IS NULL"),
+              postgresql_where=text("supplier_tax_id IS NOT NULL AND reversed_at IS NULL")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     supplier: Mapped[str] = mapped_column(String(255))
     invoice_number: Mapped[str] = mapped_column(String(100))

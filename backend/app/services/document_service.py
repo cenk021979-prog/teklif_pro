@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -157,18 +157,39 @@ async def update_draft(session: AsyncSession, draft_id: int, payload: DraftUpdat
         # Kullanıcı değeri değiştirdiyse ya da "kontrol ettim" dediyse işaret kalkar.
         if name in payload.reviewed or new_fields.get(name) != old_fields.get(name):
             flags.pop(name)
-    draft.fields = new_fields
-    draft.flags = flags
+    # Okuma ile yazma arasında başka oturum onaylamış/vazgeçmiş olabilir: durum
+    # yazma anında koşulla denetlenir (onaylı kayıt asla ezilmez).
+    moved = await session.execute(
+        update(DocumentDraft)
+        .where(DocumentDraft.id == draft_id, DocumentDraft.status == "draft")
+        .values(fields=new_fields, flags=flags)
+        .execution_options(synchronize_session=False)
+    )
+    await _require_moved(session, moved.rowcount, "düzenlenemez")
     await session.commit()
     await session.refresh(draft)
     return draft
 
 
+async def _require_moved(session: AsyncSession, rowcount: int, action: str) -> None:
+    if rowcount != 1:
+        await session.rollback()
+        raise HTTPException(409, f"Taslak başka bir işlemle değişti; {action}. Sayfayı yenileyin.")
+
+
 async def discard_draft(session: AsyncSession, draft_id: int) -> DocumentDraft:
     draft = await get_draft(session, draft_id)
     _editable(draft)
-    # Arşiv dosyası silinmez; taslak pasifleşir (izlenebilir).
-    draft.status = "discarded"
+    # Arşiv dosyası silinmez; taslak pasifleşir (izlenebilir). Yalnız hâlâ
+    # 'draft' ise: onaylanmış taslak bu yoldan discarded yapılamaz, ters kayıt
+    # (reverse) yolu korunur.
+    moved = await session.execute(
+        update(DocumentDraft)
+        .where(DocumentDraft.id == draft_id, DocumentDraft.status == "draft")
+        .values(status="discarded")
+        .execution_options(synchronize_session=False)
+    )
+    await _require_moved(session, moved.rowcount, "vazgeçilemedi")
     await session.commit()
     await session.refresh(draft)
     return draft

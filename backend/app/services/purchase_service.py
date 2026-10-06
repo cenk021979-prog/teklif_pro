@@ -59,10 +59,57 @@ async def _duplicate(session: AsyncSession, fields: DraftFields) -> IncomingInvo
     )
 
 
+# Yuvarlama toleransı (belge para biriminde; bilerek dar):
+# - belge düzeyi: ara toplam + KDV = genel toplam için en çok 2 kuruş;
+# - kalem toplamları ve KDV: 2 kuruş + kalem başına yarım kuruş (her kalem ayrı yuvarlanır);
+# - miktar × birim fiyat = satır tutarı: 2 kuruş + satır tutarının on binde 5'i
+#   (birim fiyat belgede yuvarlanmış yazılabilir).
+TOTAL_TOLERANCE = Decimal("0.02")
+PER_LINE_ROUNDING = Decimal("0.005")
+UNIT_PRICE_RATE = Decimal("0.0005")
+
+
+def _check_consistency(fields: DraftFields) -> None:
+    """Kalem/ara toplam/KDV/genel toplam tutarsızsa onayı reddeder (422).
+
+    Tevkifat, belge düzeyi iskonto gibi desteklenmeyen yapılar toplamları
+    tutturmaz; sessizce kaydedilmez, kullanıcıdan düzeltme istenir.
+    """
+    hint = " Tevkifat/iskonto gibi desteklenmeyen bir yapı olabilir; tutarları belgeye göre düzeltin."
+    lines = fields.lines
+    for index, line in enumerate(lines, start=1):
+        if line.quantity is None or line.unit_price is None or line.line_total is None:
+            continue
+        allowed = TOTAL_TOLERANCE + line.line_total * UNIT_PRICE_RATE
+        if abs(line.quantity * line.unit_price - line.line_total) > allowed:
+            raise HTTPException(
+                422, f"{index}. kalemde miktar × birim fiyat ({line.quantity * line.unit_price:.2f}) "
+                     f"satır tutarına ({line.line_total}) eşit değil." + hint)
+    allowed_lines = TOTAL_TOLERANCE + PER_LINE_ROUNDING * len(lines)
+    totals = [line.line_total for line in lines]
+    if lines and all(total is not None for total in totals) and fields.subtotal is not None:
+        if abs(sum(totals, Decimal(0)) - fields.subtotal) > allowed_lines:
+            raise HTTPException(
+                422, f"Kalem toplamı ({sum(totals, Decimal(0))}) ara toplama ({fields.subtotal}) eşit değil." + hint)
+    rates = [line.vat_rate for line in lines]
+    if (lines and fields.vat_total is not None and all(total is not None for total in totals)
+            and all(rate is not None for rate in rates)):
+        expected = sum((total * rate / 100 for total, rate in zip(totals, rates)), Decimal(0))
+        if abs(expected - fields.vat_total) > allowed_lines:
+            raise HTTPException(
+                422, f"Kalem KDV'leri toplamı ({expected:.2f}) KDV toplamına ({fields.vat_total}) eşit değil." + hint)
+    if fields.subtotal is not None and fields.vat_total is not None:
+        if abs(fields.subtotal + fields.vat_total - fields.grand_total) > TOTAL_TOLERANCE:
+            raise HTTPException(
+                422, f"Ara toplam ({fields.subtotal}) + KDV ({fields.vat_total}) genel toplama "
+                     f"({fields.grand_total}) eşit değil." + hint)
+
+
 async def _validate(session: AsyncSession, fields: DraftFields) -> dict[int, Product]:
     missing = [label for name, label in REQUIRED_LABELS.items() if getattr(fields, name) in (None, "")]
     if missing:
         raise HTTPException(422, f"Onay için eksik alanlar: {', '.join(missing)}.")
+    _check_consistency(fields)
     products: dict[int, Product] = {}
     for index, line in enumerate(fields.lines, start=1):
         if not line.description:
