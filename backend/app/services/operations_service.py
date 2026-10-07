@@ -370,6 +370,8 @@ async def update_visit(session: AsyncSession, record_id: int, payload: VisitUpda
     changes = payload.model_dump(exclude_unset=True)
     if await has_accounting_approval(session, record_id):
         raise HTTPException(409, "Muhasebe onaylı servis değiştirilemez; onay fişi korunmalıdır.")
+    if record.status == "completed" and "service_result" in changes and changes["service_result"] is None:
+        raise HTTPException(422, "Tamamlanmış servisin sonucu boş bırakılamaz.")
     customer_id = changes.get("customer_id", record.customer_id)
     request_id = changes.get("service_request_id", record.service_request_id)
     if customer_id != record.customer_id:

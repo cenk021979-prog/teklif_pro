@@ -135,6 +135,8 @@ class VisitCreate(Payload):
     def v1_needs_schedule(self):
         if self.pricing_version == 1 and self.scheduled_date is None:
             raise ValueError("scheduled_date zorunludur.")
+        if self.pricing_version == 2 and self.service_result is None:
+            raise ValueError("Servis sonucu zorunludur.")
         if self.service_result == "other" and not self.result_note:
             raise ValueError("Servis sonucu 'Diğer' ise açıklama yazılmalıdır.")
         if self.follow_up is not None and self.service_result not in FOLLOW_UP_RESULTS:

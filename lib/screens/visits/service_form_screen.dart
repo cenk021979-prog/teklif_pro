@@ -53,6 +53,7 @@ class ServiceFormScreen extends StatefulWidget {
   final ServicePhotoService? photoService;
   final UserAdminService? userService;
   final ServiceChainService? chainService;
+  final ServiceSettingsService? settingsService;
 
   const ServiceFormScreen({
     super.key,
@@ -62,6 +63,7 @@ class ServiceFormScreen extends StatefulWidget {
     this.photoService,
     this.userService,
     this.chainService,
+    this.settingsService,
   });
 
   @override
@@ -168,7 +170,8 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   final _serviceDiscountCtrl = TextEditingController(text: '0');
   final _materialDiscountCtrl = TextEditingController(text: '0');
   final _rateService = ExchangeRateService();
-  final _settingsService = ServiceSettingsService();
+  late final _settingsService =
+      widget.settingsService ?? ServiceSettingsService();
   final List<_MaterialRow> _rows = [];
   final List<_PhotoItem> _photos = [];
   late final ServicePhotoPicker _photoPicker =
@@ -208,6 +211,8 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   ExchangeRateSnapshot? _eur;
   bool _ratesLoading = false;
   bool _feeLoading = true;
+  bool _feeLoadFailed = false;
+  bool _feeManuallyEdited = false;
   bool _saving = false;
   String? _savedSignature;
   bool _leaveApproved = false;
@@ -344,17 +349,26 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
 
   Future<void> _loadStandardFee() async {
     final laborBefore = _laborCtrl.text;
+    if (mounted) {
+      setState(() {
+        _feeLoading = true;
+        _feeLoadFailed = false;
+      });
+    }
     try {
       final fee = await _settingsService.getStandardFeeTry();
       if (!mounted) return;
-      // Geciken yanıt, kullanıcı ücreti bu arada değiştirdiyse onu ezmez.
-      if (_laborCtrl.text != laborBefore) return;
-      // Yeni formun başlangıç değeri; kullanıcı değiştirmediyse imzaya dahil.
+      final userChangedDuringLoad = _laborCtrl.text != laborBefore;
       final pristine = _signature() == _savedSignature;
-      _laborCtrl.text = formatQuantityInput(fee);
-      if (pristine) _savedSignature = _signature();
+      if (!_feeManuallyEdited && !userChangedDuringLoad) {
+        _laborCtrl.text = formatQuantityInput(fee);
+      }
+      if (pristine && !_feeManuallyEdited && !userChangedDuringLoad) {
+        _savedSignature = _signature();
+      }
+      setState(() => _feeLoadFailed = false);
     } catch (_) {
-      // Ayar okunamazsa alan boş kalır; kullanıcı bedeli girebilir.
+      if (mounted) setState(() => _feeLoadFailed = true);
     } finally {
       if (mounted) setState(() => _feeLoading = false);
     }
@@ -1077,9 +1091,22 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                     helperText: _isPaid
                         ? (_feeLoading
                               ? 'Standart bedel yükleniyor…'
-                              : 'Standart bedel ayarlardan gelir')
+                              : _feeLoadFailed
+                              ? 'Standart bedel ayarlardan yüklenemedi. Elle girebilir veya yeniden deneyebilirsiniz.'
+                              : _isEdit
+                              ? 'Kayıttaki servis bedeli'
+                              : _feeManuallyEdited
+                              ? 'Girdiğiniz servis bedeli korunuyor.'
+                              : 'Standart bedel ayarlardan yüklendi.')
                         : 'Ücretsiz serviste işçilik alınmaz; malzeme ücretlidir',
                   ),
+                  onChanged: _isPaid
+                      ? (_) {
+                          if (!_feeManuallyEdited) {
+                            setState(() => _feeManuallyEdited = true);
+                          }
+                        }
+                      : null,
                   validator: (text) {
                     if (!_isPaid) return null;
                     final v = double.tryParse(
@@ -1088,6 +1115,16 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                     return v == null || v < 0 ? 'Geçerli tutar girin' : null;
                   },
                 ),
+                if (_isPaid && _feeLoadFailed)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: const ValueKey('service_form_fee_retry'),
+                      onPressed: _feeLoading ? null : _loadStandardFee,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(_feeLoading ? 'Yükleniyor…' : 'Yeniden dene'),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 12),

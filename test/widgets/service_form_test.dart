@@ -14,6 +14,7 @@ import 'package:teklif_pro/providers/visit_provider.dart';
 import 'package:teklif_pro/screens/visits/service_form_screen.dart';
 import 'package:teklif_pro/screens/visits/widgets/service_photo_picker.dart';
 import 'package:teklif_pro/services/service_photo_service.dart';
+import 'package:teklif_pro/services/service_settings_service.dart';
 
 /// TP-021 sade mobil servis formu: alan sırası, ayardan gelen standart bedel,
 /// kayıtlı satış fiyatı, ücretsiz serviste işçilik, v2 kayıt gövdesi.
@@ -84,6 +85,7 @@ void main() {
     WidgetTester tester, {
     ServicePhotoPicker? picker,
     ServicePhotoService? photos,
+    ServiceSettingsService? settings,
   }) async {
     tester.view.physicalSize = const Size(420, 3400);
     tester.view.devicePixelRatio = 1;
@@ -132,6 +134,7 @@ void main() {
           builder: (_, _) => ServiceFormScreen(
             photoPicker: picker ?? _FakePicker(camera: false),
             photoService: photos ?? _FakePhotoService(),
+            settingsService: settings,
           ),
         ),
         GoRoute(
@@ -339,15 +342,14 @@ void main() {
     tester,
   ) async {
     await pumpForm(tester);
-    SegmentedButton<String> segmented() => tester.widget(
-      find.byKey(const ValueKey('service_form_charge_type')),
-    );
+    SegmentedButton<String> segmented() =>
+        tester.widget(find.byKey(const ValueKey('service_form_charge_type')));
     expect(segmented().selected, {'paid'});
     final free = tester.getCenter(find.text('Ücretsiz'));
     final paid = tester.getCenter(find.text('Ücretli'));
-    final height = tester.getSize(
-      find.byKey(const ValueKey('service_form_charge_type')),
-    ).height;
+    final height = tester
+        .getSize(find.byKey(const ValueKey('service_form_charge_type')))
+        .height;
     expect(height, greaterThanOrEqualTo(48));
     // Segment metninin 23dp üstü ve altı hâlâ aynı segmenti seçer.
     await tester.tapAt(free + const Offset(0, -23));
@@ -454,6 +456,68 @@ void main() {
     expect(photos.uploads.last.$1, failedUid);
     expect(find.text('DETAY 77'), findsOneWidget);
   });
+
+  testWidgets('loaded standard fee keeps an untouched form pristine', (
+    tester,
+  ) async {
+    await pumpForm(tester);
+    final fee = find.byKey(const ValueKey('service_form_labor'));
+    expect(tester.widget<TextFormField>(fee).controller!.text, '2500');
+
+    await tester.tap(find.byTooltip('Geri (Servisler)'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(String.fromCharCodes([76, 304, 83, 84, 69])),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('service_form_leave_stay')), findsNothing);
+  });
+
+  testWidgets(
+    'ayar hatası açıkça gösterilir ve yeniden deneme manuel bedeli korur',
+    (tester) async {
+      final settings = _RetrySettingsService();
+      await pumpForm(tester, settings: settings);
+      final fee = find.byKey(const ValueKey('service_form_labor'));
+      expect(tester.widget<TextFormField>(fee).controller!.text, isEmpty);
+      expect(
+        find.text(
+          'Standart bedel ayarlardan yüklenemedi. Elle girebilir veya yeniden deneyebilirsiniz.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('service_form_fee_retry')),
+        findsOneWidget,
+      );
+      expect(settings.calls, 1);
+
+      await tester.enterText(fee, '1234');
+      await tester.tap(find.byKey(const ValueKey('service_form_fee_retry')));
+      await tester.pumpAndSettle();
+
+      expect(settings.calls, 2);
+      expect(tester.widget<TextFormField>(fee).controller!.text, '1234');
+      expect(
+        find.byKey(const ValueKey('service_form_fee_retry')),
+        findsNothing,
+      );
+      expect(find.text('Girdiğiniz servis bedeli korunuyor.'), findsOneWidget);
+      expect(find.text('1.500 TL'), findsWidgets);
+    },
+  );
+}
+
+class _RetrySettingsService extends ServiceSettingsService {
+  var calls = 0;
+
+  @override
+  Future<double> getStandardFeeTry() async {
+    calls++;
+    if (calls == 1) throw StateError('synthetic settings failure');
+    return 4100;
+  }
 }
 
 class _FakePicker implements ServicePhotoPicker {

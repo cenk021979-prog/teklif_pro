@@ -46,7 +46,7 @@ def v2_payload(cid, **values):
         'customer_id': cid, 'pricing_version': 2, 'charge_type': 'paid',
         'labor_amount_try': 2500, 'service_discount_rate': 0, 'material_discount_rate': 0,
         'technician_notes': 'Switch değişti', 'notes': 'Müşteri memnun',
-        'items': [], **values,
+        'items': [], 'service_result': 'done', **values,
     }
     return payload
 

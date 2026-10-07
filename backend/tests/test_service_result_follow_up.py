@@ -100,8 +100,15 @@ def test_result_rules_reject_follow_up_without_need_and_other_without_note(env):
     path = f"/api/v1/visits/{ok.json()['id']}"
     assert client.put(path, json={'service_result': 'customer_absent'}).json()['service_result'] == 'customer_absent'
     assert client.put(path, json={'service_result': 'other', 'result_note': None}).status_code == 422
-    # Eski (sonuçsuz) form da kaydedilir: sonuç uydurulmaz.
-    legacy = close_visit(client, cid)
+    assert close_visit(client, cid, service_result='other', result_note='   ').status_code == 422
+    # v2 servis sonuçsuz veya null sonuçla kaydedilmez.
+    assert close_visit(client, cid).status_code == 422
+    assert close_visit(client, cid, service_result=None).status_code == 422
+    # Tamamlanmış servisin sonucu açıkça null yapılamaz; ilgisiz alan düzenlenebilir.
+    assert client.put(path, json={'service_result': None}).status_code == 422
+    assert client.put(path, json={'notes': 'not'}).json()['service_result'] == 'customer_absent'
+    # Eski (v1, planlı) form null sonuçla kaydedilir: sonuç uydurulmaz.
+    legacy = client.post('/api/v1/visits/', json={'customer_id': cid, 'scheduled_date': '2026-10-09T10:00:00Z'})
     assert legacy.status_code == 201 and legacy.json()['service_result'] is None
 
 
@@ -172,10 +179,10 @@ def test_catalog_price_is_locked_snapshot_kept_on_edit_open_items_free(env):
     assert edited.status_code == 200, edited.text
     assert edited.json()['items'][0]['unit_list_price'] == 100
     # Yeni eklenen katalog ürünü güncel katalog fiyatıyla gelir.
-    fresh = close_visit(client, cid, items=items[:1], **rates).json()
+    fresh = close_visit(client, cid, items=items[:1], service_result='done', **rates).json()
     assert fresh['items'][0]['unit_list_price'] == 150
     # Uydurma ürün kimliği katalog dışı kalem sayılır.
-    bogus = close_visit(client, cid, items=[{**items[2], 'product_id': 99999}]).json()
+    bogus = close_visit(client, cid, items=[{**items[2], 'product_id': 99999}], service_result='done').json()
     assert bogus['items'][0]['product_id'] is None
 
 

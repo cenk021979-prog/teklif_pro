@@ -636,6 +636,8 @@ void main() {
       required int itemCount,
       required String technicianNotes,
       required String notes,
+      String? serviceResult,
+      String? resultNote,
     }) => ServiceVisit(
       id: 300,
       customerId: 1,
@@ -655,6 +657,8 @@ void main() {
       grandTotal: (1000 + itemCount * 100.0) * 1.2,
       technicianNotes: technicianNotes,
       notes: notes,
+      serviceResult: serviceResult,
+      resultNote: resultNote,
       createdAt: DateTime(2026, 10, 5),
       items: [
         for (var i = 1; i <= itemCount; i++)
@@ -671,6 +675,78 @@ void main() {
 
     final customer = Customer(id: 1, fullName: 'Uzun Not Ltd');
     final user = User(id: 1, email: 'info@example.com', fullName: 'John Doe');
+
+    test(
+      'service result labels, historical null, and long result note appear in PDF',
+      () async {
+        for (final entry in ServiceVisit.serviceResultLabels.entries) {
+          final visit = longVisit(
+            itemCount: 1,
+            technicianNotes: 'Short work note',
+            notes: '',
+            serviceResult: entry.key,
+            resultNote: 'Short result explanation',
+          );
+          final texts = VisitDocumentService.collectDocumentVisibleStrings(
+            visit: visit,
+            customer: customer,
+            user: user,
+          );
+          expect(texts, contains('Servis Sonucu'));
+          expect(texts, contains(entry.value));
+          expect(texts, contains('Sonu\u00e7 A\u00e7\u0131klamas\u0131'));
+          expect(texts, contains('Short result explanation'));
+        }
+
+        final historical = longVisit(
+          itemCount: 1,
+          technicianNotes: 'Short work note',
+          notes: '',
+        );
+        final historicalTexts =
+            VisitDocumentService.collectDocumentVisibleStrings(
+              visit: historical,
+              customer: customer,
+              user: user,
+            );
+        expect(historicalTexts, isNot(contains('Servis Sonucu')));
+        expect(
+          historicalTexts,
+          isNot(contains('Sonu\u00e7 A\u00e7\u0131klamas\u0131')),
+        );
+
+        final longResultNote = List.generate(
+          36,
+          (i) =>
+              'Step ${i + 1}: inspected the unit, recorded the measured value, and confirmed the repair.',
+        ).join('\n');
+        final resultVisit = longVisit(
+          itemCount: 1,
+          technicianNotes: 'Short work note',
+          notes: '',
+          serviceResult: 'done',
+          resultNote: longResultNote,
+        );
+        final visible = VisitDocumentService.collectDocumentVisibleStrings(
+          visit: resultVisit,
+          customer: customer,
+          user: user,
+        );
+        expect(visible, contains(longResultNote));
+        final pdfWithResult = await VisitDocumentService.buildVisitPdf(
+          visit: resultVisit,
+          customer: customer,
+          user: user,
+        );
+        final pdfWithoutResult = await VisitDocumentService.buildVisitPdf(
+          visit: historical,
+          customer: customer,
+          user: user,
+        );
+        expect(String.fromCharCodes(pdfWithResult.take(4)), '%PDF');
+        expect(pdfWithResult.length, greaterThan(pdfWithoutResult.length));
+      },
+    );
 
     test(
       'uzun teknisyen/müşteri notu ve 80 kalem metni kırpılmadan belgeye '

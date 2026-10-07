@@ -84,6 +84,8 @@ class VisitDocumentService {
         visit.customerContactName ?? customer?.contactName ?? '-';
     final customerPhone = visit.customerPhone ?? customer?.phone ?? '-';
     final customerAddress = visit.customerAddress ?? customer?.address ?? '-';
+    final resultLabel = visit.serviceResultLabel?.trim();
+    final resultNote = (visit.resultNote ?? '').trim();
 
     return [
       companyName,
@@ -111,6 +113,14 @@ class VisitDocumentService {
       _orDash(visit.complaint),
       'Yapılan İşlem',
       _orDash(visit.technicianNotes),
+      if (resultLabel != null && resultLabel.isNotEmpty) ...[
+        'Servis Sonucu',
+        resultLabel,
+      ],
+      if (resultNote.isNotEmpty) ...[
+        'Sonu\u00e7 A\u00e7\u0131klamas\u0131',
+        resultNote,
+      ],
       ...itemTableHeaders(),
       if (pricing.items.isEmpty)
         'Malzeme kalemi bulunmuyor'
@@ -156,8 +166,12 @@ class VisitDocumentService {
 
     final complaint = _orDash(visit.complaint);
     final technicianNotes = _orDash(visit.technicianNotes);
+    final resultLabel = visit.serviceResultLabel?.trim();
+    final resultNote = (visit.resultNote ?? '').trim();
     final flowServiceNotes =
-        _isLongText(complaint) || _isLongText(technicianNotes);
+        _isLongText(complaint) ||
+        _isLongText(technicianNotes) ||
+        _isLongText(resultNote);
     final conditions = conditionLines(visit);
     final flowConditions = conditions.any(_isLongText);
     final infoRows = headerInfoRows(visit);
@@ -291,6 +305,13 @@ class VisitDocumentService {
                     ? '-'
                     : _formatDateTime(visit.actualDate!),
               ),
+              if (resultLabel != null && resultLabel.isNotEmpty)
+                _tableTextRow('Servis Sonucu', resultLabel),
+              if (!flowServiceNotes && resultNote.isNotEmpty)
+                _tableTextRow(
+                  'Sonu\u00e7 A\u00e7\u0131klamas\u0131',
+                  resultNote,
+                ),
               if (!flowServiceNotes) ...[
                 _tableTextRow('Şikayet / Talep', complaint),
                 _tableTextRow('Yapılan İşlem', technicianNotes),
@@ -300,6 +321,10 @@ class VisitDocumentService {
           if (flowServiceNotes) ...[
             ..._flowingSection('Şikayet / Talep', [complaint]),
             ..._flowingSection('Yapılan İşlem', [technicianNotes]),
+            if (resultNote.isNotEmpty)
+              ..._flowingSection('Sonu\u00e7 A\u00e7\u0131klamas\u0131', [
+                resultNote,
+              ]),
           ],
           pw.SizedBox(height: 14),
           // Başlık satırı ile en az ilk kalem aynı sayfada kalsın.
