@@ -1,0 +1,34 @@
+--- a/backend/web_pricing.py
++++ b/backend/web_pricing.py
+@@ -8,7 +8,7 @@
+ from functools import wraps
+ 
+ from fastapi import Depends, HTTPException, Request
+-from pydantic import BaseModel, Field
++from pydantic import BaseModel, Field, ValidationError
+ from sqlalchemy import String, cast, select
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+@@ -246,11 +246,22 @@
+         if not user_roles(user) & {'admin', 'accounting'}:
+             raise HTTPException(403, 'Maliyet için muhasebe yetkisi gerekli.')
+         policy = await product_policy(session, product_id)
++        no_purchase = policy.get('reason') == NO_PURCHASE
+         if policy['ready'] and 'cost_usd' not in policy:
+             # The released accounting client formats cost_usd whenever ready is true.
+             policy = dict(policy, ready=False, reason=(
+                 f"Onaylanmış alış maliyeti yok. Tanımlı satış aralığı "
+                 f"{policy['minimum_sale_usd']}–{policy['official_list_usd']} USD."))
++        setting = await session.get(AppSetting, f'web_supplier_reference_{product_id}')
++        if setting is not None:
++            try:
++                reference = OfficialListUpdate.model_validate(setting.value).usd
++            except ValidationError:
++                reference = None
++            if reference is not None:
++                policy = dict(policy, supplier_reference_usd=reference)
++                if no_purchase:
++                    policy['reason'] += f' Beyan edilen tedarikçi referans maliyeti: {reference:f} USD.'
+         return dict(policy, can_edit=is_admin(user))
+ 
+     async def set_list(product_id: int, payload: OfficialListUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
