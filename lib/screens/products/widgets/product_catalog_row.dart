@@ -193,7 +193,7 @@ class ProductCatalogRow extends StatelessWidget {
         SizedBox(
           width: 180,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: _priceMeta(),
           ),

@@ -109,9 +109,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           await provider.load();
         }
         if (!mounted) return;
-        final product = provider.items
-            .where((item) => item.id == widget.productId)
-            .firstOrNull;
+        final product = provider.managedProduct(widget.productId);
         if (product != null) {
           _bindProduct(product);
         }

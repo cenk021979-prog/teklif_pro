@@ -692,9 +692,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   }
 
   void _focusAndScrollToCustomerField() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(buildErrorSnackBar('Firma seçmeniz gerekiyor.'));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(buildErrorSnackBar('Firma seçmeniz gerekiyor.'));
     final ctx = _customerFieldKey.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(
@@ -739,9 +738,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(buildErrorSnackBar('Teklif çıktısı oluşturulamadı'));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(buildErrorSnackBar('Teklif çıktısı oluşturulamadı'));
     }
   }
 
@@ -848,9 +846,8 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(buildErrorSnackBar('Teklif kaydedilemedi'));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(buildErrorSnackBar('Teklif kaydedilemedi'));
       }
     } finally {
       if (mounted) {
@@ -927,8 +924,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                     title: _isEdit
                         ? 'Teklif belgesini güncelleyin'
                         : 'Yeni fiyat teklifi hazırlayın',
-                    subtitle:
-                        'Firma, kalemler ve KDV tek ekranda. Kaydedildiğinde fiyatlar ve kur belgeye sabitlenir.',
+                    subtitle: 'Firma, kalemler ve KDV tek ekranda. Kaydedildiğinde fiyatlar ve kur belgeye sabitlenir.',
                     trailing: Wrap(
                       spacing: 10,
                       runSpacing: 10,
@@ -997,8 +993,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   AppSectionCard(
                     icon: Icons.description_outlined,
                     title: 'Belge Bilgileri',
-                    description:
-                        'Firma seçimi, belge tarihi ve geçerlilik bilgileri teklif üst bilgisini oluşturur.',
+                    description: 'Firma seçimi, belge tarihi ve geçerlilik bilgileri teklif üst bilgisini oluşturur.',
                     children: [
                       AdaptiveFieldRow(
                         maxColumns: 3,
@@ -1081,8 +1076,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                   AppSectionCard(
                     icon: Icons.view_list_outlined,
                     title: 'Teklif Kalemleri',
-                    description:
-                        'Fiyatları kendi para biriminde ve KDV hariç girin. KDV açıksa genel toplama eklenir.',
+                    description: 'Fiyatları kendi para biriminde ve KDV hariç girin. KDV açıksa genel toplama eklenir.',
                     trailing: Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -1401,10 +1395,7 @@ class _QuoteItemCard extends StatelessWidget {
 
           final codeField = TextFormField(
             controller: row.codeCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Kod',
-              prefixIcon: Icon(Icons.qr_code_2_outlined),
-            ),
+            decoration: const InputDecoration(labelText: 'Kod'),
           );
 
           final descField = TextFormField(
@@ -1414,7 +1405,6 @@ class _QuoteItemCard extends StatelessWidget {
             decoration: const InputDecoration(
               labelText: 'Ürün / Hizmet Adı',
               alignLabelWithHint: true,
-              prefixIcon: Icon(Icons.inventory_2_outlined),
             ),
             validator: (value) =>
                 value == null || value.trim().isEmpty ? 'Zorunlu alan' : null,
@@ -1440,12 +1430,12 @@ class _QuoteItemCard extends StatelessWidget {
 
           final discountField = TextFormField(
             controller: row.discountCtrl,
+            textAlign: TextAlign.end,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Satır iskontosu (%)',
               helperText:
                   'Net birim: ${fmt.format(row.netPrice)} ${row.currency}',
-              prefixIcon: const Icon(Icons.percent),
             ),
             validator: _validateDiscount,
             onChanged: (_) => onChanged(),
@@ -1461,6 +1451,7 @@ class _QuoteItemCard extends StatelessWidget {
               exchangeRate > 0
                   ? 'Tutar: ${fmt.format(row.netTotal)} ${row.currency}  •  ${fmt.format(row.netTotalTry(exchangeRate))} ₺'
                   : 'Tutar: ${fmt.format(row.netTotal)} ${row.currency}',
+              textAlign: TextAlign.end,
               style: const TextStyle(
                 color: Color(0xFF1F5EA8),
                 fontSize: 13,
@@ -1472,16 +1463,18 @@ class _QuoteItemCard extends StatelessWidget {
           final actionButtons = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                tooltip: 'Kalemi yukarı taşı',
-                onPressed: onMoveUp,
-                icon: const Icon(Icons.arrow_upward, size: 18),
-              ),
-              IconButton(
-                tooltip: 'Kalemi aşağı taşı',
-                onPressed: onMoveDown,
-                icon: const Icon(Icons.arrow_downward, size: 18),
-              ),
+              if (onMoveUp != null)
+                IconButton(
+                  tooltip: 'Kalemi yukarı taşı',
+                  onPressed: onMoveUp,
+                  icon: const Icon(Icons.arrow_upward, size: 18),
+                ),
+              if (onMoveDown != null)
+                IconButton(
+                  tooltip: 'Kalemi aşağı taşı',
+                  onPressed: onMoveDown,
+                  icon: const Icon(Icons.arrow_downward, size: 18),
+                ),
               IconButton.filledTonal(
                 tooltip: 'Bu kalemden hızlı ürün oluştur',
                 onPressed: onQuickCreate,
@@ -1490,6 +1483,7 @@ class _QuoteItemCard extends StatelessWidget {
               if (canDelete) ...[
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
+                  tooltip: 'Kalemi sil',
                   onPressed: onDelete,
                   icon: const Icon(Icons.delete_outline),
                 ),
@@ -1498,20 +1492,17 @@ class _QuoteItemCard extends StatelessWidget {
           );
 
           if (desktop) {
-            // Geniş ekranda satır tutarı ikinci satırın sonunda; üçüncü satır yok.
-            final inlineTotal = constraints.maxWidth >= 1100;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 5, child: _buildProductSelector()),
+                    Expanded(flex: 3, child: _buildProductSelector()),
                     const SizedBox(width: 10),
-                    Expanded(flex: 2, child: codeField),
+                    Expanded(flex: 3, child: descField),
                     const SizedBox(width: 10),
                     SizedBox(width: 128, child: currencyField),
-                    const SizedBox(width: 4),
                     actionButtons,
                   ],
                 ),
@@ -1519,32 +1510,28 @@ class _QuoteItemCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 4, child: descField),
+                    Expanded(
+                      flex: 3,
+                      child: Row(children: _wideValueFields(row, onChanged)),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      flex: 5,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ..._wideValueFields(row, onChanged),
-                          const SizedBox(width: 10),
-                          Expanded(child: discountField),
-                        ],
-                      ),
-                    ),
-                    if (inlineTotal) ...[
-                      const SizedBox(width: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
+                      child: Align(
+                        alignment: Alignment.centerRight,
                         child: totalBadge,
                       ),
-                    ],
+                    ),
                   ],
                 ),
-                if (!inlineTotal) ...[
-                  const SizedBox(height: 6),
-                  Align(alignment: Alignment.centerRight, child: totalBadge),
-                ],
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: codeField),
+                    const SizedBox(width: 10),
+                    Expanded(child: discountField),
+                  ],
+                ),
               ],
             );
           }
@@ -1648,47 +1635,38 @@ class _QuoteItemCard extends StatelessWidget {
   List<Widget> _compactValueFields(_ItemRow row, VoidCallback onChanged) => [
     TextFormField(
       controller: row.qtyCtrl,
+      textAlign: TextAlign.end,
       focusNode: row.qtyFocus,
       validator: (value) =>
           _validateAmount(value, positive: true, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: const InputDecoration(
-        labelText: 'Miktar',
-        prefixIcon: Icon(Icons.tag_outlined),
-      ),
+      decoration: const InputDecoration(labelText: 'Miktar'),
       onChanged: (_) => onChanged(),
     ),
     const SizedBox(height: 12),
     TextFormField(
       controller: row.unitCtrl,
-      decoration: const InputDecoration(
-        labelText: 'Birim',
-        prefixIcon: Icon(Icons.straighten_outlined),
-      ),
+      decoration: const InputDecoration(labelText: 'Birim'),
       onChanged: (_) => onChanged(),
     ),
     const SizedBox(height: 12),
     TextFormField(
       controller: row.priceCtrl,
+      textAlign: TextAlign.end,
       validator: (value) => _validateAmount(value, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(
-        labelText: 'Liste Fiyatı (${row.currency})',
-        prefixIcon: Icon(Icons.payments_outlined),
-      ),
+      decoration: InputDecoration(labelText: 'Liste Fiyatı (${row.currency})'),
       onChanged: (_) => onChanged(),
     ),
     if (vatOn) const SizedBox(height: 12),
     if (vatOn)
       TextFormField(
         controller: row.vatCtrl,
+        textAlign: TextAlign.end,
         validator: (value) =>
             _validateAmount(value, maximum: 100, decimalPlaces: 2),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(
-          labelText: 'KDV %',
-          prefixIcon: Icon(Icons.percent_outlined),
-        ),
+        decoration: const InputDecoration(labelText: 'KDV %'),
         onChanged: (_) => onChanged(),
       ),
   ];
@@ -1698,14 +1676,12 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.qtyCtrl,
+          textAlign: TextAlign.end,
           focusNode: row.qtyFocus,
           validator: (value) =>
               _validateAmount(value, positive: true, decimalPlaces: 4),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Miktar',
-            prefixIcon: Icon(Icons.tag_outlined),
-          ),
+          decoration: const InputDecoration(labelText: 'Miktar'),
           onChanged: (_) => onChanged(),
         ),
       ),
@@ -1713,10 +1689,7 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.unitCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Birim',
-            prefixIcon: Icon(Icons.straighten_outlined),
-          ),
+          decoration: const InputDecoration(labelText: 'Birim'),
           onChanged: (_) => onChanged(),
         ),
       ),
@@ -1724,11 +1697,11 @@ class _QuoteItemCard extends StatelessWidget {
       Expanded(
         child: TextFormField(
           controller: row.priceCtrl,
+          textAlign: TextAlign.end,
           validator: (value) => _validateAmount(value, decimalPlaces: 4),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             labelText: 'Liste Fiyatı (${row.currency})',
-            prefixIcon: Icon(Icons.payments_outlined),
           ),
           onChanged: (_) => onChanged(),
         ),
@@ -1738,13 +1711,11 @@ class _QuoteItemCard extends StatelessWidget {
         Expanded(
           child: TextFormField(
             controller: row.vatCtrl,
+            textAlign: TextAlign.end,
             validator: (value) =>
                 _validateAmount(value, maximum: 100, decimalPlaces: 2),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'KDV %',
-              prefixIcon: Icon(Icons.percent_outlined),
-            ),
+            decoration: const InputDecoration(labelText: 'KDV %'),
             onChanged: (_) => onChanged(),
           ),
         ),
@@ -1763,19 +1734,22 @@ class _VatSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SwitchListTile.adaptive(
-      key: const ValueKey('quote_show_vat_switch'),
-      value: value,
-      onChanged: onChanged,
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        value ? 'KDV: Açık' : 'KDV: Kapalı',
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      subtitle: Text(
-        value
-            ? 'KDV hesaplanır ve genel toplama eklenir. Çıktıda "Fiyatlara KDV dahildir" yazar.'
-            : 'Fiyatlar KDV hariç verilir, toplama KDV eklenmez. Çıktıda "Fiyatlar KDV hariçtir" yazar.',
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        key: const ValueKey('quote_show_vat_switch'),
+        value: value,
+        onChanged: onChanged,
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          value ? 'KDV: Açık' : 'KDV: Kapalı',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          value
+              ? 'KDV hesaplanır ve genel toplama eklenir. Çıktıda "Fiyatlara KDV dahildir" yazar.'
+              : 'Fiyatlar KDV hariç verilir, toplama KDV eklenmez. Çıktıda "Fiyatlar KDV hariçtir" yazar.',
+        ),
       ),
     );
   }

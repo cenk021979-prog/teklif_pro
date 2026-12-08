@@ -38,7 +38,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Product? _product(ProductProvider provider) =>
-      provider.items.where((item) => item.id == widget.productId).firstOrNull;
+      provider.managedProduct(widget.productId);
 
   void _goBack() {
     if (Navigator.of(context).canPop()) {

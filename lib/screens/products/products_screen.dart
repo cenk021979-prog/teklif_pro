@@ -20,9 +20,10 @@ import '../../services/product_service.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/destructive_confirm_dialog.dart';
-import '../widgets/app_shell.dart';
 import 'widgets/catalog_import_preview_dialog.dart';
 import 'widgets/product_catalog_row.dart';
+
+part 'widgets/catalog_filter_card.dart';
 
 enum _ProductSort { newest, name, servicePrice, sitePrice, stock }
 
@@ -37,6 +38,32 @@ class _ProductsScreenState extends State<ProductsScreen> {
   final _date = DateFormat('dd.MM.yyyy HH:mm');
   final _searchController = TextEditingController();
   Timer? _searchDebounce;
+  bool _filtersOpen = false;
+  ProductProvider? _inactiveCatalog;
+
+  ProductProvider get _currentCatalog => _selectedStatus == 'inactive'
+      ? _inactiveCatalog!
+      : context.read<ProductProvider>();
+
+  void _refreshInactiveView() {
+    if (mounted && _selectedStatus == 'inactive') setState(() {});
+  }
+
+  void _selectStatus(String value) {
+    final previous = _selectedStatus;
+    _selectedStatus = value;
+    if (value == previous) return;
+    if (value == 'inactive') {
+      _inactiveCatalog ??= ProductProvider(
+        service: ProductService(includeInactive: true),
+      )..addListener(_refreshInactiveView);
+      _inactiveCatalog!.load();
+      _inactiveCatalog!.search(_query);
+    } else if (previous == 'inactive') {
+      final shared = context.read<ProductProvider>();
+      if (shared.searchQuery != _query) shared.search(_query);
+    }
+  }
 
   String _query = '';
   String _selectedType = 'all';
@@ -61,6 +88,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   @override
   void dispose() {
+    _inactiveCatalog?.dispose();
     _searchDebounce?.cancel();
     _searchController
       ..removeListener(_handleSearchChanged)
@@ -76,15 +104,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
     setState(() => _query = next);
     _searchDebounce?.cancel();
     if (next.isEmpty) {
-      context.read<ProductProvider>().search('');
+      _currentCatalog.search('');
     } else {
       _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-        if (mounted) context.read<ProductProvider>().search(next);
+        if (mounted) _currentCatalog.search(next);
       });
     }
   }
 
-  Future<void> _handleRowAction(Product product, ProductRowAction action) async {
+  Future<void> _handleRowAction(
+    Product product,
+    ProductRowAction action,
+  ) async {
+    if (action == ProductRowAction.open || action == ProductRowAction.edit) {
+      context.read<ProductProvider>().selectInactiveProduct(product);
+    }
     switch (action) {
       case ProductRowAction.open:
         context.push('/products/${product.id}');
@@ -96,6 +130,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
         await context.read<ProductProvider>().update(product.id, {
           'is_active': true,
         });
+        if (mounted) {
+          context.read<ProductProvider>().load();
+          _inactiveCatalog?.load();
+          _inactiveCatalog?.search(_query);
+        }
     }
   }
 
@@ -149,8 +188,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         final downloaded = await downloadFile(
           bytes,
           filename,
-          mimeType:
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -182,7 +220,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
             );
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Katalog Excel dosyası kaydedilemedi')),
+              const SnackBar(
+                content: Text('Katalog Excel dosyası kaydedilemedi'),
+              ),
             );
           }
         }
@@ -205,8 +245,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         final downloaded = await downloadFile(
           bytes,
           filename,
-          mimeType:
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -287,7 +326,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
       );
 
       if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop(); // dismiss loading dialog
+      Navigator.of(
+        context,
+        rootNavigator: true,
+      ).pop(); // dismiss loading dialog
 
       final applied = await CatalogImportPreviewDialog.show(
         context,
@@ -297,7 +339,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
       if (applied == true && mounted) {
         // Refresh the catalog
-        final provider = context.read<ProductProvider>();
+        if (_selectedStatus == 'inactive') {
+          context.read<ProductProvider>().load();
+        }
+        final provider = _currentCatalog;
         await provider.load();
         if (_query.isNotEmpty) {
           await provider.search(_query);
@@ -314,12 +359,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
-  void _clearFilters() {
+  void _clearAll() {
     _searchController.clear();
+    _clearFilters();
+  }
+
+  void _clearFilters() {
     setState(() {
-      _query = '';
       _selectedType = 'all';
-      _selectedStatus = 'all';
+      _selectStatus('all');
       _selectedCategory = 'all';
       _selectedSubCategory = 'all';
       _selectedDeviceType = 'all';
@@ -335,18 +383,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
       _selectedSubCategory != 'all' ||
       _selectedDeviceType != 'all' ||
       _sort != _ProductSort.newest;
-
-  int get _activeFilterCount {
-    var count = 0;
-    if (_query.isNotEmpty) count++;
-    if (_selectedType != 'all') count++;
-    if (_selectedStatus != 'all') count++;
-    if (_selectedCategory != 'all') count++;
-    if (_selectedSubCategory != 'all') count++;
-    if (_selectedDeviceType != 'all') count++;
-    if (_sort != _ProductSort.newest) count++;
-    return count;
-  }
 
   List<String> _categories(List<Product> items) {
     final values =
@@ -451,9 +487,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
       filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } else if (_sort == _ProductSort.name) {
       filtered.sort(
-        (a, b) => normalizeProductSearch(
-          a.catalogName,
-        ).compareTo(normalizeProductSearch(b.catalogName)),
+        (a, b) =>
+            normalizeProductSearch(a.catalogName)
+                .compareTo(normalizeProductSearch(b.catalogName)),
       );
     } else if (_sort == _ProductSort.servicePrice) {
       filtered.sort((a, b) => b.servicePriceUsd.compareTo(a.servicePriceUsd));
@@ -468,7 +504,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<ProductProvider>();
+    final shared = context.watch<ProductProvider>();
+    final provider = _selectedStatus == 'inactive' ? _inactiveCatalog! : shared;
     final categories = _categories(provider.items);
     final subCategories = _subCategoriesFor(provider.items);
     final deviceTypes = _deviceTypesFor(provider.items);
@@ -560,7 +597,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ),
               ),
             ],
-
           ),
         ],
       ),
@@ -590,13 +626,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ),
               ),
             )
-          : provider.items.isEmpty && _query.isEmpty
-          ? _EmptyState(
-              icon: Icons.inventory_2_outlined,
-              message: 'Henüz ürün eklenmedi',
-              actionLabel: 'Ürün Ekle',
-              onAction: () => context.go('/products/new'),
-            )
           : RefreshIndicator(
               onRefresh: () async {
                 await provider.load();
@@ -619,12 +648,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     categories: categories,
                     subCategories: subCategories,
                     deviceTypes: deviceTypes,
-                    activeFilterCount: _activeFilterCount,
-                    hasActiveFilters: _hasActiveFilters,
+                    open: _filtersOpen,
+                    onToggle: () =>
+                        setState(() => _filtersOpen = !_filtersOpen),
                     onTypeChanged: (value) =>
                         setState(() => _selectedType = value),
                     onStatusChanged: (value) =>
-                        setState(() => _selectedStatus = value),
+                        setState(() => _selectStatus(value)),
                     onCategoryChanged: (value) => setState(() {
                       _selectedCategory = value;
                       _selectedSubCategory = 'all';
@@ -651,10 +681,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         style: const TextStyle(color: AppTheme.danger),
                       ),
                     ),
-                  if (filteredItems.isEmpty)
+                  if (filteredItems.isEmpty && !_hasActiveFilters)
+                    _EmptyState(
+                      icon: Icons.inventory_2_outlined,
+                      message: 'Henüz ürün eklenmedi',
+                      actionLabel: 'Ürün Ekle',
+                      onAction: () => context.go('/products/new'),
+                    )
+                  else if (filteredItems.isEmpty)
                     _FilteredEmptyState(
                       hasActiveFilters: _hasActiveFilters,
-                      onClear: _clearFilters,
+                      onClear: _clearAll,
                     )
                   else
                     ...List.generate(filteredItems.length, (index) {
@@ -674,416 +711,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ],
               ),
             ),
-    );
-  }
-}
-
-class _FilterCard extends StatelessWidget {
-  final TextEditingController searchController;
-  final int totalCount;
-  final int filteredCount;
-  final String selectedType;
-  final String selectedStatus;
-  final String selectedCategory;
-  final String selectedSubCategory;
-  final String selectedDeviceType;
-  final _ProductSort sort;
-  final List<String> categories;
-  final List<String> subCategories;
-  final List<String> deviceTypes;
-  final int activeFilterCount;
-  final bool hasActiveFilters;
-  final ValueChanged<String> onTypeChanged;
-  final ValueChanged<String> onStatusChanged;
-  final ValueChanged<String> onCategoryChanged;
-  final ValueChanged<String> onSubCategoryChanged;
-  final ValueChanged<String> onDeviceTypeChanged;
-  final ValueChanged<_ProductSort> onSortChanged;
-  final VoidCallback onClear;
-
-  const _FilterCard({
-    required this.searchController,
-    required this.totalCount,
-    required this.filteredCount,
-    required this.selectedType,
-    required this.selectedStatus,
-    required this.selectedCategory,
-    required this.selectedSubCategory,
-    required this.selectedDeviceType,
-    required this.sort,
-    required this.categories,
-    required this.subCategories,
-    required this.deviceTypes,
-    required this.activeFilterCount,
-    required this.hasActiveFilters,
-    required this.onTypeChanged,
-    required this.onStatusChanged,
-    required this.onCategoryChanged,
-    required this.onSubCategoryChanged,
-    required this.onDeviceTypeChanged,
-    required this.onSortChanged,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final summaryColor = filteredCount == 0
-        ? AppTheme.danger
-        : AppTheme.textMedium;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Ürün Bul',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                ),
-                if (hasActiveFilters)
-                  _ChipLabel(
-                    label: '$activeFilterCount aktif filtre',
-                    color: const Color(0xFF0F766E),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$filteredCount sonuç gösteriliyor • toplam $totalCount ürün',
-              style: TextStyle(fontSize: 13, color: summaryColor),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: searchController,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: 'Ürün ara',
-                hintText: 'Örn: hikvision dış kamera — sözcük sırası önemsiz',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: onClear,
-                        icon: const Icon(Icons.close_rounded),
-                        tooltip: 'Filtreleri temizle',
-                      ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ürün Türü',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textMedium,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChipButton(
-                  label: 'Tümü',
-                  selected: selectedType == 'all',
-                  onSelected: () => onTypeChanged('all'),
-                ),
-                _FilterChipButton(
-                  label: 'Stoklu Ürün',
-                  selected: selectedType == 'inventory',
-                  onSelected: () => onTypeChanged('inventory'),
-                ),
-                _FilterChipButton(
-                  label: 'Hizmet',
-                  selected: selectedType == 'service',
-                  onSelected: () => onTypeChanged('service'),
-                ),
-                _FilterChipButton(
-                  label: 'Sarf Malzeme',
-                  selected: selectedType == 'consumable',
-                  onSelected: () => onTypeChanged('consumable'),
-                ),
-                _FilterChipButton(
-                  label: 'Yedek Parça',
-                  selected: selectedType == 'spare_part',
-                  onSelected: () => onTypeChanged('spare_part'),
-                ),
-              ],
-            ),
-            if (categories.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Text(
-                'Kategori',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textMedium,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChipButton(
-                    label: 'Tümü',
-                    selected: selectedCategory == 'all',
-                    onSelected: () => onCategoryChanged('all'),
-                  ),
-                  for (final category in categories)
-                    _FilterChipButton(
-                      label: category,
-                      selected: selectedCategory == category,
-                      onSelected: () => onCategoryChanged(category),
-                    ),
-                ],
-              ),
-            ],
-            if (subCategories.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Text(
-                'Alt Kategori',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textMedium,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChipButton(
-                    label: 'Tümü',
-                    selected: selectedSubCategory == 'all',
-                    onSelected: () => onSubCategoryChanged('all'),
-                  ),
-                  for (final sub in subCategories)
-                    _FilterChipButton(
-                      label: sub,
-                      selected: selectedSubCategory == sub,
-                      onSelected: () => onSubCategoryChanged(sub),
-                    ),
-                ],
-              ),
-            ],
-            if (deviceTypes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Text(
-                'Cihaz Tipi',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textMedium,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChipButton(
-                    label: 'Tümü',
-                    selected: selectedDeviceType == 'all',
-                    onSelected: () => onDeviceTypeChanged('all'),
-                  ),
-                  for (final dt in deviceTypes)
-                    _FilterChipButton(
-                      label: dt,
-                      selected: selectedDeviceType == dt,
-                      onSelected: () => onDeviceTypeChanged(dt),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 760;
-
-                final statusItems = const [
-                  DropdownMenuItem<String>(
-                    value: 'all',
-                    child: Text('Tüm durumlar'),
-                  ),
-                  DropdownMenuItem<String>(
-                    value: 'active',
-                    child: Text('Sadece aktif'),
-                  ),
-                  DropdownMenuItem<String>(
-                    value: 'inactive',
-                    child: Text('Sadece pasif'),
-                  ),
-                  DropdownMenuItem<String>(
-                    value: 'low_stock',
-                    child: Text('Kritik stok'),
-                  ),
-                  DropdownMenuItem<String>(
-                    value: 'tracked',
-                    child: Text('Stok takibi açık'),
-                  ),
-                ];
-
-                final sortItems = const [
-                  DropdownMenuItem<_ProductSort>(
-                    value: _ProductSort.newest,
-                    child: Text('Sıralama: Yeni eklenen'),
-                  ),
-                  DropdownMenuItem<_ProductSort>(
-                    value: _ProductSort.name,
-                    child: Text('Sıralama: Ada göre'),
-                  ),
-                  DropdownMenuItem<_ProductSort>(
-                    value: _ProductSort.servicePrice,
-                    child: Text('Sıralama: Servis fiyatı'),
-                  ),
-                  DropdownMenuItem<_ProductSort>(
-                    value: _ProductSort.sitePrice,
-                    child: Text('Sıralama: Site fiyatı'),
-                  ),
-                  DropdownMenuItem<_ProductSort>(
-                    value: _ProductSort.stock,
-                    child: Text('Sıralama: Stok miktarı'),
-                  ),
-                ];
-
-                final fields = [
-                  _FilterDropdown(
-                    label: 'Durum',
-                    value: selectedStatus,
-                    items: statusItems,
-                    onChanged: onStatusChanged,
-                  ),
-                  _FilterDropdown<_ProductSort>(
-                    label: 'Sıralama',
-                    value: sort,
-                    items: sortItems,
-                    onChanged: onSortChanged,
-                  ),
-                ];
-
-                if (compact) {
-                  return Column(
-                    children: [
-                      for (var i = 0; i < fields.length; i++) ...[
-                        fields[i],
-                        if (i != fields.length - 1) const SizedBox(height: 12),
-                      ],
-                    ],
-                  );
-                }
-
-                return Row(
-                  children: [
-                    for (var i = 0; i < fields.length; i++) ...[
-                      Expanded(child: fields[i]),
-                      if (i != fields.length - 1) const SizedBox(width: 12),
-                    ],
-                  ],
-                );
-              },
-            ),
-            if (hasActiveFilters) ...[
-              const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: onClear,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Filtreleri Temizle'),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterDropdown<T> extends StatelessWidget {
-  final String label;
-  final T value;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T> onChanged;
-
-  const _FilterDropdown({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: items,
-      onChanged: (value) {
-        if (value != null) {
-          onChanged(value);
-        }
-      },
-    );
-  }
-}
-
-class _FilterChipButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onSelected;
-
-  const _FilterChipButton({
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSelectablePill(
-      label: label,
-      selected: selected,
-      onTap: onSelected,
-    );
-  }
-}
-
-class _ChipLabel extends StatelessWidget {
-  final String label;
-  final Color? color;
-
-  const _ChipLabel({required this.label, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = color ?? AppTheme.primary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: accent,
-        ),
-      ),
     );
   }
 }
@@ -1185,7 +812,7 @@ class _FilteredEmptyState extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onClear,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Filtreleri Temizle'),
+                label: const Text('Aramayı ve filtreleri temizle'),
               ),
             ],
           ],

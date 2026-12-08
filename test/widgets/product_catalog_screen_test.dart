@@ -270,6 +270,59 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('filtre paneli kapalı başlar; arama ve kategori ayrı ayrı temizlenir', (tester) async {
+      await pumpScreen(tester, [
+        rawProduct(1, hikvision),
+        rawProduct(2, seedItem),
+      ], const Size(390, 900));
+      final toggle = find.text('Filtreler');
+      final search = find.byType(TextField);
+      expect(toggle, findsOneWidget);
+      expect(find.text('Kategori'), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final category = find.byWidgetPredicate((w) =>
+          w is DropdownButtonFormField<String> && w.decoration.labelText == 'Kategori');
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kamera ve Kayıt').last);
+      await tester.pumpAndSettle();
+      final counted = find.text('Filtreler (1)');
+      await tester.ensureVisible(counted);
+      await tester.tap(counted);
+      await tester.pumpAndSettle();
+      final categoryChip = find.text('Kategori: Kamera ve Kayıt');
+      expect(categoryChip, findsOneWidget);
+      await tester.enterText(search, 'hikvision');
+      await tester.pump(const Duration(milliseconds: 301));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Aramayı temizle'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(categoryChip, findsOneWidget);
+      await tester.enterText(search, 'hikvision');
+      await tester.pump(const Duration(milliseconds: 301));
+      await tester.pumpAndSettle();
+      await tester.tap(categoryChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'hikvision');
+      expect(toggle, findsOneWidget);
+      expect(find.text('Hikvision · AE-DC2018-D1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('pasif yönetim seçimi aktif teklif ürünlerini değiştirmez', () async {
+      final provider = ProductProvider(service: _CatalogService([rawProduct(1, hikvision)]));
+      addTearDown(provider.dispose);
+      await provider.load();
+      final inactive = product(2, {...seedItem, 'is_active': false});
+      provider.selectInactiveProduct(inactive);
+      expect(provider.managedProduct(2), same(inactive));
+      expect(provider.items.map((p) => p.id), [1]);
+      expect(provider.managedProduct(3), isNull);
+    });
+
     testWidgets('sunucu araması model koduyla ürünü bulur', (tester) async {
       await pumpScreen(tester, [
         rawProduct(1, hikvision),
@@ -355,7 +408,7 @@ void main() {
         rawProduct(2, seedItem),
       ], const Size(360, 900));
 
-      // ListView tembel: dar ekranda filtre kartı yüksek olduğundan satıra kaydır.
+      // Tembel listedeki ikinci ürünü görünür alana getir.
       await tester.scrollUntilVisible(
         find.text('Hikvision · DS-2CD1023G2-LIUF'),
         300,

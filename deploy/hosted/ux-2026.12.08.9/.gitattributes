@@ -1,0 +1,7 @@
+*.py -text
+*.js -text
+*.cjs -text
+*.css -text
+*.sha256 text eol=lf
+*.md text eol=lf
+*.html -text

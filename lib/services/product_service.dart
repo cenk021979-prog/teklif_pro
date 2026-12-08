@@ -2,11 +2,18 @@ import '../core/api_client.dart';
 import '../models/product.dart';
 
 class ProductService {
+  final bool includeInactive;
+
+  ProductService({this.includeInactive = false});
+
   Future<List<Product>> list({String? search}) async {
     final query = search?.trim();
     final res = await ApiClient.instance.get(
       '/products/',
-      queryParameters: {if (query != null && query.isNotEmpty) 'search': query},
+      queryParameters: {
+        if (query != null && query.isNotEmpty) 'search': query,
+        if (includeInactive) 'include_inactive': true,
+      },
     );
     return (res.data as List).map((e) => Product.fromJson(e)).toList();
   }
@@ -51,4 +58,3 @@ class ProductService {
     return Map<String, dynamic>.from(res.data as Map);
   }
 }
-

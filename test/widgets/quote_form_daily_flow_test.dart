@@ -510,6 +510,49 @@ void main() {
   });
 
   group('TP-018C firma seçimi ve formdan çıkmadan yeni firma', () {
+    testWidgets('boş firma alanına dokunma, Enter ve firma değiştirme', (
+      tester,
+    ) async {
+      await pumpForm(tester, customers: const [
+        Customer(id: 4, fullName: 'Alfa Sentetik'),
+        Customer(id: 5, fullName: 'Beta Sentetik'),
+      ]);
+      await tester.ensureVisible(customerField());
+      await tester.tap(customerField());
+      await tester.pumpAndSettle();
+      expect(find.text('Alfa Sentetik'), findsOneWidget);
+      expect(find.text('Beta Sentetik'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, customerField()), 'Beta Sentetik');
+      await tester.tap(find.text('Değiştir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alfa Sentetik'), findsOneWidget);
+      await tester.tap(find.text('Alfa Sentetik'));
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, customerField()), 'Alfa Sentetik');
+    });
+
+    testWidgets('aynı unvanlı firmalar telefondan aranır ve doğru kimlik kaydedilir', (
+      tester,
+    ) async {
+      final ctx = await pumpForm(tester, customers: const [
+        Customer(id: 4, fullName: 'Ortak Unvan', phone: '55510001'),
+        Customer(id: 5, fullName: 'Ortak Unvan', phone: '55510002'),
+      ]);
+      await fillManualLine(tester);
+      await pickCustomer(tester, '55510002', 'Ortak Unvan');
+      final title = find.byKey(const ValueKey('quote_title_field'));
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Sentetik teklif');
+      final save = find.byKey(const ValueKey('quote_submit_button'));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(ctx.quotes.created!['customer_id'], 5);
+    });
+
     testWidgets('firma yazarak aranır ve seçilir', (tester) async {
       await pumpForm(tester);
       await pickCustomer(tester, 'güde', 'Güde Teknoloji Ltd. Şti.');

@@ -36,6 +36,21 @@ class _CustomerSearchFieldState extends State<CustomerSearchField> {
     text: widget.selected?.companyName ?? '',
   );
   final FocusNode _focus = FocusNode();
+  final GlobalKey _fieldSubtree = GlobalKey();
+
+  void _openOptions() {
+    _focus.requestFocus();
+    if (widget.selected != null &&
+        _controller.text == widget.selected!.companyName) {
+      _controller.clear();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _fieldSubtree.currentContext;
+      if (mounted && _focus.hasFocus && field != null) {
+        Actions.maybeInvoke(field, const AutocompleteFirstOptionIntent());
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -44,7 +59,7 @@ class _CustomerSearchFieldState extends State<CustomerSearchField> {
     widget.focusRequest?.addListener(_requestFocus);
   }
 
-  void _requestFocus() => _focus.requestFocus();
+  void _requestFocus() => _openOptions();
 
   @override
   void didUpdateWidget(covariant CustomerSearchField oldWidget) {
@@ -81,111 +96,133 @@ class _CustomerSearchFieldState extends State<CustomerSearchField> {
   Iterable<Customer> _options(TextEditingValue value) {
     final query = value.text.trim();
     if (query.isEmpty || query == widget.selected?.companyName) {
-      return const [];
+      return widget.customers;
     }
     return searchCustomers(widget.customers, query);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: RawAutocomplete<Customer>(
-            textEditingController: _controller,
-            focusNode: _focus,
-            displayStringForOption: (customer) => customer.companyName,
-            optionsBuilder: _options,
-            onSelected: widget.onSelected,
-            fieldViewBuilder: (context, controller, focusNode, onSubmit) {
-              return TextField(
-                key: const ValueKey('quote_customer_field'),
-                controller: controller,
-                focusNode: focusNode,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => onSubmit(),
-                decoration: InputDecoration(
-                  labelText: 'Firma',
-                  hintText: 'Firma adı yazın',
-                  prefixIcon: const Icon(Icons.business_outlined),
-                  errorText: widget.errorText,
-                ),
-              );
-            },
-            optionsViewBuilder: (context, onSelected, options) {
-              return Align(
-                alignment: Alignment.topLeft,
-                child: Material(
-                  elevation: 6,
-                  borderRadius: BorderRadius.circular(12),
-                  clipBehavior: Clip.antiAlias,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 280),
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      itemCount: options.length,
-                      itemBuilder: (context, index) {
-                        final customer = options.elementAt(index);
-                        final highlighted =
-                            AutocompleteHighlightedOption.of(context) == index;
-                        final detail = [
-                          customer.contactName,
-                          customer.phone,
-                        ].whereType<String>().where((v) => v.isNotEmpty);
-                        return InkWell(
-                          onTap: () => onSelected(customer),
-                          child: Container(
-                            color: highlighted
-                                ? AppTheme.primary.withValues(alpha: 0.10)
-                                : null,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  customer.companyName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (detail.isNotEmpty)
-                                  Text(
-                                    detail.join('  •  '),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textMedium,
-                                    ),
-                                  ),
-                              ],
-                            ),
+    final field = RawAutocomplete<Customer>(
+      textEditingController: _controller,
+      focusNode: _focus,
+      displayStringForOption: (customer) => customer.companyName,
+      optionsBuilder: _options,
+      onSelected: widget.onSelected,
+      fieldViewBuilder: (context, controller, focusNode, onSubmit) {
+        return Builder(
+          key: _fieldSubtree,
+          builder: (_) => TextField(
+            onTap: _openOptions,
+            key: const ValueKey('quote_customer_field'),
+            controller: controller,
+            focusNode: focusNode,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => onSubmit(),
+            decoration: InputDecoration(
+              labelText: widget.selected == null ? 'Firma' : 'Seçili firma',
+              hintText: 'Firma adı, kod veya telefon',
+              prefixIcon: const Icon(Icons.business_outlined),
+              errorText: widget.errorText,
+            ),
+          ),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final customer = options.elementAt(index);
+                  final highlighted =
+                      AutocompleteHighlightedOption.of(context) == index;
+                  final detail = [
+                    customer.contactName,
+                    customer.phone,
+                  ].whereType<String>().where((v) => v.isNotEmpty);
+                  return InkWell(
+                    onTap: () => onSelected(customer),
+                    child: Container(
+                      color: highlighted
+                          ? AppTheme.primary.withValues(alpha: 0.10)
+                          : null,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            customer.companyName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                        );
-                      },
+                          if (detail.isNotEmpty)
+                            Text(
+                              detail.join('  •  '),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textMedium,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
+        );
+      },
+    );
+    final actions = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        TextButton(
+          onPressed: _openOptions,
+          child: Text(widget.selected == null ? 'Firma seç' : 'Değiştir'),
         ),
-        const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('quote_new_customer_button'),
-            // Tema tam genişlik veriyor; satır içinde içerik genişliğinde kalsın.
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: widget.onCreateNew,
-            icon: const Icon(Icons.add_business_outlined, size: 18),
-            label: const Text('Yeni Firma'),
-          ),
+        FilledButton.tonalIcon(
+          key: const ValueKey('quote_new_customer_button'),
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: widget.onCreateNew,
+          icon: const Icon(Icons.add_business_outlined, size: 18),
+          label: const Text('Yeni Firma'),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 560 ||
+            MediaQuery.textScalerOf(context).scale(14) > 20) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              field,
+              Align(alignment: Alignment.centerRight, child: actions),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: field),
+            const SizedBox(width: 8),
+            actions,
+          ],
+        );
+      },
     );
   }
 }

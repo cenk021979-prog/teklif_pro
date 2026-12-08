@@ -21,6 +21,20 @@ class ProductProvider extends ChangeNotifier {
   ProductProvider({ProductService? service})
     : _service = service ?? ProductService();
 
+  // A catalog manager may open an inactive row that is absent from the
+  // active inventory used by quote selection. Retain only that selected row.
+  Product? _selectedInactiveProduct;
+
+  void selectInactiveProduct(Product product) {
+    _selectedInactiveProduct = product.isActive ? null : product;
+  }
+
+  Product? managedProduct(int? id) {
+    final selected = _selectedInactiveProduct;
+    return _items.where((item) => item.id == id).firstOrNull ??
+        (selected != null && selected.id == id ? selected : null);
+  }
+
   List<Product> get items => _items;
   bool get loading => _loading;
   String? get error => _error;
@@ -91,13 +105,14 @@ class ProductProvider extends ChangeNotifier {
 
   Future<void> update(int id, Map<String, dynamic> data) async {
     final product = await _service.update(id, data);
+    if (_selectedInactiveProduct?.id == id) selectInactiveProduct(product);
     final index = _items.indexWhere((item) => item.id == id);
     if (index != -1) {
       _items[index] = product;
     }
     if (_searchItems != null) {
       _searchItems!.removeWhere((item) => item.id == id);
-      if (matchesProductSearch(product, _searchQuery)) {
+      if ((product.isActive || _service.includeInactive) && matchesProductSearch(product, _searchQuery)) {
         _searchItems!.insert(0, product);
       }
     }
