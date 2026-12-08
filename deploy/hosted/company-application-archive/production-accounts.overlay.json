@@ -1,0 +1,158 @@
+{
+  "baseSha256": "9f85767e8143e6631aa02e1493bbc2f31aa79f6ac18d6f996fbf6c7efa9c4a81",
+  "resultSha256": "256774e4a89ad0e7d7466a8595392091c371a746db02963db3460135848437a8",
+  "edits": [
+    {
+      "change": "Import the archive registry helper",
+      "offset": 1229,
+      "remove": 0,
+      "insert": [
+        "import company_application_archive as archives\n"
+      ]
+    },
+    {
+      "change": "Exclude archived applications from the list",
+      "offset": 4103,
+      "remove": 112,
+      "insert": [
+        "            rows=archives.visible_applications(db)\n"
+      ]
+    },
+    {
+      "change": "Reject reviews of archived applications before provisioning",
+      "offset": 9334,
+      "remove": 0,
+      "insert": [
+        {
+          "from": 9478,
+          "length": 39
+        },
+        "                archives.ensure_schema(db)\n                if archives.is_archived(db,company_id):\n",
+        {
+          "from": 17647,
+          "length": 45
+        },
+        "Firma listeden kaldırılmış.')\n"
+      ]
+    },
+    {
+      "change": "Check again inside the review transaction",
+      "offset": 9563,
+      "remove": 0,
+      "insert": [
+        "                if archives.is_archived(db,company_id):\n",
+        {
+          "from": 17647,
+          "length": 45
+        },
+        "Firma listeden kaldırılmış.')\n"
+      ]
+    },
+    {
+      "change": "Add the archive action and session guard",
+      "offset": 10152,
+      "remove": 0,
+      "insert": [
+        "    async def archive(self,company_id,actor_id):\n",
+        {
+          "from": 3545,
+          "length": 43
+        },
+        "\n",
+        {
+          "from": 5034,
+          "length": 34
+        },
+        "4,'Firma başvurusu bulunamadı.')\n",
+        {
+          "from": 9252,
+          "length": 37
+        },
+        {
+          "from": 9478,
+          "length": 39
+        },
+        "                if not archives.archive_application(db,company_id,actor_id,now()):\n",
+        {
+          "from": 17647,
+          "length": 42
+        },
+        "4,'Firma başvurusu bulunamadı.')\n            async with self.lock:\n",
+        {
+          "from": 10827,
+          "length": 33
+        },
+        "company_id)\n\n    def assert_current_session(self,row):\n",
+        {
+          "from": 13340,
+          "length": 43
+        },
+        {
+          "from": 13387,
+          "length": 67
+        },
+        "row['auth_version']:\n",
+        {
+          "from": 13483,
+          "length": 66
+        },
+        "\n"
+      ]
+    },
+    {
+      "change": "Guard worker startup against archived sessions",
+      "offset": 10394,
+      "remove": 0,
+      "insert": [
+        "            self.assert_current_session(row)\n"
+      ]
+    },
+    {
+      "change": "Guard dispatch after reading the request body",
+      "offset": 12949,
+      "remove": 0,
+      "insert": [
+        "            self.assert_current_session(current)\n"
+      ]
+    },
+    {
+      "change": "Guard results before returning tenant data",
+      "offset": 13336,
+      "remove": 213,
+      "insert": [
+        "            self.assert_current_session(current)\n"
+      ]
+    },
+    {
+      "change": "Return the revocation response when a tenant worker stops",
+      "offset": 14461,
+      "remove": 0,
+      "insert": [
+        "            self.assert_current_session(current)\n"
+      ]
+    },
+    {
+      "change": "Add the platform-reviewer-only DELETE route",
+      "offset": 19454,
+      "remove": 0,
+      "insert": [
+        "    @application.delete",
+        {
+          "from": 19139,
+          "length": 39
+        },
+        "',status_code=204,response_class=Response)\n    async def archive(company_id:str",
+        {
+          "from": 19238,
+          "length": 34
+        },
+        "        if not owner(user):\n",
+        {
+          "from": 11886,
+          "length": 42
+        },
+        "yı yalnız sistem yöneticisi listeden kaldırabilir.')\n        await manager.archive(company_id,user.id)\n        return Response(status_code=204)\n\n"
+      ]
+    }
+  ]
+}
