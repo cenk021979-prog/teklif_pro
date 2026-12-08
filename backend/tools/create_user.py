@@ -36,6 +36,7 @@ from app.config import get_settings  # noqa: E402
 from app.core.roles import normalize_roles, ROLES  # noqa: E402
 from app.models.user import User  # noqa: E402
 
+MIN_INITIAL_PASSWORD_LENGTH = 4
 MIN_PASSWORD_LENGTH = 10
 
 
@@ -50,7 +51,7 @@ def parse_roles(text: str) -> list[str]:
     return roles
 
 
-def read_password() -> str:
+def read_password(min_length: int = MIN_PASSWORD_LENGTH) -> str:
     env = os.environ.get("TEKLIFPRO_NEW_PASSWORD")
     if env:
         password = env
@@ -58,8 +59,8 @@ def read_password() -> str:
         password = getpass.getpass("Yeni şifre: ")
         if password != getpass.getpass("Yeni şifre (tekrar): "):
             raise SystemExit("Şifreler uyuşmuyor.")
-    if len(password) < MIN_PASSWORD_LENGTH:
-        raise SystemExit(f"Şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
+    if len(password) < min_length:
+        raise SystemExit(f"Şifre en az {min_length} karakter olmalı.")
     return password
 
 
@@ -86,7 +87,7 @@ async def run(args, database_url: str) -> int:
                 user = User(
                     username=args.username,
                     email=args.email,
-                    password_hash=hash_password(read_password()),
+                    password_hash=hash_password(read_password(min_length=MIN_INITIAL_PASSWORD_LENGTH)),
                     full_name=args.full_name,
                     company_name=args.company,
                     is_active=True,

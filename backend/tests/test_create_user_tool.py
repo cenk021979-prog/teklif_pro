@@ -35,19 +35,24 @@ def fetch(url, username):
 
 
 def test_create_set_password_list_and_deactivate(db_url, monkeypatch, capsys):
-    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "ilk-sifre-123")
+    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "kisa")
     assert create_user.main(["create", "--username", "pilot", "--email", "pilot@example.com",
                              "--full-name", "Pilot Kullanıcı", "--company", "Güde"]) == 0
     user = fetch(db_url, "pilot")
-    assert verify_password("ilk-sifre-123", user.password_hash)
-    assert "ilk-sifre-123" not in capsys.readouterr().out  # şifre yazdırılmaz
+    assert verify_password("kisa", user.password_hash)
+    assert "kisa" not in capsys.readouterr().out  # şifre yazdırılmaz
 
     with pytest.raises(SystemExit, match="zaten var"):
         create_user.main(["create", "--username", "pilot", "--email", "x@example.com", "--full-name", "X"])
 
-    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "yeni-sifre-456")
+    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "123456789")
+    with pytest.raises(SystemExit, match="en az 10"):
+        create_user.main(["set-password", "--username", "pilot"])
+    assert verify_password("kisa", fetch(db_url, "pilot").password_hash)
+
+    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "yeni-sifre")
     create_user.main(["set-password", "--username", "pilot"])
-    assert verify_password("yeni-sifre-456", fetch(db_url, "pilot").password_hash)
+    assert verify_password("yeni-sifre", fetch(db_url, "pilot").password_hash)
 
     create_user.main(["list"])
     assert "pilot" in capsys.readouterr().out
@@ -56,7 +61,7 @@ def test_create_set_password_list_and_deactivate(db_url, monkeypatch, capsys):
     assert fetch(db_url, "pilot").is_active is False
 
 
-def test_short_password_is_refused(db_url, monkeypatch):
-    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "kisa")
-    with pytest.raises(SystemExit, match="en az 10"):
+def test_short_initial_password_is_refused(db_url, monkeypatch):
+    monkeypatch.setenv("TEKLIFPRO_NEW_PASSWORD", "abc")
+    with pytest.raises(SystemExit, match="en az 4"):
         create_user.main(["create", "--username", "a", "--email", "a@example.com", "--full-name", "A"])

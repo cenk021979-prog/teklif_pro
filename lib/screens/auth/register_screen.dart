@@ -170,7 +170,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               autofillHints: const [AutofillHints.newPassword],
               decoration: InputDecoration(
                 labelText: 'Şifre',
-                hintText: 'En az 6 karakter',
+                hintText: 'En az 4 karakter',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
                   icon: Icon(
@@ -182,7 +182,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
               validator: (value) =>
-                  value!.length < 6 ? 'En az 6 karakter' : null,
+                  value!.length < 4 ? 'En az 4 karakter' : null,
             ),
             const SizedBox(height: 20),
             FilledButton(
