@@ -1,0 +1,66 @@
+{
+  "baseSha256": "eb63d1dddea71830de5cab2a89482f895a546e8531885dd922058f1fe9cad282",
+  "resultSha256": "b3668ac7af7417f186c7d2032bb931c60cdb18644145aab7bd95a1fe1762f18d",
+  "edits": [
+    {
+      "offset": 425,
+      "remove": 30,
+      "insert": "from sqlalchemy import String, cast, select\n"
+    },
+    {
+      "offset": 598,
+      "remove": 0,
+      "insert": "NO_PURCHASE = 'Onaylanmış USD maliyeti yok.'\n\n"
+    },
+    {
+      "offset": 654,
+      "remove": 47,
+      "insert": "async def purchase_policy(session, product_id):\n"
+    },
+    {
+      "offset": 2728,
+      "remove": 134,
+      "insert": "    return {'product_id': product_id, 'official_list_usd': official_list, 'ready': False, 'reason': NO_PURCHASE}\n\n\nMINIMUM_PREFIX = 'web_minimum_sale_'\n\n\ndef apply_minimum(policy, minimum):\n    if minimum is None:\n        return policy\n    floor = Decimal(str(minimum))\n    policy = dict(policy, minimum_sale_usd=str(floor))\n    if policy['ready']:\n        for kind in ('retail', 'dealer'):\n            band = dict(policy[kind])\n            effective = max(floor, Decimal(band['min_usd']))\n            band.update(min_usd=str(effective), conflict=band['conflict'] or effective > Decimal(band['max_usd']))\n            policy[kind] = band\n    elif policy.get('official_list_usd') is not None and policy['reason'] == NO_PURCHASE:\n        ceiling = Decimal(str(policy['official_list_usd']))\n        band = dict(min_usd=str(floor), max_usd=str(ceiling), conflict=floor > ceiling)\n        policy.update(ready=True, retail=band.copy(), dealer=band.copy())\n    return policy\n\n\nasync def product_policy(session, product_id):\n    from app.models.settings import AppSetting\n    setting = await session.get(AppSetting, f'{MINIMUM_PREFIX}{product_id}')\n    return apply_minimum(await purchase_policy(session, product_id),\n                         (setting.value or {}).get('usd') if setting else None)\n\n\nasync def configured_products(session):\n    from app.models.product import Product\n    from app.models.settings import AppSetting\n    rows = await session.execute(select(Product, AppSetting.value).join(\n        AppSetting, AppSetting.key == MINIMUM_PREFIX + cast(Product.id, String)\n    ).where(Product.is_active == True))\n    return [(product, Decimal(str(value['usd']))) for product, value in rows if value and value.get('usd') is not None]\n\n\ndef configured_alias(code, configured):\n    from app.services.hikvision_normalizer import normalize_hikvision\n    key = (code or '').strip().casefold()\n    if not key:\n        return None\n    matches = []\n    for product, floor in configured:\n        model = normalize_hikvision(product.name, description=product.description, brand=product.brand).model\n        aliases = [product.sku, model, product.name, product.display_name, *(product.match_codes or [])]\n        if any(key == alias.strip().casefold() for alias in aliases if alias):\n            matches.append((product, floor))\n    if len(matches) > 1:\n        raise HTTPException(422, 'Ürün kodu birden fazla ürüne ait. Katalogdaki benzersiz stok kodunu seçin.')\n    return matches[0] if matches else None\n"
+    },
+    {
+      "offset": 3415,
+      "remove": 23,
+      "insert": "    admin = is_admin(user)\n    configured = await configured_products(session)\n    if admin and not configured:\n"
+    },
+    {
+      "offset": 3453,
+      "remove": 53,
+      "insert": "    floors = {product.id: floor for product, floor in configured}\n    kind = None if admin else await customer_kind(session, customer_id)\n"
+    },
+    {
+      "offset": 3781,
+      "remove": 0,
+      "insert": "        if product is None:\n            match = configured_alias(item.product_code, configured)\n            product = match[0] if match else None\n        floor = floors.get(product.id) if product else None\n        if floor is not None and saved['unit_price_usd'] < floor:\n            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç birim fiyat en az {floor} USD olmalı.')\n        if admin:\n            continue\n"
+    },
+    {
+      "offset": 3900,
+      "remove": 40,
+      "insert": "        if not product.track_inventory and floor is None:\n"
+    },
+    {
+      "offset": 7577,
+      "remove": 0,
+      "insert": "class MinimumUpdate(BaseModel):\n    usd: Decimal | None = Field(gt=0, le=Decimal('1e12'), decimal_places=2)\n\n\n"
+    },
+    {
+      "offset": 9336,
+      "remove": 88,
+      "insert": "        policy = await product_policy(session, product_id)\n        if policy['ready'] and 'cost_usd' not in policy:\n            # The released accounting client formats cost_usd whenever ready is true.\n            policy = dict(policy, ready=False, reason=(\n                f\"Onaylanmış alış maliyeti yok. Tanımlı satış aralığı \"\n                f\"{policy['minimum_sale_usd']}–{policy['official_list_usd']} USD.\"))\n        return dict(policy, can_edit=is_admin(user))\n"
+    },
+    {
+      "offset": 9735,
+      "remove": 0,
+      "insert": "        return await get_policy(product_id, session, user)\n\n    async def set_minimum(product_id: int, payload: MinimumUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):\n        await get_policy(product_id, session, user)\n        await save_setting(session, f'{MINIMUM_PREFIX}{product_id}', payload.model_dump(mode='json'), user)\n"
+    },
+    {
+      "offset": 11177,
+      "remove": 0,
+      "insert": "    application.add_api_route('/api/v1/pricing/products/{product_id}/minimum', set_minimum, methods=['PUT'])\n"
+    }
+  ]
+}
