@@ -1,0 +1,5 @@
+*.patch -text whitespace=cr-at-eol,-blank-at-eol
+*.sha256 text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.cjs text eol=lf

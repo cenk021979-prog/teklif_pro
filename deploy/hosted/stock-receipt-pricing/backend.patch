@@ -1,0 +1,1829 @@
+diff --git a/backend/app/schemas/documents.py b/backend/app/schemas/documents.py
+--- a/backend/app/schemas/documents.py
++++ b/backend/app/schemas/documents.py
+@@ -115,9 +115,26 @@
+     unit_cost: float | None
+     currency: str | None
+     incoming_invoice_id: int | None
++    invoice_line_id: int | None = None
++    invoice_number: str | None = None
++    invoice_date: date | None = None
++    supplier: str | None = None
++    unit_cost_usd: float | None = None
++    net_unit_cost: float | None = None
++    invoice_usd_rate: float | None = None
++    invoice_eur_rate: float | None = None
++    rate_date: date | None = None
++    rate_source: str | None = None
++    eur_rate_date: date | None = None
++    eur_rate_source: str | None = None
+     reversal_of_id: int | None
+     note: str | None
+     created_at: datetime
++
++
++class ProductPurchasePage(BaseModel):
++    movements: list[MovementResponse]
++    next_before_id: int | None = None
+ 
+ 
+ class LedgerInvoice(BaseModel):
+diff --git a/backend/app/services/product_import_service.py b/backend/app/services/product_import_service.py
+--- a/backend/app/services/product_import_service.py
++++ b/backend/app/services/product_import_service.py
+@@ -465,12 +465,14 @@
+             old_lp = float(existing.list_price) if existing.list_price is not None else None
+             new_lp = row.get("list_price")
+ 
++            if new_lp is None:
++                new_lp = old_lp
+             if (old_lp is None) != (new_lp is None):
+                 changes.append(f"Liste Fiyatı: {old_lp or 'Boş'} -> {new_lp or 'Boş'}")
+             elif old_lp is not None and new_lp is not None and abs(old_lp - new_lp) > 0.0001:
+                 changes.append(f"Liste Fiyatı: {old_lp:.2f} -> {new_lp:.2f}")
+ 
+-            new_curr = row.get("price_currency", "USD").upper()
++            new_curr = (row.get("price_currency", "USD") if row.get("list_price") is not None else existing.price_currency or "USD").upper()
+             if existing.price_currency and existing.price_currency.upper() != new_curr:
+                 changes.append(f"Para Birimi: {existing.price_currency} -> {new_curr}")
+ 
+@@ -603,7 +605,7 @@
+                 if product:
+                     if lp_val is not None:
+                         product.list_price = list_price_dec
+-                    if payload.get("price_currency"):
++                    if lp_val is not None and payload.get("price_currency"):
+                         product.price_currency = payload["price_currency"].upper()
+                     if payload.get("brand"):
+                         product.brand = payload["brand"]
+diff --git a/backend/app/services/product_service.py b/backend/app/services/product_service.py
+--- a/backend/app/services/product_service.py
++++ b/backend/app/services/product_service.py
+@@ -229,6 +229,12 @@
+ 
+     for key, value in update_data.items():
+         setattr(product, key, value)
++
++    if 'list_price' in update_data and update_data['list_price'] is None and product.price_currency == 'USD':
++        from app.models.settings import AppSetting
++        legacy_list = await session.get(AppSetting, f'web_official_list_{product.id}')
++        if legacy_list and isinstance(legacy_list.value, dict) and legacy_list.value.get('usd') is not None:
++            legacy_list.value = dict(legacy_list.value, usd=None)
+ 
+     try:
+         await session.commit()
+diff --git a/backend/app/services/purchase_service.py b/backend/app/services/purchase_service.py
+--- a/backend/app/services/purchase_service.py
++++ b/backend/app/services/purchase_service.py
+@@ -1,353 +1,354 @@
+-"""TP-024: kullanıcı onayından sonra gelen fatura + kalemler + stok girişi.
+-
+-Kurallar:
+-- Hepsi tek veritabanı işleminde yazılır; bir adım bile başarısız olursa
+-  hiçbir şey kaydedilmez (kısmi başarı başarı gibi gösterilmez).
+-- Aynı onay anahtarıyla tekrar gönderim aynı sonucu döndürür; aynı fatura
+-  (ETTN ya da tedarikçi + numara) ikinci kez işlenmez.
+-- Alış maliyeti ürünün satış/liste fiyatını DEĞİŞTİRMEZ.
+-- Düzeltme ters kayıtla yapılır; hareketler ve pasif fatura izlenebilir kalır.
+-- GİB/e-Fatura portalına bağlanılmaz.
+-"""
+-from __future__ import annotations
+-
+-from datetime import datetime, timezone
+-from decimal import Decimal
+-
+-from fastapi import HTTPException
+-from sqlalchemy import func, or_, select, update
+-from sqlalchemy.exc import IntegrityError
+-from sqlalchemy.ext.asyncio import AsyncSession
+-
+-from app.models.accounting import IncomingInvoice
+-from app.models.documents import DocumentDraft
+-from app.models.product import Product
+-from app.models.stock import IncomingInvoiceLine, StockMovement
+-from app.schemas.documents import DraftConfirm, DraftFields, DraftReverse
+-from app.services import correction_service
+-from app.services.document_service import get_draft
+-
+-REQUIRED_LABELS = {
+-    "supplier_name": "Satıcı",
+-    "invoice_number": "Fatura no",
+-    "invoice_date": "Fatura tarihi",
+-    "grand_total": "Genel toplam",
+-    "currency": "Para birimi",
+-}
+-
+-
+-def _now() -> datetime:
+-    return datetime.now(timezone.utc)
+-
+-
+-async def _duplicate(session: AsyncSession, fields: DraftFields) -> IncomingInvoice | None:
+-    same_number = IncomingInvoice.invoice_number == fields.invoice_number
+-    if fields.supplier_tax_id:
+-        same_supplier = or_(
+-            IncomingInvoice.supplier_tax_id == fields.supplier_tax_id,
+-            func.lower(IncomingInvoice.supplier) == fields.supplier_name.lower(),
+-        )
+-    else:
+-        same_supplier = func.lower(IncomingInvoice.supplier) == fields.supplier_name.lower()
+-    conditions = [same_number & same_supplier]
+-    if fields.ettn:
+-        conditions.append(IncomingInvoice.ettn == fields.ettn)
+-    # Ters kayıtla kapanan fatura hariç her kayıt (elle silinmiş olan dahil;
+-    # DB'de tedarikçi + numara tekildir).
+-    return await session.scalar(
+-        select(IncomingInvoice).where(IncomingInvoice.reversed_at.is_(None), or_(*conditions)).limit(1)
+-    )
+-
+-
+-# Yuvarlama toleransı (belge para biriminde; bilerek dar):
+-# - belge düzeyi: ara toplam + KDV = genel toplam için en çok 2 kuruş;
+-# - kalem toplamları ve KDV: 2 kuruş + kalem başına yarım kuruş (her kalem ayrı yuvarlanır);
+-# - miktar × birim fiyat = satır tutarı: 2 kuruş + satır tutarının on binde 5'i
+-#   (birim fiyat belgede yuvarlanmış yazılabilir).
+-TOTAL_TOLERANCE = Decimal("0.02")
+-PER_LINE_ROUNDING = Decimal("0.005")
+-UNIT_PRICE_RATE = Decimal("0.0005")
+-
+-
+-def _check_consistency(fields: DraftFields) -> None:
+-    """Kalem/ara toplam/KDV/tevkifat/ödenecek tutar tutarsızsa onayı reddeder (422).
+-
+-    Satır iskontosu: miktar × birim fiyat − iskonto = satır tutarı. Belge
+-    iskontosu iki yazımla kabul edilir: satırlara dağıtılmış (kalem toplamı =
+-    ara toplam) ya da belge düzeyinde (kalem toplamı − iskonto = ara toplam).
+-    Genel toplam ödenecek tutardır: ara toplam + KDV − tevkifat.
+-    """
+-    hint = " Tutarları belgeye göre düzeltin (iskonto/tevkifat alanları dahil)."
+-    lines = fields.lines
+-    for index, line in enumerate(lines, start=1):
+-        if line.quantity is None or line.unit_price is None or line.line_total is None:
+-            continue
+-        gross = line.quantity * line.unit_price
+-        net = gross - (line.discount_amount or Decimal(0))
+-        allowed = TOTAL_TOLERANCE + line.line_total * UNIT_PRICE_RATE
+-        if abs(net - line.line_total) > allowed:
+-            discount = f" − iskonto {line.discount_amount}" if line.discount_amount else ""
+-            raise HTTPException(
+-                422, f"{index}. kalemde miktar × birim fiyat ({gross:.2f}){discount} "
+-                     f"satır tutarına ({line.line_total}) eşit değil." + hint)
+-    allowed_lines = TOTAL_TOLERANCE + PER_LINE_ROUNDING * len(lines)
+-    totals = [line.line_total for line in lines]
+-    discount_total = fields.discount_total or Decimal(0)
+-    line_sum = sum((t for t in totals if t is not None), Decimal(0))
+-    base_ratio = Decimal(1)
+-    if lines and all(total is not None for total in totals) and fields.subtotal is not None:
+-        spread = abs(line_sum - fields.subtotal) <= allowed_lines
+-        document_level = discount_total and abs(line_sum - discount_total - fields.subtotal) <= allowed_lines
+-        if not (spread or document_level):
+-            discount = f" − belge iskontosu {discount_total}" if discount_total else ""
+-            raise HTTPException(
+-                422, f"Kalem toplamı ({line_sum}){discount} ara toplama ({fields.subtotal}) eşit değil." + hint)
+-        if document_level and not spread and line_sum:
+-            base_ratio = fields.subtotal / line_sum  # belge iskontosu KDV matrahını orantılı düşürür
+-    rates = [line.vat_rate for line in lines]
+-    if (lines and fields.vat_total is not None and all(total is not None for total in totals)
+-            and all(rate is not None for rate in rates)):
+-        expected = sum((total * rate / 100 for total, rate in zip(totals, rates)), Decimal(0)) * base_ratio
+-        allowed_vat = allowed_lines + (Decimal("0.01") * len(set(rates)) if base_ratio != 1 else 0)
+-        if abs(expected - fields.vat_total) > allowed_vat:
+-            raise HTTPException(
+-                422, f"Kalem KDV'leri toplamı ({expected:.2f}) KDV toplamına ({fields.vat_total}) eşit değil." + hint)
+-    withholding = fields.withholding_total or Decimal(0)
+-    if fields.vat_total is not None and withholding > fields.vat_total + TOTAL_TOLERANCE:
+-        raise HTTPException(422, f"KDV tevkifatı ({withholding}) KDV toplamından ({fields.vat_total}) büyük olamaz." + hint)
+-    if fields.subtotal is not None and fields.vat_total is not None:
+-        if abs(fields.subtotal + fields.vat_total - withholding - fields.grand_total) > TOTAL_TOLERANCE:
+-            part = f" − tevkifat ({withholding})" if withholding else ""
+-            raise HTTPException(
+-                422, f"Ara toplam ({fields.subtotal}) + KDV ({fields.vat_total}){part} ödenecek tutara "
+-                     f"({fields.grand_total}) eşit değil." + hint)
+-
+-
+-async def _validate(session: AsyncSession, fields: DraftFields) -> dict[int, Product]:
+-    missing = [label for name, label in REQUIRED_LABELS.items() if getattr(fields, name) in (None, "")]
+-    if missing:
+-        raise HTTPException(422, f"Onay için eksik alanlar: {', '.join(missing)}.")
+-    _check_consistency(fields)
+-    products: dict[int, Product] = {}
+-    for index, line in enumerate(fields.lines, start=1):
+-        if not line.description:
+-            raise HTTPException(422, f"{index}. kalemin açıklaması boş.")
+-        if line.product_id is None:
+-            continue
+-        if line.quantity is None or line.quantity <= 0:
+-            raise HTTPException(422, f"{index}. kalem stoğa girecek; miktar sıfırdan büyük olmalı.")
+-        product = await session.get(Product, line.product_id)
+-        if product is None or not product.is_active:
+-            raise HTTPException(422, f"{index}. kalemin eşleştirildiği ürün bulunamadı.")
+-        products[line.product_id] = product
+-    return products
+-
+-
+-async def ledger(session: AsyncSession, draft: DocumentDraft) -> dict:
+-    invoices = (await session.scalars(
+-        select(IncomingInvoice).where(IncomingInvoice.source_draft_id == draft.id).order_by(IncomingInvoice.id)
+-    )).all()
+-    invoice_ids = [invoice.id for invoice in invoices]
+-    rows = (await session.execute(
+-        select(StockMovement, Product.name)
+-        .join(Product, Product.id == StockMovement.product_id)
+-        .where(StockMovement.incoming_invoice_id.in_(invoice_ids or [-1]))
+-        .order_by(StockMovement.id)
+-    )).all()
+-    expense_lines = 0
+-    if draft.incoming_invoice_id is not None:
+-        expense_lines = await session.scalar(
+-            select(func.count()).select_from(IncomingInvoiceLine).where(
+-                IncomingInvoiceLine.invoice_id == draft.incoming_invoice_id,
+-                IncomingInvoiceLine.product_id.is_(None),
+-            )
+-        ) or 0
+-    return {
+-        "draft": draft,
+-        "invoices": [
+-            {"id": i.id, "supplier": i.supplier, "invoice_number": i.invoice_number,
+-             "amount": float(i.amount), "currency": i.currency, "is_active": i.is_active,
+-             "reversed_at": i.reversed_at, "reversal_note": i.reversal_note}
+-            for i in invoices
+-        ],
+-        "movements": [
+-            {"id": m.id, "product_id": m.product_id, "product_name": name, "quantity": float(m.quantity),
+-             "kind": m.kind, "unit_cost": None if m.unit_cost is None else float(m.unit_cost),
+-             "currency": m.currency, "incoming_invoice_id": m.incoming_invoice_id,
+-             "reversal_of_id": m.reversal_of_id, "note": m.note, "created_at": m.created_at}
+-            for m, name in rows
+-        ],
+-        "expense_lines": expense_lines,
+-    }
+-
+-
+-async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConfirm, user=None) -> dict:
+-    draft = await get_draft(session, draft_id)
+-    if draft.status == "confirmed" and draft.confirm_key == payload.idempotency_key:
+-        return await ledger(session, draft)  # tekrar gönderim: aynı sonuç
+-    if draft.status != "draft":
+-        state = "onaylanmış" if draft.status == "confirmed" else "vazgeçilmiş"
+-        raise HTTPException(409, f"Taslak {state}; tekrar onaylanamaz.")
+-    fields = DraftFields.model_validate(draft.fields)
+-    if payload.due_date and fields.invoice_date and payload.due_date < fields.invoice_date:
+-        raise HTTPException(422, "Vade tarihi fatura tarihinden önce olamaz.")
+-    products = await _validate(session, fields)
+-    duplicate = await _duplicate(session, fields)
+-    if duplicate is not None:
+-        state = "" if duplicate.is_active else ", silinmiş"
+-        raise HTTPException(
+-            409, f"Bu fatura zaten kayıtlı (gelen fatura #{duplicate.id}{state}); ikinci kez işlenmedi.")
+-
+-    user_id = getattr(user, "id", None)
+-    now = _now()
+-    try:
+-        # Koşullu geçiş: iki eşzamanlı onaydan yalnız biri ilerler.
+-        moved = await session.execute(
+-            update(DocumentDraft)
+-            .where(DocumentDraft.id == draft_id, DocumentDraft.status == "draft")
+-            .values(status="confirmed", confirm_key=payload.idempotency_key,
+-                    confirmed_at=now, confirmed_by_user_id=user_id)
+-            .execution_options(synchronize_session=False)
+-        )
+-        if moved.rowcount != 1:
+-            raise HTTPException(409, "Taslak başka bir işlemle onaylandı; sayfayı yenileyin.")
+-        invoice = IncomingInvoice(
+-            supplier=fields.supplier_name, invoice_number=fields.invoice_number,
+-            invoice_date=fields.invoice_date, due_date=payload.due_date, amount=fields.grand_total,
+-            currency=fields.currency, paid=payload.paid, notes=payload.notes,
+-            supplier_tax_id=fields.supplier_tax_id, ettn=fields.ettn,
+-            subtotal=fields.subtotal, vat_total=fields.vat_total, source_draft_id=draft_id,
+-            discount_total=fields.discount_total, withholding_total=fields.withholding_total,
+-        )
+-        session.add(invoice)
+-        await session.flush()
+-        for number, line in enumerate(fields.lines, start=1):
+-            row = IncomingInvoiceLine(
+-                invoice_id=invoice.id, line_no=number, description=line.description,
+-                quantity=line.quantity, unit=line.unit, unit_cost=line.unit_price,
+-                vat_rate=line.vat_rate, line_total=line.line_total, product_id=line.product_id,
+-                discount_amount=line.discount_amount,
+-            )
+-            session.add(row)
+-            await session.flush()
+-            product = products.get(line.product_id) if line.product_id else None
+-            if product is None or not product.track_inventory:
+-                continue
+-            # Birim kuralı: 1 Kutu = 305 m gibi; maliyet stok birimine bölünür.
+-            factor = line.stock_factor or Decimal(1)
+-            stock_qty = (line.quantity * factor).quantize(Decimal("0.001"))
+-            # Alış maliyeti net birimdir (satır iskontosu düşülmüş): satır tutarı / miktar.
+-            net_unit = (line.line_total / line.quantity if line.line_total is not None and line.quantity
+-                        else line.unit_price)
+-            unit_cost = None if net_unit is None else (net_unit / factor).quantize(Decimal("0.0001"))
+-            note = f"{fields.supplier_name} {fields.invoice_number}"
+-            if factor != 1:
+-                note += f" · {line.quantity:f} {line.unit or 'birim'} × {factor.normalize():f}"
+-            session.add(StockMovement(
+-                product_id=product.id, quantity=stock_qty, kind="purchase",
+-                unit_cost=unit_cost, currency=fields.currency,
+-                incoming_invoice_id=invoice.id, invoice_line_id=row.id,
+-                note=note, created_by_user_id=user_id,
+-            ))
+-            # Yalnız stok miktarı değişir; satış/liste fiyatına dokunulmaz.
+-            await session.execute(
+-                update(Product).where(Product.id == product.id)
+-                .values(stock_quantity=Product.stock_quantity + stock_qty)
+-                .execution_options(synchronize_session=False)
+-            )
+-        await session.execute(
+-            update(DocumentDraft).where(DocumentDraft.id == draft_id)
+-            .values(incoming_invoice_id=invoice.id)
+-            .execution_options(synchronize_session=False)
+-        )
+-        # TP-025: onaylı örnek ve tedarikçi kuralları aynı işlemde.
+-        await correction_service.learn_from_confirmation(
+-            session, draft, fields.model_dump(mode="json"), user_id)
+-        await session.commit()
+-    except IntegrityError as exc:
+-        await session.rollback()
+-        raise HTTPException(409, "Kayıt çakışması; hiçbir değişiklik yapılmadı.") from exc
+-    except BaseException:
+-        await session.rollback()
+-        raise
+-    await session.refresh(draft)
+-    return await ledger(session, draft)
+-
+-
+-async def reverse_draft(session: AsyncSession, draft_id: int, payload: DraftReverse, user=None) -> dict:
+-    draft = await get_draft(session, draft_id)
+-    if draft.status != "confirmed" or draft.incoming_invoice_id is None:
+-        raise HTTPException(409, "Yalnız onaylanmış taslak ters kayıtla düzeltilebilir.")
+-    invoice = await session.get(IncomingInvoice, draft.incoming_invoice_id)
+-    user_id = getattr(user, "id", None)
+-    now = _now()
+-    try:
+-        moved = await session.execute(
+-            update(DocumentDraft)
+-            .where(DocumentDraft.id == draft_id, DocumentDraft.status == "confirmed",
+-                   DocumentDraft.incoming_invoice_id == invoice.id)
+-            .values(status="draft", incoming_invoice_id=None, confirm_key=None,
+-                    confirmed_at=None, confirmed_by_user_id=None)
+-            .execution_options(synchronize_session=False)
+-        )
+-        if moved.rowcount != 1:
+-            raise HTTPException(409, "Taslak başka bir işlemle değişti; sayfayı yenileyin.")
+-        reversed_ids = select(StockMovement.reversal_of_id).where(StockMovement.reversal_of_id.is_not(None))
+-        movements = (await session.scalars(
+-            select(StockMovement).where(
+-                StockMovement.incoming_invoice_id == invoice.id,
+-                StockMovement.kind == "purchase",
+-                StockMovement.id.not_in(reversed_ids),
+-            )
+-        )).all()
+-        for movement in movements:
+-            session.add(StockMovement(
+-                product_id=movement.product_id, quantity=-movement.quantity, kind="purchase_reversal",
+-                unit_cost=movement.unit_cost, currency=movement.currency,
+-                incoming_invoice_id=invoice.id, invoice_line_id=movement.invoice_line_id,
+-                reversal_of_id=movement.id, note=payload.reason, created_by_user_id=user_id,
+-            ))
+-            await session.execute(
+-                update(Product).where(Product.id == movement.product_id)
+-                .values(stock_quantity=Product.stock_quantity - movement.quantity)
+-                .execution_options(synchronize_session=False)
+-            )
+-        invoice.is_active = False
+-        invoice.reversed_at = now
+-        invoice.reversal_note = payload.reason
+-        # Tedarikçi + numara DB'de tekildir; düzeltilmiş fatura aynı numarayla
+-        # yeniden onaylanabilsin diye kapanan kayıt işaretlenir (silinmez).
+-        suffix = f" (ters #{invoice.id})"
+-        invoice.invoice_number = invoice.invoice_number[: 100 - len(suffix)] + suffix
+-        await session.commit()
+-    except IntegrityError as exc:
+-        await session.rollback()
+-        raise HTTPException(409, "Ters kayıt çakıştı; hiçbir değişiklik yapılmadı.") from exc
+-    except BaseException:
+-        await session.rollback()
+-        raise
+-    await session.refresh(draft)
+-    return await ledger(session, draft)
+-
+-
+-def invoice_is_from_document(invoice: IncomingInvoice) -> bool:
+-    return invoice.source_draft_id is not None
+-
+-
+-LOCKED_FIELDS = ("supplier", "invoice_number", "invoice_date", "amount", "currency")
+-
+-
+-def check_manual_edit(invoice: IncomingInvoice, values: dict) -> None:
+-    """Belgeden gelen faturada tutar/kimlik alanları elle değiştirilemez."""
+-    if not invoice_is_from_document(invoice):
+-        return
+-    for name in LOCKED_FIELDS:
+-        old, new = getattr(invoice, name), values.get(name)
+-        if isinstance(old, Decimal) or isinstance(new, Decimal):
+-            changed = Decimal(str(old)) != Decimal(str(new))
+-        else:
+-            changed = old != new
+-        if changed:
+-            raise HTTPException(
+-                409, "Belgeden onaylanan faturanın tutar ve kimlik bilgileri burada değiştirilemez; "
+-                     "belge taslağından ters kayıt yapıp düzeltin.")
++"""TP-024: kullanıcı onayından sonra gelen fatura + kalemler + stok girişi.
++
++Kurallar:
++- Hepsi tek veritabanı işleminde yazılır; bir adım bile başarısız olursa
++  hiçbir şey kaydedilmez (kısmi başarı başarı gibi gösterilmez).
++- Aynı onay anahtarıyla tekrar gönderim aynı sonucu döndürür; aynı fatura
++  (ETTN ya da tedarikçi + numara) ikinci kez işlenmez.
++- Alış maliyeti ürünün satış/liste fiyatını DEĞİŞTİRMEZ.
++- Düzeltme ters kayıtla yapılır; hareketler ve pasif fatura izlenebilir kalır.
++- GİB/e-Fatura portalına bağlanılmaz.
++"""
++from __future__ import annotations
++
++from datetime import datetime, timezone
++from decimal import Decimal
++
++from fastapi import HTTPException
++from sqlalchemy import func, or_, select, update
++from sqlalchemy.exc import IntegrityError
++from sqlalchemy.ext.asyncio import AsyncSession
++
++from app.models.accounting import IncomingInvoice
++from app.models.documents import DocumentDraft
++from app.models.product import Product
++from app.models.stock import IncomingInvoiceLine, StockMovement
++from app.schemas.documents import DraftConfirm, DraftFields, DraftReverse
++from purchase_receipt_cost import movement_data, prepare_receipt, save_receipt
++from app.services import correction_service
++from app.services.document_service import get_draft
++
++REQUIRED_LABELS = {
++    "supplier_name": "Satıcı",
++    "invoice_number": "Fatura no",
++    "invoice_date": "Fatura tarihi",
++    "grand_total": "Genel toplam",
++    "currency": "Para birimi",
++}
++
++
++def _now() -> datetime:
++    return datetime.now(timezone.utc)
++
++
++async def _duplicate(session: AsyncSession, fields: DraftFields) -> IncomingInvoice | None:
++    same_number = IncomingInvoice.invoice_number == fields.invoice_number
++    if fields.supplier_tax_id:
++        same_supplier = or_(
++            IncomingInvoice.supplier_tax_id == fields.supplier_tax_id,
++            func.lower(IncomingInvoice.supplier) == fields.supplier_name.lower(),
++        )
++    else:
++        same_supplier = func.lower(IncomingInvoice.supplier) == fields.supplier_name.lower()
++    conditions = [same_number & same_supplier]
++    if fields.ettn:
++        conditions.append(IncomingInvoice.ettn == fields.ettn)
++    # Ters kayıtla kapanan fatura hariç her kayıt (elle silinmiş olan dahil;
++    # DB'de tedarikçi + numara tekildir).
++    return await session.scalar(
++        select(IncomingInvoice).where(IncomingInvoice.reversed_at.is_(None), or_(*conditions)).limit(1)
++    )
++
++
++# Yuvarlama toleransı (belge para biriminde; bilerek dar):
++# - belge düzeyi: ara toplam + KDV = genel toplam için en çok 2 kuruş;
++# - kalem toplamları ve KDV: 2 kuruş + kalem başına yarım kuruş (her kalem ayrı yuvarlanır);
++# - miktar × birim fiyat = satır tutarı: 2 kuruş + satır tutarının on binde 5'i
++#   (birim fiyat belgede yuvarlanmış yazılabilir).
++TOTAL_TOLERANCE = Decimal("0.02")
++PER_LINE_ROUNDING = Decimal("0.005")
++UNIT_PRICE_RATE = Decimal("0.0005")
++
++
++def _check_consistency(fields: DraftFields) -> None:
++    """Kalem/ara toplam/KDV/tevkifat/ödenecek tutar tutarsızsa onayı reddeder (422).
++
++    Satır iskontosu: miktar × birim fiyat − iskonto = satır tutarı. Belge
++    iskontosu iki yazımla kabul edilir: satırlara dağıtılmış (kalem toplamı =
++    ara toplam) ya da belge düzeyinde (kalem toplamı − iskonto = ara toplam).
++    Genel toplam ödenecek tutardır: ara toplam + KDV − tevkifat.
++    """
++    hint = " Tutarları belgeye göre düzeltin (iskonto/tevkifat alanları dahil)."
++    lines = fields.lines
++    for index, line in enumerate(lines, start=1):
++        if line.quantity is None or line.unit_price is None or line.line_total is None:
++            continue
++        gross = line.quantity * line.unit_price
++        net = gross - (line.discount_amount or Decimal(0))
++        allowed = TOTAL_TOLERANCE + line.line_total * UNIT_PRICE_RATE
++        if abs(net - line.line_total) > allowed:
++            discount = f" − iskonto {line.discount_amount}" if line.discount_amount else ""
++            raise HTTPException(
++                422, f"{index}. kalemde miktar × birim fiyat ({gross:.2f}){discount} "
++                     f"satır tutarına ({line.line_total}) eşit değil." + hint)
++    allowed_lines = TOTAL_TOLERANCE + PER_LINE_ROUNDING * len(lines)
++    totals = [line.line_total for line in lines]
++    discount_total = fields.discount_total or Decimal(0)
++    line_sum = sum((t for t in totals if t is not None), Decimal(0))
++    base_ratio = Decimal(1)
++    if lines and all(total is not None for total in totals) and fields.subtotal is not None:
++        spread = abs(line_sum - fields.subtotal) <= allowed_lines
++        document_level = discount_total and abs(line_sum - discount_total - fields.subtotal) <= allowed_lines
++        if not (spread or document_level):
++            discount = f" − belge iskontosu {discount_total}" if discount_total else ""
++            raise HTTPException(
++                422, f"Kalem toplamı ({line_sum}){discount} ara toplama ({fields.subtotal}) eşit değil." + hint)
++        if document_level and not spread and line_sum:
++            base_ratio = fields.subtotal / line_sum  # belge iskontosu KDV matrahını orantılı düşürür
++    rates = [line.vat_rate for line in lines]
++    if (lines and fields.vat_total is not None and all(total is not None for total in totals)
++            and all(rate is not None for rate in rates)):
++        expected = sum((total * rate / 100 for total, rate in zip(totals, rates)), Decimal(0)) * base_ratio
++        allowed_vat = allowed_lines + (Decimal("0.01") * len(set(rates)) if base_ratio != 1 else 0)
++        if abs(expected - fields.vat_total) > allowed_vat:
++            raise HTTPException(
++                422, f"Kalem KDV'leri toplamı ({expected:.2f}) KDV toplamına ({fields.vat_total}) eşit değil." + hint)
++    withholding = fields.withholding_total or Decimal(0)
++    if fields.vat_total is not None and withholding > fields.vat_total + TOTAL_TOLERANCE:
++        raise HTTPException(422, f"KDV tevkifatı ({withholding}) KDV toplamından ({fields.vat_total}) büyük olamaz." + hint)
++    if fields.subtotal is not None and fields.vat_total is not None:
++        if abs(fields.subtotal + fields.vat_total - withholding - fields.grand_total) > TOTAL_TOLERANCE:
++            part = f" − tevkifat ({withholding})" if withholding else ""
++            raise HTTPException(
++                422, f"Ara toplam ({fields.subtotal}) + KDV ({fields.vat_total}){part} ödenecek tutara "
++                     f"({fields.grand_total}) eşit değil." + hint)
++
++
++async def _validate(session: AsyncSession, fields: DraftFields) -> dict[int, Product]:
++    missing = [label for name, label in REQUIRED_LABELS.items() if getattr(fields, name) in (None, "")]
++    if missing:
++        raise HTTPException(422, f"Onay için eksik alanlar: {', '.join(missing)}.")
++    _check_consistency(fields)
++    products: dict[int, Product] = {}
++    for index, line in enumerate(fields.lines, start=1):
++        if not line.description:
++            raise HTTPException(422, f"{index}. kalemin açıklaması boş.")
++        if line.product_id is None:
++            continue
++        if line.quantity is None or line.quantity <= 0:
++            raise HTTPException(422, f"{index}. kalem stoğa girecek; miktar sıfırdan büyük olmalı.")
++        product = await session.get(Product, line.product_id)
++        if product is None or not product.is_active:
++            raise HTTPException(422, f"{index}. kalemin eşleştirildiği ürün bulunamadı.")
++        products[line.product_id] = product
++    return products
++
++
++async def ledger(session: AsyncSession, draft: DocumentDraft) -> dict:
++    invoices = (await session.scalars(
++        select(IncomingInvoice).where(IncomingInvoice.source_draft_id == draft.id).order_by(IncomingInvoice.id)
++    )).all()
++    invoice_ids = [invoice.id for invoice in invoices]
++    rows = (await session.execute(
++        select(StockMovement, Product.name)
++        .join(Product, Product.id == StockMovement.product_id)
++        .where(StockMovement.incoming_invoice_id.in_(invoice_ids or [-1]))
++        .order_by(StockMovement.id)
++    )).all()
++    expense_lines = 0
++    if draft.incoming_invoice_id is not None:
++        expense_lines = await session.scalar(
++            select(func.count()).select_from(IncomingInvoiceLine).where(
++                IncomingInvoiceLine.invoice_id == draft.incoming_invoice_id,
++                IncomingInvoiceLine.product_id.is_(None),
++            )
++        ) or 0
++    return {
++        "draft": draft,
++        "invoices": [
++            {"id": i.id, "supplier": i.supplier, "invoice_number": i.invoice_number,
++             "amount": float(i.amount), "currency": i.currency, "is_active": i.is_active,
++             "reversed_at": i.reversed_at, "reversal_note": i.reversal_note}
++            for i in invoices
++        ],
++        "movements": await movement_data(session, rows, invoices),
++        "expense_lines": expense_lines,
++    }
++
++
++async def confirm_draft(session: AsyncSession, draft_id: int, payload: DraftConfirm, user=None) -> dict:
++    draft = await get_draft(session, draft_id)
++    if draft.status == "confirmed" and draft.confirm_key == payload.idempotency_key:
++        return await ledger(session, draft)  # tekrar gönderim: aynı sonuç
++    if draft.status != "draft":
++        state = "onaylanmış" if draft.status == "confirmed" else "vazgeçilmiş"
++        raise HTTPException(409, f"Taslak {state}; tekrar onaylanamaz.")
++    fields = DraftFields.model_validate(draft.fields)
++    if payload.due_date and fields.invoice_date and payload.due_date < fields.invoice_date:
++        raise HTTPException(422, "Vade tarihi fatura tarihinden önce olamaz.")
++    products = await _validate(session, fields)
++    duplicate = await _duplicate(session, fields)
++    if duplicate is not None:
++        state = "" if duplicate.is_active else ", silinmiş"
++        raise HTTPException(
++            409, f"Bu fatura zaten kayıtlı (gelen fatura #{duplicate.id}{state}); ikinci kez işlenmedi.")
++
++    receipt = await prepare_receipt(fields, products)
++    user_id = getattr(user, "id", None)
++    now = _now()
++    try:
++        # Koşullu geçiş: iki eşzamanlı onaydan yalnız biri ilerler.
++        moved = await session.execute(
++            update(DocumentDraft)
++            .where(DocumentDraft.id == draft_id, DocumentDraft.status == "draft",
++                   DocumentDraft.updated_at == draft.updated_at)
++            .values(status="confirmed", confirm_key=payload.idempotency_key,
++                    confirmed_at=now, confirmed_by_user_id=user_id)
++            .execution_options(synchronize_session=False)
++        )
++        if moved.rowcount != 1:
++            raise HTTPException(409, "Taslak başka bir işlemle onaylandı; sayfayı yenileyin.")
++        invoice = IncomingInvoice(
++            supplier=fields.supplier_name, invoice_number=fields.invoice_number,
++            invoice_date=fields.invoice_date, due_date=payload.due_date, amount=fields.grand_total,
++            currency=fields.currency, paid=payload.paid, notes=payload.notes,
++            supplier_tax_id=fields.supplier_tax_id, ettn=fields.ettn,
++            subtotal=fields.subtotal, vat_total=fields.vat_total, source_draft_id=draft_id,
++            discount_total=fields.discount_total, withholding_total=fields.withholding_total,
++        )
++        session.add(invoice)
++        await session.flush()
++        for number, line in enumerate(fields.lines, start=1):
++            row = IncomingInvoiceLine(
++                invoice_id=invoice.id, line_no=number, description=line.description,
++                quantity=line.quantity, unit=line.unit, unit_cost=line.unit_price,
++                vat_rate=line.vat_rate, line_total=line.line_total, product_id=line.product_id,
++                discount_amount=line.discount_amount,
++            )
++            session.add(row)
++            await session.flush()
++            product = products.get(line.product_id) if line.product_id else None
++            if product is None or not product.track_inventory:
++                continue
++            # Birim kuralı: 1 Kutu = 305 m gibi; maliyet stok birimine bölünür.
++            factor = line.stock_factor or Decimal(1)
++            stock_qty = (line.quantity * factor).quantize(Decimal("0.001"))
++            if stock_qty <= 0:
++                raise HTTPException(422, f'{number}. satırın miktarı stok hassasiyetinin altında.')
++            receipt['lines'][str(row.id)] = receipt['items'][number - 1]
++            # Alış maliyeti net birimdir (satır iskontosu düşülmüş): satır tutarı / miktar.
++            net_unit = (line.line_total / line.quantity if line.line_total is not None and line.quantity
++                        else line.unit_price)
++            unit_cost = None if net_unit is None else (net_unit / factor).quantize(Decimal("0.0001"))
++            note = f"{fields.supplier_name} {fields.invoice_number}"
++            if factor != 1:
++                note += f" · {line.quantity:f} {line.unit or 'birim'} × {factor.normalize():f}"
++            session.add(StockMovement(
++                product_id=product.id, quantity=stock_qty, kind="purchase",
++                unit_cost=unit_cost, currency=fields.currency,
++                incoming_invoice_id=invoice.id, invoice_line_id=row.id,
++                note=note, created_by_user_id=user_id,
++            ))
++            # Yalnız stok miktarı değişir; satış/liste fiyatına dokunulmaz.
++            await session.execute(
++                update(Product).where(Product.id == product.id)
++                .values(stock_quantity=Product.stock_quantity + stock_qty)
++                .execution_options(synchronize_session=False)
++            )
++        await session.execute(
++            update(DocumentDraft).where(DocumentDraft.id == draft_id)
++            .values(incoming_invoice_id=invoice.id)
++            .execution_options(synchronize_session=False)
++        )
++        save_receipt(session, invoice.id, receipt, user_id)
++        # TP-025: onaylı örnek ve tedarikçi kuralları aynı işlemde.
++        await correction_service.learn_from_confirmation(
++            session, draft, fields.model_dump(mode="json"), user_id)
++        await session.commit()
++    except IntegrityError as exc:
++        await session.rollback()
++        raise HTTPException(409, "Kayıt çakışması; hiçbir değişiklik yapılmadı.") from exc
++    except BaseException:
++        await session.rollback()
++        raise
++    await session.refresh(draft)
++    return await ledger(session, draft)
++
++
++async def reverse_draft(session: AsyncSession, draft_id: int, payload: DraftReverse, user=None) -> dict:
++    draft = await get_draft(session, draft_id)
++    if draft.status != "confirmed" or draft.incoming_invoice_id is None:
++        raise HTTPException(409, "Yalnız onaylanmış taslak ters kayıtla düzeltilebilir.")
++    invoice = await session.get(IncomingInvoice, draft.incoming_invoice_id)
++    user_id = getattr(user, "id", None)
++    now = _now()
++    try:
++        moved = await session.execute(
++            update(DocumentDraft)
++            .where(DocumentDraft.id == draft_id, DocumentDraft.status == "confirmed",
++                   DocumentDraft.incoming_invoice_id == invoice.id)
++            .values(status="draft", incoming_invoice_id=None, confirm_key=None,
++                    confirmed_at=None, confirmed_by_user_id=None)
++            .execution_options(synchronize_session=False)
++        )
++        if moved.rowcount != 1:
++            raise HTTPException(409, "Taslak başka bir işlemle değişti; sayfayı yenileyin.")
++        reversed_ids = select(StockMovement.reversal_of_id).where(StockMovement.reversal_of_id.is_not(None))
++        movements = (await session.scalars(
++            select(StockMovement).where(
++                StockMovement.incoming_invoice_id == invoice.id,
++                StockMovement.kind == "purchase",
++                StockMovement.id.not_in(reversed_ids),
++            )
++        )).all()
++        for movement in movements:
++            session.add(StockMovement(
++                product_id=movement.product_id, quantity=-movement.quantity, kind="purchase_reversal",
++                unit_cost=movement.unit_cost, currency=movement.currency,
++                incoming_invoice_id=invoice.id, invoice_line_id=movement.invoice_line_id,
++                reversal_of_id=movement.id, note=payload.reason, created_by_user_id=user_id,
++            ))
++            await session.execute(
++                update(Product).where(Product.id == movement.product_id)
++                .values(stock_quantity=Product.stock_quantity - movement.quantity)
++                .execution_options(synchronize_session=False)
++            )
++        invoice.is_active = False
++        invoice.reversed_at = now
++        invoice.reversal_note = payload.reason
++        # Tedarikçi + numara DB'de tekildir; düzeltilmiş fatura aynı numarayla
++        # yeniden onaylanabilsin diye kapanan kayıt işaretlenir (silinmez).
++        suffix = f" (ters #{invoice.id})"
++        invoice.invoice_number = invoice.invoice_number[: 100 - len(suffix)] + suffix
++        await session.commit()
++    except IntegrityError as exc:
++        await session.rollback()
++        raise HTTPException(409, "Ters kayıt çakıştı; hiçbir değişiklik yapılmadı.") from exc
++    except BaseException:
++        await session.rollback()
++        raise
++    await session.refresh(draft)
++    return await ledger(session, draft)
++
++
++def invoice_is_from_document(invoice: IncomingInvoice) -> bool:
++    return invoice.source_draft_id is not None
++
++
++LOCKED_FIELDS = ("supplier", "invoice_number", "invoice_date", "amount", "currency")
++
++
++def check_manual_edit(invoice: IncomingInvoice, values: dict) -> None:
++    """Belgeden gelen faturada tutar/kimlik alanları elle değiştirilemez."""
++    if not invoice_is_from_document(invoice):
++        return
++    for name in LOCKED_FIELDS:
++        old, new = getattr(invoice, name), values.get(name)
++        if isinstance(old, Decimal) or isinstance(new, Decimal):
++            changed = Decimal(str(old)) != Decimal(str(new))
++        else:
++            changed = old != new
++        if changed:
++            raise HTTPException(
++                409, "Belgeden onaylanan faturanın tutar ve kimlik bilgileri burada değiştirilemez; "
++                     "belge taslağından ters kayıt yapıp düzeltin.")
+diff --git a/backend/invoice_workflow.py b/backend/invoice_workflow.py
+--- a/backend/invoice_workflow.py
++++ b/backend/invoice_workflow.py
+@@ -11,7 +11,9 @@
+ from fastapi import HTTPException
+ from pydantic import Field
+ 
+-from pricing_policy import price_limits, usd_cost
++from pricing_policy import price_limits
++from purchase_receipt_cost import confirmed_cost_rows, line_costs, product_history
++from purchase_invoice_fx import receipt_rates
+ 
+ # This local demo processes the Güde examples explicitly supplied by its owner.
+ # A future company instance must supply its own identity, not reuse this one.
+@@ -32,33 +34,19 @@
+     return 'unknown'
+ 
+ 
+-def cost_preview(fields):
+-    rows = fields.get('lines') or []
+-    result = []
+-    # Document-level discount must reduce net unit cost too. Line discounts are
+-    # already included in line_total and must not be deducted a second time.
+-    totals = [Decimal(str(r['line_total'])) if r.get('line_total') is not None else None for r in rows]
+-    total = sum((v for v in totals if v is not None), Decimal(0))
+-    subtotal = fields.get('subtotal')
+-    ratio = Decimal(1)
+-    if subtotal is not None and all(v is not None for v in totals) and total:
+-        net = Decimal(str(subtotal))
+-        discount = Decimal(str(fields.get('discount_total') or 0))
+-        if abs(total - discount - net) <= Decimal('0.02') and abs(total - net) > Decimal('0.02'):
+-            ratio = net / total
+-    for i, row in enumerate(rows):
+-        item = {'index': i, 'product_id': row.get('product_id'), 'cost_usd': None}
+-        try:
+-            if fields.get('currency') != 'TRY' or fields.get('invoice_usd_rate') is None:
+-                raise ValueError('TL net tutar ve faturadaki USD/TRY kuru gerekli; güncel kur kullanılmaz.')
+-            if row.get('line_total') is None or row.get('quantity') is None:
+-                raise ValueError('Net satır tutarı ve miktar gerekli.')
+-            cost = usd_cost(Decimal(str(row['line_total'])) * ratio, row['quantity'], fields['invoice_usd_rate'], row.get('stock_factor') or 1)
+-            item.update(cost_usd=f'{cost:f}', retail=price_limits(cost), dealer=price_limits(cost, 'dealer'))
+-        except (ValueError, ArithmeticError) as exc:
+-            item['reason'] = str(exc)
+-        result.append(item)
+-    return result
++def cost_preview(fields, rates=None):
++    if rates is None:
++        rates = {code: {'value': fields[key]} for code, key in
++                 (('USD', 'invoice_usd_rate'), ('EUR', 'invoice_eur_rate')) if fields.get(key)}
++    try:
++        rows = line_costs(fields, rates)
++    except (ValueError, ArithmeticError) as exc:
++        return [{'index': i, 'product_id': row.get('product_id'), 'cost_usd': None, 'reason': str(exc)}
++                for i, row in enumerate(fields.get('lines') or [])]
++    for row in rows:
++        if row['cost_usd'] is not None and Decimal(row['cost_usd']) > 0:
++            row.update(retail=price_limits(row['cost_usd']), dealer=price_limits(row['cost_usd'], 'dealer'))
++    return rows
+ 
+ 
+ def install():
+@@ -79,6 +67,7 @@
+         invoice_type: str | None = Field(default=None, max_length=100)
+         delivery_method: str | None = Field(default=None, max_length=100)
+         invoice_usd_rate: Decimal | None = Field(default=None, gt=0, le=Decimal('1e9'))
++        invoice_eur_rate: Decimal | None = Field(default=None, gt=0, le=Decimal('1e9'))
+         gross_subtotal: Decimal | None = Field(default=None, ge=0, le=Decimal('1e12'))
+         lines: list[WebLine] = Field(default_factory=list, max_length=500)
+ 
+@@ -118,13 +107,13 @@
+ 
+ 
+ def attach_routes(application):
+-    from fastapi import Depends
++    from fastapi import Depends, Query
+     from sqlalchemy.ext.asyncio import AsyncSession
+     from app.database import get_session
+     from app.routers.auth import get_current_user
+     from app.core.roles import user_roles
+     from app.services.document_service import get_draft
+-    from app.schemas.documents import DraftFields
++    from app.schemas.documents import DraftFields, ProductPurchasePage
+ 
+     # Shared role gates remain in place. The preview is read-only and available
+     # only to accounting/admin, like the document workflow itself.
+@@ -133,6 +122,29 @@
+             raise HTTPException(403, 'Muhasebe yetkisi gerekli.')
+         draft = await get_draft(session, draft_id)
+         fields = DraftFields.model_validate(draft.fields).model_dump(mode='json')
+-        return {'direction': direction(fields), 'rows': cost_preview(fields)}
++        frozen = await confirmed_cost_rows(session, draft) if draft.status == 'confirmed' else None
++        rates = None
++        if frozen is None and draft.status == 'draft' and fields.get('invoice_date') and any(r.get('product_id') for r in fields.get('lines', [])):
++            try:
++                rates = await receipt_rates(fields)
++            except (ValueError, ArithmeticError):
++                pass  # Leave incomplete drafts editable. Confirmation explains the blocking rate.
++        rows = cost_preview(fields, rates)
++        for snapshot in frozen or ():
++            row = rows[snapshot['index']]
++            row.update(snapshot)
++            if Decimal(row['cost_usd']) > 0:
++                row.update(retail=price_limits(row['cost_usd']), dealer=price_limits(row['cost_usd'], 'dealer'))
++            row.pop('reason', None)
++        return {'direction': direction(fields), 'rows': rows}
++
++    async def history(product_id: int, limit: int = Query(default=50, ge=1, le=100),
++                      before_id: int | None = Query(default=None, ge=1),
++                      session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        if not user_roles(user) & {'admin', 'accounting'}:
++            raise HTTPException(403, 'Muhasebe yetkisi gerekli.')
++        return await product_history(session, product_id, before_id, limit)
++
++    application.add_api_route('/api/v1/pricing/products/{product_id}/purchases', history, methods=['GET'], response_model=ProductPurchasePage)
+ 
+     application.add_api_route('/api/v1/documents/drafts/{draft_id}/cost-preview', preview, methods=['GET'])
+diff --git a/backend/pricing_policy.py b/backend/pricing_policy.py
+--- a/backend/pricing_policy.py
++++ b/backend/pricing_policy.py
+@@ -25,7 +25,7 @@
+     ceiling = c * Decimal('1.3') if customer_kind == 'dealer' else (listed if listed is not None else c * 2)
+     return {
+         'rule_version': RULE_VERSION, 'cost_usd': f'{c:f}',
+-        'list_usd': f'{listed if listed is not None else c * 2:f}',
++        'list_usd': f'{listed:f}' if listed is not None else None,
+         'min_usd': f'{floor.quantize(Decimal("0.01"), rounding=ROUND_CEILING):f}',
+         'max_usd': f'{ceiling.quantize(Decimal("0.01"), rounding=ROUND_FLOOR):f}',
+         'conflict': floor > ceiling,
+diff --git a/backend/purchase_invoice_fx.py b/backend/purchase_invoice_fx.py
+new file mode 100644
+--- /dev/null
++++ b/backend/purchase_invoice_fx.py
+@@ -0,0 +1,54 @@
++"""Fetch document-date exchange evidence without using the current quote rate."""
++import asyncio
++from datetime import date, datetime, timedelta, timezone
++from functools import lru_cache
++from urllib.error import HTTPError
++from urllib.request import Request, urlopen
++from xml.etree.ElementTree import ParseError
++
++from app.services.exchange_rate_service import MAX_XML_BYTES, parse_tcmb_rates
++
++
++@lru_cache(maxsize=256)
++def _published(day):
++    url = f'https://www.tcmb.gov.tr/kurlar/{day:%Y%m}/{day:%d%m%Y}.xml'
++    req = Request(url, headers={'User-Agent': 'TeklifPro/1', 'Accept': 'application/xml'})
++    with urlopen(req, timeout=5) as response:
++        rates = parse_tcmb_rates(response.read(MAX_XML_BYTES + 1))
++    if any(item.rate_date != day for item in rates.values()):
++        raise ValueError('TCMB bülten tarihi istenen tarihle uyuşmuyor.')
++    return {code: str(item.rate) for code, item in rates.items()}
++
++
++def _lookup(target):
++    for offset in range(12):
++        day = target - timedelta(days=offset)
++        if day.weekday() > 4:
++            continue
++        try:
++            return day.isoformat(), _published(day)
++        except HTTPError as exc:
++            if exc.code not in (404, 410):
++                raise  # A network failure cannot prove there was no newer bulletin.
++    raise ValueError('Geçerli TCMB bülteni bulunamadı.')
++
++
++async def receipt_rates(fields):
++    doc_date = date.fromisoformat(str(fields['invoice_date']))
++    codes = ('USD', 'EUR') if fields.get('currency') == 'EUR' else ('USD',)
++    result = {}
++    for code in codes:
++        given = fields.get(f'invoice_{code.lower()}_rate')
++        if given is not None:
++            result[code] = {'value': str(given), 'date': doc_date.isoformat(), 'source': 'invoice'}
++    missing = set(codes) - result.keys()
++    if not missing:
++        return result
++    if doc_date > datetime.now(timezone(timedelta(hours=3))).date():
++        raise ValueError('İleri tarihli faturada belge üzerindeki döviz kurunu girin.')
++    try:
++        stamp, bulletin = await asyncio.wait_for(asyncio.to_thread(_lookup, doc_date), 12)
++    except (OSError, ValueError, ParseError, asyncio.TimeoutError) as exc:
++        raise ValueError(f'{doc_date:%d.%m.%Y} tarihi için TCMB kuru doğrulanamadı. Faturadaki {", ".join(sorted(missing))}/TRY kurunu girin.') from exc
++    result.update({code: {'value': bulletin[code], 'date': stamp, 'source': 'TCMB'} for code in missing})
++    return result
+diff --git a/backend/purchase_receipt_cost.py b/backend/purchase_receipt_cost.py
+new file mode 100644
+--- /dev/null
++++ b/backend/purchase_receipt_cost.py
+@@ -0,0 +1,146 @@
++"""Per-invoice stock receipt snapshots within the stock posting transaction."""
++from decimal import Decimal
++
++from fastapi import HTTPException
++from sqlalchemy import select
++
++from app.models.accounting import IncomingInvoice
++from app.models.product import Product
++from app.models.settings import AppSetting
++from app.models.stock import StockMovement
++from purchase_invoice_fx import receipt_rates
++
++PREFIX = 'stock_receipt_cost_v1_'
++
++
++def number(value):
++    return None if value is None else Decimal(str(value))
++
++
++def net_totals(fields):
++    totals = []
++    for row in fields.get('lines') or []:
++        net = number(row.get('line_total'))
++        qty, price = number(row.get('quantity')), number(row.get('unit_price'))
++        if net is None and qty is not None and price is not None:
++            net = qty * price - (number(row.get('discount_amount')) or 0)
++        totals.append(net)
++    discount = number(fields.get('discount_total')) or 0
++    if not discount:
++        return totals
++    subtotal = number(fields.get('subtotal'))
++    if subtotal is None and fields.get('grand_total') is not None and fields.get('vat_total') is not None:
++        subtotal = number(fields['grand_total']) + (number(fields.get('withholding_total')) or 0) - number(fields['vat_total'])
++    if subtotal is None or None in totals:
++        raise ValueError('Belge iskontosunu dağıtmak için net ara toplam ve tüm kalem tutarları gerekli.')
++    total = sum(totals)
++    tolerance = Decimal('0.02') + len(totals) * Decimal('0.005')
++    if abs(total - subtotal) <= tolerance:
++        return totals
++    if total <= 0 or subtotal < 0 or abs(total - discount - subtotal) > tolerance:
++        raise ValueError('Belge iskontosu ile net ara toplam uyuşmuyor.')
++    return [net * subtotal / total for net in totals]
++
++
++def line_costs(fields, rates):
++    currency = fields.get('currency')
++    result = []
++    for index, (line, net) in enumerate(zip(fields.get('lines') or [], net_totals(fields))):
++        qty, factor = number(line.get('quantity')), number(line.get('stock_factor')) or Decimal(1)
++        row = {'index': index, 'product_id': line.get('product_id'), 'net_unit_cost': None, 'cost_usd': None}
++        result.append(row)
++        if net is None or net < 0 or qty is None or qty <= 0 or factor <= 0:
++            row['reason'] = 'Geçerli net satır tutarı ve miktar gerekli.'
++            continue
++        native = net / (qty * factor)
++        row['net_unit_cost'] = format(native, 'f')
++        if currency == 'USD':
++            usd = native
++        elif currency == 'TRY' and rates.get('USD'):
++            usd = native / number(rates['USD']['value'])
++        elif currency == 'EUR' and rates.get('USD') and rates.get('EUR'):
++            usd = native * number(rates['EUR']['value']) / number(rates['USD']['value'])
++        else:
++            row['reason'] = 'Fatura tarihine ait döviz kurları gerekli.'
++            continue
++        row['cost_usd'] = format(usd, 'f')
++    return result
++
++
++async def prepare_receipt(fields, products):
++    if not any(p.track_inventory for p in products.values()):
++        return None
++    data = fields.model_dump(mode='json')
++    try:
++        rates = await receipt_rates(data)
++        rows = line_costs(data, rates)
++        for i, row in enumerate(rows, 1):
++            p = products.get(row['product_id'])
++            if p and p.track_inventory and row['cost_usd'] is None:
++                raise ValueError(f'{i}. stok kaleminde net alış tutarı ve geçerli miktar gerekli.')
++    except (ValueError, ArithmeticError) as exc:
++        raise HTTPException(422, str(exc)) from exc
++    return {'invoice_number': fields.invoice_number, 'invoice_date': data['invoice_date'],
++            'supplier': fields.supplier_name, 'currency': fields.currency, 'rates': rates,
++            'items': rows, 'lines': {}}
++
++
++def save_receipt(session, invoice_id, receipt, user_id):
++    if receipt is not None:
++        del receipt['items']
++        session.add(AppSetting(key=PREFIX + str(invoice_id), value=receipt, updated_by_user_id=user_id))
++
++
++def provenance(receipt):
++    usd = receipt['rates']['USD']
++    eur = receipt['rates'].get('EUR', {})
++    return {'invoice_usd_rate': usd['value'], 'rate_date': usd['date'], 'rate_source': usd['source'],
++            'invoice_eur_rate': eur.get('value'), 'eur_rate_date': eur.get('date'), 'eur_rate_source': eur.get('source')}
++
++
++async def confirmed_cost_rows(session, draft):
++    stored = await session.get(AppSetting, PREFIX + str(draft.incoming_invoice_id)) if draft.incoming_invoice_id else None
++    if stored is None:
++        return None
++    data = stored.value
++    rates = provenance(data)
++    return [dict(row, **rates) for row in data['lines'].values()]
++
++
++async def movement_data(session, pairs, invoices):
++    refs = {inv.id: inv for inv in invoices}
++    keys = [PREFIX + str(i) for i in refs]
++    settings = dict((await session.execute(select(AppSetting.key, AppSetting.value).where(AppSetting.key.in_(keys)))).all()) if keys else {}
++    result = []
++    for m, name in pairs:
++        inv = refs.get(m.incoming_invoice_id)
++        stored = settings.get(PREFIX + str(m.incoming_invoice_id))
++        data = {'id': m.id, 'product_id': m.product_id, 'product_name': name, 'quantity': float(m.quantity),
++                'kind': m.kind, 'unit_cost': float(m.unit_cost) if m.unit_cost is not None else None, 'currency': m.currency,
++                'incoming_invoice_id': m.incoming_invoice_id, 'invoice_line_id': m.invoice_line_id,
++                'reversal_of_id': m.reversal_of_id, 'note': m.note, 'created_at': m.created_at,
++                'invoice_number': inv.invoice_number if inv else None, 'invoice_date': inv.invoice_date if inv else None,
++                'supplier': inv.supplier if inv else None, 'unit_cost_usd': None, 'net_unit_cost': None,
++                'invoice_usd_rate': None, 'rate_date': None, 'rate_source': None,
++                'invoice_eur_rate': None, 'eur_rate_date': None, 'eur_rate_source': None}
++        if stored:
++            line = stored['lines'].get(str(m.invoice_line_id))
++            if line:
++                data.update(provenance(stored), invoice_number=stored['invoice_number'],
++                            net_unit_cost=line['net_unit_cost'], unit_cost_usd=line['cost_usd'])
++        result.append(data)
++    return result
++
++
++async def product_history(session, product_id, before_id, limit):
++    if not await session.get(Product, product_id):
++        raise HTTPException(404, 'Ürün bulunamadı.')
++    query = select(StockMovement, Product.name, IncomingInvoice).join(Product, StockMovement.product_id == Product.id).outerjoin(
++        IncomingInvoice, StockMovement.incoming_invoice_id == IncomingInvoice.id
++    ).where(StockMovement.product_id == product_id, StockMovement.kind.in_(('purchase', 'purchase_reversal')))
++    if before_id is not None:
++        query = query.where(StockMovement.id < before_id)
++    rows = (await session.execute(query.order_by(StockMovement.id.desc()).limit(limit + 1))).all()
++    page = rows[:limit]
++    return {'movements': await movement_data(session, [(m, n) for m, n, _ in page], [i for _, _, i in page if i]),
++            'next_before_id': page[-1][0].id if len(rows) > limit else None}
+diff --git a/backend/web_pricing.py b/backend/web_pricing.py
+--- a/backend/web_pricing.py
++++ b/backend/web_pricing.py
+@@ -1,298 +1,404 @@
+-"""Web-demo price authority. Existing quote calculations remain authoritative.
+-
+-Pricing uses the latest active, confirmed purchase draft; reversals invalidate
+-its cost automatically. No historical invoice, quote or stock value is changed.
+-"""
+-from contextvars import ContextVar
+-from decimal import Decimal
+-from functools import wraps
+-
+-from fastapi import Depends, HTTPException, Request
+-from pydantic import BaseModel, Field, ValidationError
+-from sqlalchemy import String, cast, select
+-from sqlalchemy.ext.asyncio import AsyncSession
+-
+-from invoice_workflow import cost_preview, direction
+-from pricing_policy import price_limits
+-
+-NO_PURCHASE = 'Onaylanmış USD maliyeti yok.'
+-
+-actor = ContextVar('web_pricing_actor', default=None)
+-
+-
+-async def purchase_policy(session, product_id):
+-    from app.models.documents import DocumentDraft
+-    from app.models.accounting import IncomingInvoice
+-    from app.models.settings import AppSetting
+-    from app.models.product import Product
+-    product = await session.get(Product, product_id)
+-    if not product or not product.is_active:
+-        raise HTTPException(404, 'Ürün bulunamadı.')
+-    official = await session.get(AppSetting, f'web_official_list_{product_id}')
+-    official_list = (official.value or {}).get('usd') if official else None
+-    drafts = (await session.scalars(select(DocumentDraft).join(
+-        IncomingInvoice, IncomingInvoice.id == DocumentDraft.incoming_invoice_id
+-    ).where(DocumentDraft.status == 'confirmed', IncomingInvoice.is_active == True,
+-            IncomingInvoice.reversed_at.is_(None)).order_by(DocumentDraft.confirmed_at.desc(), DocumentDraft.id.desc()))).all()
+-    for draft in drafts:
+-        if direction(draft.fields) != 'purchase':
+-            continue
+-        matching = [r for r in cost_preview(draft.fields) if r['product_id'] == product_id]
+-        if not matching:
+-            continue
+-        # Several lines for one SKU can represent different prices; don't choose
+-        # an arbitrary row. Accounting must resolve it before standard pricing.
+-        costs = {r['cost_usd'] for r in matching}
+-        if len(costs) != 1 or None in costs:
+-            return {'product_id': product_id, 'official_list_usd': official_list, 'ready': False, 'reason': 'Son alışta kur/maliyet eksik veya aynı ürünün farklı maliyetli satırları var.'}
+-        cost = matching[0]['cost_usd']
+-        return {'product_id': product_id, 'ready': True, 'cost_usd': cost,
+-                'official_list_usd': official_list, 'source_draft_id': draft.id,
+-                'invoice_date': draft.fields.get('invoice_date'),
+-                'invoice_usd_rate': draft.fields.get('invoice_usd_rate'),
+-                'retail': price_limits(cost, 'retail', official_list),
+-                'dealer': price_limits(cost, 'dealer', official_list)}
+-    return {'product_id': product_id, 'official_list_usd': official_list, 'ready': False, 'reason': NO_PURCHASE}
+-
+-
+-MINIMUM_PREFIX = 'web_minimum_sale_'
+-
+-
+-def apply_minimum(policy, minimum):
+-    if minimum is None:
+-        return policy
+-    floor = Decimal(str(minimum))
+-    policy = dict(policy, minimum_sale_usd=str(floor))
+-    if policy['ready']:
+-        for kind in ('retail', 'dealer'):
+-            band = dict(policy[kind])
+-            effective = max(floor, Decimal(band['min_usd']))
+-            band.update(min_usd=str(effective), conflict=band['conflict'] or effective > Decimal(band['max_usd']))
+-            policy[kind] = band
+-    elif policy.get('official_list_usd') is not None and policy['reason'] == NO_PURCHASE:
+-        ceiling = Decimal(str(policy['official_list_usd']))
+-        band = dict(min_usd=str(floor), max_usd=str(ceiling), conflict=floor > ceiling)
+-        policy.update(ready=True, retail=band.copy(), dealer=band.copy())
+-    return policy
+-
+-
+-async def product_policy(session, product_id):
+-    from app.models.settings import AppSetting
+-    setting = await session.get(AppSetting, f'{MINIMUM_PREFIX}{product_id}')
+-    return apply_minimum(await purchase_policy(session, product_id),
+-                         (setting.value or {}).get('usd') if setting else None)
+-
+-
+-async def configured_products(session):
+-    from app.models.product import Product
+-    from app.models.settings import AppSetting
+-    rows = await session.execute(select(Product, AppSetting.value).join(
+-        AppSetting, AppSetting.key == MINIMUM_PREFIX + cast(Product.id, String)
+-    ).where(Product.is_active == True))
+-    return [(product, Decimal(str(value['usd']))) for product, value in rows if value and value.get('usd') is not None]
+-
+-
+-def configured_alias(code, configured):
+-    from app.services.hikvision_normalizer import normalize_hikvision
+-    key = (code or '').strip().casefold()
+-    if not key:
+-        return None
+-    matches = []
+-    for product, floor in configured:
+-        model = normalize_hikvision(product.name, description=product.description, brand=product.brand).model
+-        aliases = [product.sku, model, product.name, product.display_name, *(product.match_codes or [])]
+-        if any(key == alias.strip().casefold() for alias in aliases if alias):
+-            matches.append((product, floor))
+-    if len(matches) > 1:
+-        raise HTTPException(422, 'Ürün kodu birden fazla ürüne ait. Katalogdaki benzersiz stok kodunu seçin.')
+-    return matches[0] if matches else None
+-
+-
+-async def customer_kind(session, customer_id):
+-    from app.models.settings import AppSetting
+-    row = await session.get(AppSetting, f'web_customer_kind_{customer_id}')
+-    return row.value['kind'] if row else 'retail'
+-
+-
+-async def validate_items(session, customer_id, items, rate, eur_rate, user):
+-    from app.core.roles import is_admin
+-    from app.models.product import Product
+-    from app.services.quote_service import calculate_canonical_totals
+-    if user is None:
+-        raise HTTPException(403, 'Fiyat doğrulaması için oturum gerekli.')
+-    admin = is_admin(user)
+-    configured = await configured_products(session)
+-    if admin and not configured:
+-        return
+-    floors = {product.id: floor for product, floor in configured}
+-    kind = None if admin else await customer_kind(session, customer_id)
+-    calculated = calculate_canonical_totals(items, rate, eur_rate)['items']
+-    for index, (item, saved) in enumerate(zip(items, calculated), start=1):
+-        product = await session.scalar(select(Product).where(Product.sku == item.product_code, Product.is_active == True))
+-        if product is None:
+-            match = configured_alias(item.product_code, configured)
+-            product = match[0] if match else None
+-        floor = floors.get(product.id) if product else None
+-        if floor is not None and saved['unit_price_usd'] < floor:
+-            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç birim fiyat en az {floor} USD olmalı.')
+-        if admin:
+-            continue
+-        if not product:
+-            raise HTTPException(422, f'{index}. kalem katalogdaki ürünle eşleştirilmeli.')
+-        if not product.track_inventory and floor is None:
+-            continue  # Labour/service items have no purchase-product multiplier.
+-        policy = await product_policy(session, product.id)
+-        if not policy['ready']:
+-            raise HTTPException(422, f'{index}. kalem: ' + policy['reason'])
+-        limits = policy[kind]
+-        effective = saved['unit_price_usd']  # Same rounding/conversion/discount as persistence.
+-        if limits['conflict'] or not Decimal(limits['min_usd']) <= effective <= Decimal(limits['max_usd']):
+-            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç fiyat {limits["min_usd"]}–{limits["max_usd"]} USD aralığında olmalı.')
+-
+-
+-def install():
+-    from app.core import permissions
+-    from app.services import quote_service
+-    if getattr(quote_service.create_quote, '_web_pricing', False):
+-        return
+-    original_guard = permissions.module_guard
+-
+-    async def guard(request: Request, user=Depends(permissions.get_current_user)):
+-        result = await original_guard(request, user)
+-        actor.set(user)  # Dependency and endpoint execute in the same request task.
+-        return result
+-    permissions.module_guard = guard
+-    create = quote_service.create_quote
+-    update = quote_service.update_quote
+-    revision = quote_service.create_revision
+-
+-    @wraps(create)
+-    async def checked_create(session, payload):
+-        await validate_items(session, payload.customer_id, payload.items, payload.exchange_rate, payload.eur_exchange_rate, actor.get())
+-        return await create(session, payload)
+-
+-    @wraps(update)
+-    async def checked_update(session, quote_id, payload):
+-        source = await quote_service.get_quote(session, quote_id)
+-        # Title-only edits preserve frozen historical prices. Repricing,
+-        # customer changes and rate changes are checked against current rules.
+-        changes = payload.model_fields_set
+-        if changes & {'items', 'customer_id', 'exchange_rate', 'eur_exchange_rate'}:
+-            from app.schemas.quote import QuoteItemCreate
+-            items = payload.items if payload.items is not None else [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
+-            await validate_items(session, payload.customer_id or source.customer_id, items,
+-                                 payload.exchange_rate if payload.exchange_rate is not None else source.exchange_rate,
+-                                 payload.eur_exchange_rate if payload.eur_exchange_rate is not None else source.eur_exchange_rate, actor.get())
+-        return await update(session, quote_id, payload)
+-
+-    @wraps(revision)
+-    async def checked_revision(session, quote_id, payload=None):
+-        if payload is not None:
+-            return await checked_update(session, quote_id, payload)
+-        source = await quote_service.get_quote(session, quote_id, include_inactive=True)
+-        from app.schemas.quote import QuoteItemCreate
+-        items = [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
+-        await validate_items(session, source.customer_id, items, source.exchange_rate, source.eur_exchange_rate, actor.get())
+-        return await revision(session, quote_id)
+-
+-    checked_create._web_pricing = True
+-    quote_service.create_quote = checked_create
+-    quote_service.update_quote = checked_update
+-    quote_service.create_revision = checked_revision
+-
+-
+-class CustomerKindUpdate(BaseModel):
+-    kind: str = Field(pattern=r'^(retail|dealer)$')
+-
+-
+-class OfficialListUpdate(BaseModel):
+-    usd: Decimal | None = Field(default=None, gt=0, le=Decimal('1e12'))
+-
+-
+-class MinimumUpdate(BaseModel):
+-    usd: Decimal | None = Field(gt=0, le=Decimal('1e12'), decimal_places=2)
+-
+-
+-def attach_routes(application):
+-    from app.database import get_session
+-    from app.routers.auth import get_current_user
+-    from app.core.roles import is_admin, user_roles
+-    from app.models.settings import AppSetting
+-    from app.models.customer import Customer
+-
+-    async def save_setting(session, key, value, user):
+-        if not is_admin(user):
+-            raise HTTPException(403, 'Bu ayarı yalnız yönetici değiştirebilir.')
+-        row = await session.get(AppSetting, key)
+-        if row is None:
+-            row = AppSetting(key=key)
+-            session.add(row)
+-        row.value, row.updated_by_user_id = value, user.id
+-        await session.commit()
+-
+-    async def get_kind(customer_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        if not user_roles(user) & {'admin', 'sales', 'accounting'}:
+-            raise HTTPException(403, 'Satış yetkisi gerekli.')
+-        if not await session.get(Customer, customer_id):
+-            raise HTTPException(404, 'Müşteri bulunamadı.')
+-        return {'kind': await customer_kind(session, customer_id), 'can_edit': is_admin(user)}
+-
+-    async def set_kind(customer_id: int, payload: CustomerKindUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        await get_kind(customer_id, session, user)
+-        await save_setting(session, f'web_customer_kind_{customer_id}', payload.model_dump(), user)
+-        return await get_kind(customer_id, session, user)
+-
+-    async def get_policy(product_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        if not user_roles(user) & {'admin', 'accounting'}:
+-            raise HTTPException(403, 'Maliyet için muhasebe yetkisi gerekli.')
+-        policy = await product_policy(session, product_id)
+-        no_purchase = policy.get('reason') == NO_PURCHASE
+-        if policy['ready'] and 'cost_usd' not in policy:
+-            # The released accounting client formats cost_usd whenever ready is true.
+-            policy = dict(policy, ready=False, reason=(
+-                f"Onaylanmış alış maliyeti yok. Tanımlı satış aralığı "
+-                f"{policy['minimum_sale_usd']}–{policy['official_list_usd']} USD."))
+-        setting = await session.get(AppSetting, f'web_supplier_reference_{product_id}')
+-        if setting is not None:
+-            try:
+-                reference = OfficialListUpdate.model_validate(setting.value).usd
+-            except ValidationError:
+-                reference = None
+-            if reference is not None:
+-                policy = dict(policy, supplier_reference_usd=reference)
+-                if no_purchase:
+-                    policy['reason'] += f' Beyan edilen tedarikçi referans maliyeti: {reference:f} USD.'
+-        return dict(policy, can_edit=is_admin(user))
+-
+-    async def set_list(product_id: int, payload: OfficialListUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        await get_policy(product_id, session, user)
+-        await save_setting(session, f'web_official_list_{product_id}', payload.model_dump(mode='json'), user)
+-        return await get_policy(product_id, session, user)
+-
+-    async def set_minimum(product_id: int, payload: MinimumUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        await get_policy(product_id, session, user)
+-        await save_setting(session, f'{MINIMUM_PREFIX}{product_id}', payload.model_dump(mode='json'), user)
+-        return await get_policy(product_id, session, user)
+-
+-    async def sale_price(product_id: int, customer_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
+-        if not user_roles(user) & {'admin', 'sales'}:
+-            raise HTTPException(403, 'Satış yetkisi gerekli.')
+-        if not await session.get(Customer, customer_id):
+-            raise HTTPException(404, 'Müşteri bulunamadı.')
+-        policy = await product_policy(session, product_id)
+-        if not policy['ready']:
+-            raise HTTPException(422, policy['reason'])
+-        kind = await customer_kind(session, customer_id)
+-        limits = policy[kind]
+-        if limits['conflict']:
+-            raise HTTPException(422, 'Tedarikçi liste fiyatı asgari satış fiyatının altında; yönetici kontrolü gerekli.')
+-        # Sales can see selling limits, not purchase cost/provenance.
+-        return {'kind': kind, 'min_usd': limits['min_usd'], 'max_usd': limits['max_usd'],
+-                'default_usd': limits['max_usd']}
+-
+-    application.add_api_route('/api/v1/pricing/customers/{customer_id}', get_kind, methods=['GET'])
+-    application.add_api_route('/api/v1/pricing/customers/{customer_id}', set_kind, methods=['PUT'])
+-    application.add_api_route('/api/v1/pricing/products/{product_id}', get_policy, methods=['GET'])
+-    application.add_api_route('/api/v1/pricing/products/{product_id}', set_list, methods=['PUT'])
+-    application.add_api_route('/api/v1/pricing/products/{product_id}/minimum', set_minimum, methods=['PUT'])
+-    application.add_api_route('/api/v1/pricing/sale/{product_id}', sale_price, methods=['GET'])
++"""Web-demo price authority. Existing quote calculations remain authoritative.
++
++Pricing uses the latest active, confirmed purchase draft; reversals invalidate
++its cost automatically. No historical invoice, quote or stock value is changed.
++"""
++from contextvars import ContextVar
++from decimal import Decimal, ROUND_CEILING
++from functools import wraps
++
++from fastapi import Depends, HTTPException, Request
++from pydantic import BaseModel, Field, ValidationError
++from sqlalchemy import String, cast, select
++from sqlalchemy.ext.asyncio import AsyncSession
++
++from invoice_workflow import cost_preview, direction
++from pricing_policy import price_limits
++
++NO_PURCHASE = 'Onaylanmış USD maliyeti yok.'
++
++actor = ContextVar('web_pricing_actor', default=None)
++
++
++def catalog_list_in_usd(product, explicit_usd, usd_rate=None, eur_rate=None):
++    amount = product.list_price
++    if amount is None:
++        return explicit_usd
++    if amount <= 0:
++        return None
++    currency = (product.price_currency or 'USD').upper()
++    if currency == 'USD':
++        return f'{amount:f}'
++    if usd_rate and usd_rate > 0:
++        from app.services.quote_service import round_money
++        if currency == 'TRY':
++            return str(round_money(amount / usd_rate))
++        if currency == 'EUR' and eur_rate and eur_rate > 0:
++            return str(round_money(amount * eur_rate / usd_rate))
++    return explicit_usd
++
++
++async def purchase_policy(session, product_id, usd_rate=None, eur_rate=None):
++    from app.models.documents import DocumentDraft
++    from app.models.stock import IncomingInvoiceLine
++    from purchase_receipt_cost import confirmed_cost_rows
++    from app.models.accounting import IncomingInvoice
++    from app.models.settings import AppSetting
++    from app.models.product import Product
++    product = await session.get(Product, product_id)
++    if not product or not product.is_active:
++        raise HTTPException(404, 'Ürün bulunamadı.')
++    official = await session.get(AppSetting, f'web_official_list_{product_id}')
++    explicit_usd = (official.value or {}).get('usd') if official else None
++    official_list = catalog_list_in_usd(product, explicit_usd, usd_rate, eur_rate)
++    lines = select(IncomingInvoiceLine.id).where(IncomingInvoiceLine.invoice_id == IncomingInvoice.id)
++    matched = lines.where(IncomingInvoiceLine.product_id == product_id).exists()
++    # Confirmed legacy documents may predate the posted line records.
++    query = (select(DocumentDraft, IncomingInvoice.invoice_date, matched.label('matched'))
++             .join(IncomingInvoice, IncomingInvoice.id == DocumentDraft.incoming_invoice_id)
++             .where(DocumentDraft.status == 'confirmed', IncomingInvoice.is_active == True,
++                    IncomingInvoice.reversed_at.is_(None), matched | ~lines.exists())
++             .order_by(DocumentDraft.confirmed_at.desc(), DocumentDraft.id.desc()))
++    for draft, invoice_date, has_posted_line in await session.execute(query):
++        if not has_posted_line and not any(str(line.get('product_id')) == str(product_id)
++                                           for line in draft.fields.get('lines') or []):
++            continue
++        receipt_rows = await confirmed_cost_rows(session, draft)
++        if receipt_rows is None:
++            if direction(draft.fields) != 'purchase':
++                continue
++            receipt_rows = cost_preview(draft.fields)
++        rows = receipt_rows
++        matching = [r for r in rows if r['product_id'] == product_id]
++        if not matching:
++            continue
++        # Several lines for one SKU can represent different prices; don't choose
++        # an arbitrary row. Accounting must resolve it before standard pricing.
++        costs = {Decimal(str(r['cost_usd'])) if r.get('cost_usd') is not None else None for r in matching}
++        if len(costs) != 1 or None in costs:
++            return {'product_id': product_id, 'official_list_usd': official_list, 'ready': False, 'reason': 'Son alışta kur/maliyet eksik veya aynı ürünün farklı maliyetli satırları var.'}
++        receipt = matching[0]
++        cost = str(receipt['cost_usd'])
++        if Decimal(cost) <= 0:
++            return {'product_id': product_id, 'official_list_usd': official_list, 'cost_usd': cost,
++                    'source_draft_id': draft.id, 'invoice_date': invoice_date.isoformat(),
++                    'invoice_usd_rate': receipt.get('invoice_usd_rate', draft.fields.get('invoice_usd_rate')),
++                    'ready': False, 'reason': 'Son alışın net birim maliyeti sıfır; ürün fiyatlarını kontrol edin.'}
++        return {'product_id': product_id, 'ready': True, 'cost_usd': cost,
++                'official_list_usd': official_list, 'source_draft_id': draft.id,
++                'invoice_date': invoice_date.isoformat(),
++                'invoice_usd_rate': receipt.get('invoice_usd_rate', draft.fields.get('invoice_usd_rate')),
++                'rate_date': receipt.get('rate_date'), 'rate_source': receipt.get('rate_source'),
++                'retail': price_limits(cost, 'retail', official_list),
++                'dealer': price_limits(cost, 'dealer', official_list)}
++    return {'product_id': product_id, 'official_list_usd': official_list, 'ready': False, 'reason': NO_PURCHASE}
++
++
++MINIMUM_PREFIX = 'web_minimum_sale_'
++MARKUP_PREFIX = 'web_purchase_markup_'
++
++
++def apply_minimum(policy, minimum):
++    if minimum is None:
++        return policy
++    floor = Decimal(str(minimum))
++    policy = dict(policy, minimum_sale_usd=str(floor))
++    if policy['ready']:
++        for kind in ('retail', 'dealer'):
++            band = dict(policy[kind])
++            effective = max(floor, Decimal(band['min_usd']))
++            band.update(min_usd=str(effective), conflict=band['conflict'] or effective > Decimal(band['max_usd']))
++            policy[kind] = band
++    elif policy.get('official_list_usd') is not None and policy['reason'] == NO_PURCHASE:
++        ceiling = Decimal(str(policy['official_list_usd']))
++        band = dict(min_usd=str(floor), max_usd=str(ceiling), conflict=floor > ceiling)
++        policy.update(ready=True, retail=band.copy(), dealer=band.copy())
++    return policy
++
++
++async def product_policy(session, product_id, usd_rate=None, eur_rate=None):
++    from app.models.settings import AppSetting
++    setting = await session.get(AppSetting, f'{MINIMUM_PREFIX}{product_id}')
++    minimum = (setting.value or {}).get('usd') if setting else None
++    markup = await session.get(AppSetting, f'{MARKUP_PREFIX}{product_id}')
++    policy = await purchase_policy(session, product_id, usd_rate, eur_rate)
++    if markup is not None and (markup.value or {}).get('percent') is not None:
++        if policy.get('cost_usd') is not None and Decimal(str(policy['cost_usd'])) > 0:
++            multiplier = 1 + Decimal(str(markup.value['percent'])) / 100
++            minimum = (Decimal(str(policy['cost_usd'])) * multiplier).quantize(Decimal('0.01'), rounding=ROUND_CEILING)
++        elif policy.get('reason') != NO_PURCHASE or minimum is None:
++            return dict(policy, minimum_unresolved=True)
++        listed = policy.get('official_list_usd')
++        policy = dict(policy, minimum_sale_usd=str(minimum), purchase_markup_percent=markup.value['percent'])
++        if listed is None:
++            return dict(policy, ready=False, reason='Liste fiyatını yönetici belirlemeli.')
++        conflict = Decimal(str(minimum)) > Decimal(str(listed))
++        band = {'min_usd': str(minimum), 'max_usd': str(listed), 'conflict': conflict}
++        return dict(policy, ready=True, retail=band.copy(), dealer=band.copy())
++    return apply_minimum(policy, minimum)
++
++
++async def configured_products(session):
++    from app.models.product import Product
++    from app.models.settings import AppSetting
++    suffix = cast(Product.id, String)
++    rows = await session.execute(select(Product, AppSetting.key, AppSetting.value).join(
++        AppSetting, (AppSetting.key == MINIMUM_PREFIX + suffix) | (AppSetting.key == MARKUP_PREFIX + suffix)
++    ).where(Product.is_active == True))
++    configured = {}
++    markup_ids = set()
++    for product, key, value in rows:
++        if key.startswith(MINIMUM_PREFIX) and value and value.get('usd') is not None:
++            configured[product.id] = (product, Decimal(str(value['usd'])))
++        elif key.startswith(MARKUP_PREFIX) and value and value.get('percent') is not None:
++            configured.setdefault(product.id, (product, None))
++            markup_ids.add(product.id)
++    return list(configured.values()), markup_ids
++
++
++def configured_alias(code, configured):
++    from app.services.hikvision_normalizer import normalize_hikvision
++    key = (code or '').strip().casefold()
++    if not key:
++        return None
++    matches = []
++    for product, floor in configured:
++        model = normalize_hikvision(product.name, description=product.description, brand=product.brand).model
++        aliases = [product.sku, model, product.name, product.display_name, *(product.match_codes or [])]
++        if any(key == alias.strip().casefold() for alias in aliases if alias):
++            matches.append((product, floor))
++    if len(matches) > 1:
++        raise HTTPException(422, 'Ürün kodu birden fazla ürüne ait. Katalogdaki benzersiz stok kodunu seçin.')
++    return matches[0] if matches else None
++
++
++async def customer_kind(session, customer_id):
++    from app.models.settings import AppSetting
++    row = await session.get(AppSetting, f'web_customer_kind_{customer_id}')
++    return row.value['kind'] if row else 'retail'
++
++
++async def validate_items(session, customer_id, items, rate, eur_rate, user):
++    from app.core.roles import is_admin
++    from app.models.product import Product
++    from app.services.quote_service import calculate_canonical_totals
++    if user is None:
++        raise HTTPException(403, 'Fiyat doğrulaması için oturum gerekli.')
++    admin = is_admin(user)
++    configured, markup_ids = await configured_products(session)
++    products_by_code = {}
++    policies = {}
++    if admin and not configured:
++        return
++    floors = {product.id: floor for product, floor in configured}
++    kind = None if admin else await customer_kind(session, customer_id)
++    calculated = calculate_canonical_totals(items, rate, eur_rate)['items']
++    for index, (item, saved) in enumerate(zip(items, calculated), start=1):
++        if item.product_code not in products_by_code:
++            product = await session.scalar(select(Product).where(Product.sku == item.product_code, Product.is_active == True))
++            if product is None:
++                match = configured_alias(item.product_code, configured)
++                product = match[0] if match else None
++            products_by_code[item.product_code] = product
++        product = products_by_code[item.product_code]
++        floor = floors.get(product.id) if product else None
++        if product and (product.id in markup_ids or (not admin and (product.track_inventory or floor is not None))):
++            if product.id not in policies:
++                policies[product.id] = await product_policy(session, product.id, rate, eur_rate)
++            policy = policies[product.id]
++            if policy.get('minimum_unresolved'):
++                raise HTTPException(422, f'{index}. kalemde alışa bağlı asgari fiyat doğrulanamadı.')
++            if product.id in markup_ids:
++                floor = Decimal(policy['minimum_sale_usd'])
++                if not policy['ready']:
++                    raise HTTPException(422, f'{index}. kalem: ' + policy['reason'])
++                if policy['retail']['conflict']:
++                    raise HTTPException(422, f'{index}. kalemde kayıtlı liste fiyatı asgari satış fiyatının altında. Listeyi gözden geçirin.')
++        if floor is not None and saved['unit_price_usd'] < floor:
++            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç birim fiyat en az {floor} USD olmalı.')
++        if admin:
++            continue
++        if not product:
++            raise HTTPException(422, f'{index}. kalem katalogdaki ürünle eşleştirilmeli.')
++        if not product.track_inventory and floor is None:
++            continue  # Labour/service items have no purchase-product multiplier.
++        policy = policies[product.id]
++        if not policy['ready']:
++            raise HTTPException(422, f'{index}. kalem: ' + policy['reason'])
++        limits = policy[kind]
++        effective = saved['unit_price_usd']  # Same rounding/conversion/discount as persistence.
++        if limits['conflict'] or not Decimal(limits['min_usd']) <= effective <= Decimal(limits['max_usd']):
++            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç fiyat {limits["min_usd"]}–{limits["max_usd"]} USD aralığında olmalı.')
++
++
++def install():
++    from app.core import permissions
++    from app.services import quote_service
++    if getattr(quote_service.create_quote, '_web_pricing', False):
++        return
++    original_guard = permissions.module_guard
++
++    async def guard(request: Request, user=Depends(permissions.get_current_user)):
++        result = await original_guard(request, user)
++        actor.set(user)  # Dependency and endpoint execute in the same request task.
++        return result
++    permissions.module_guard = guard
++    create = quote_service.create_quote
++    update = quote_service.update_quote
++    revision = quote_service.create_revision
++
++    @wraps(create)
++    async def checked_create(session, payload):
++        await validate_items(session, payload.customer_id, payload.items, payload.exchange_rate, payload.eur_exchange_rate, actor.get())
++        return await create(session, payload)
++
++    @wraps(update)
++    async def checked_update(session, quote_id, payload):
++        source = await quote_service.get_quote(session, quote_id)
++        # Title-only edits preserve frozen historical prices. Repricing,
++        # customer changes and rate changes are checked against current rules.
++        changes = payload.model_fields_set
++        if changes & {'items', 'customer_id', 'exchange_rate', 'eur_exchange_rate'}:
++            from app.schemas.quote import QuoteItemCreate
++            items = payload.items if payload.items is not None else [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
++            await validate_items(session, payload.customer_id or source.customer_id, items,
++                                 payload.exchange_rate if payload.exchange_rate is not None else source.exchange_rate,
++                                 payload.eur_exchange_rate if payload.eur_exchange_rate is not None else source.eur_exchange_rate, actor.get())
++        return await update(session, quote_id, payload)
++
++    @wraps(revision)
++    async def checked_revision(session, quote_id, payload=None):
++        if payload is not None:
++            return await checked_update(session, quote_id, payload)
++        source = await quote_service.get_quote(session, quote_id, include_inactive=True)
++        from app.schemas.quote import QuoteItemCreate
++        items = [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
++        await validate_items(session, source.customer_id, items, source.exchange_rate, source.eur_exchange_rate, actor.get())
++        return await revision(session, quote_id)
++
++    checked_create._web_pricing = True
++    quote_service.create_quote = checked_create
++    quote_service.update_quote = checked_update
++    quote_service.create_revision = checked_revision
++
++
++class CustomerKindUpdate(BaseModel):
++    kind: str = Field(pattern=r'^(retail|dealer)$')
++
++
++class OfficialListUpdate(BaseModel):
++    usd: Decimal | None = Field(default=None, gt=0, le=Decimal('1e12'))
++
++
++class MinimumUpdate(BaseModel):
++    usd: Decimal | None = Field(gt=0, le=Decimal('1e12'), decimal_places=2)
++
++
++def attach_routes(application):
++    from app.database import get_session
++    from app.routers.auth import get_current_user
++    from app.core.roles import is_admin, user_roles
++    from app.models.settings import AppSetting
++    from app.models.customer import Customer
++
++    async def save_setting(session, key, value, user):
++        if not is_admin(user):
++            raise HTTPException(403, 'Bu ayarı yalnız yönetici değiştirebilir.')
++        row = await session.get(AppSetting, key)
++        if row is None:
++            row = AppSetting(key=key)
++            session.add(row)
++        row.value, row.updated_by_user_id = value, user.id
++        await session.commit()
++
++    async def get_kind(customer_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        if not user_roles(user) & {'admin', 'sales', 'accounting'}:
++            raise HTTPException(403, 'Satış yetkisi gerekli.')
++        if not await session.get(Customer, customer_id):
++            raise HTTPException(404, 'Müşteri bulunamadı.')
++        return {'kind': await customer_kind(session, customer_id), 'can_edit': is_admin(user)}
++
++    async def set_kind(customer_id: int, payload: CustomerKindUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        await get_kind(customer_id, session, user)
++        await save_setting(session, f'web_customer_kind_{customer_id}', payload.model_dump(), user)
++        return await get_kind(customer_id, session, user)
++
++    async def get_policy(product_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        if not user_roles(user) & {'admin', 'accounting'}:
++            raise HTTPException(403, 'Maliyet için muhasebe yetkisi gerekli.')
++        policy = await product_policy(session, product_id)
++        no_purchase = policy.get('reason') == NO_PURCHASE
++        if policy.get('purchase_markup_percent') is not None and policy.get('retail', {}).get('conflict'):
++            policy = dict(policy, ready=False, reason=(
++                f"Kayıtlı liste fiyatı {policy['official_list_usd']} USD, "
++                f"alışa bağlı asgari satış fiyatı {policy['minimum_sale_usd']} USD altında. Listeyi gözden geçirin."))
++        elif policy['ready'] and 'cost_usd' not in policy:
++            # The released accounting client formats cost_usd whenever ready is true.
++            policy = dict(policy, ready=False, reason=(
++                f"Onaylanmış alış maliyeti yok. Tanımlı satış aralığı "
++                f"{policy['minimum_sale_usd']}–{policy['official_list_usd']} USD."))
++        setting = await session.get(AppSetting, f'web_supplier_reference_{product_id}')
++        if setting is not None:
++            try:
++                reference = OfficialListUpdate.model_validate(setting.value).usd
++            except ValidationError:
++                reference = None
++            if reference is not None:
++                policy = dict(policy, supplier_reference_usd=reference)
++                if no_purchase:
++                    policy['reason'] += f' Beyan edilen tedarikçi referans maliyeti: {reference:f} USD.'
++        return dict(policy, can_edit=is_admin(user))
++
++    async def set_list(product_id: int, payload: OfficialListUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        from app.models.product import Product
++        if not is_admin(user):
++            raise HTTPException(403, 'Liste fiyatını yalnız yönetici değiştirebilir.')
++        product = await session.get(Product, product_id)
++        if not product or not product.is_active:
++            raise HTTPException(404, 'Ürün bulunamadı.')
++        if payload.usd is not None and (product.list_price is None or product.price_currency == 'USD'):
++            if payload.usd >= Decimal('1e10') or payload.usd != payload.usd.quantize(Decimal('0.0001')):
++                raise HTTPException(422, 'Katalog fiyatı en çok 10 tam ve 4 ondalık basamak içerebilir.')
++            product.list_price, product.price_currency = payload.usd, 'USD'
++        await save_setting(session, f'web_official_list_{product_id}', payload.model_dump(mode='json'), user)
++        return await get_policy(product_id, session, user)
++
++    async def set_minimum(product_id: int, payload: MinimumUpdate, session: AsyncSession = Depends(get_session), user=Depends(get_current_user)):
++        await get_policy(product_id, session, user)
++        await save_setting(session, f'{MINIMUM_PREFIX}{product_id}', payload.model_dump(mode='json'), user)
++        return await get_policy(product_id, session, user)
++
++    async def sale_price(product_id: int, customer_id: int, session: AsyncSession = Depends(get_session), user=Depends(get_current_user),
++                         preserve_native_list: bool = False, quote_usd_rate: Decimal | None = None,
++                         quote_eur_rate: Decimal | None = None):
++        if not user_roles(user) & {'admin', 'sales'}:
++            raise HTTPException(403, 'Satış yetkisi gerekli.')
++        if not await session.get(Customer, customer_id):
++            raise HTTPException(404, 'Müşteri bulunamadı.')
++        policy = await product_policy(session, product_id, quote_usd_rate, quote_eur_rate)
++        if not policy['ready'] or policy.get('minimum_unresolved'):
++            raise HTTPException(422, policy.get('reason') or 'Alışa bağlı asgari fiyat doğrulanamadı.')
++        kind = await customer_kind(session, customer_id)
++        limits = policy[kind]
++        if limits['conflict']:
++            raise HTTPException(422, 'Tedarikçi liste fiyatı asgari satış fiyatının altında; yönetici kontrolü gerekli.')
++        from app.models.product import Product
++        product = await session.get(Product, product_id)
++        native_list = product.list_price is not None and product.list_price > 0 and product.price_currency != 'USD'
++        listed = policy['official_list_usd']
++        if native_list and not preserve_native_list:
++            raise HTTPException(422, 'Ürünün katalog liste fiyatını kendi para biriminde kullanın.')
++        if listed is None:
++            raise HTTPException(422, 'Liste fiyatı girilmeli. Yabancı para biriminde kayıtlı bir liste için teklif kurunu kontrol edin.')
++        response = {'kind': kind, 'min_usd': limits['min_usd'], 'max_usd': limits['max_usd'],
++                    'default_usd': listed}
++        if native_list:
++            response['preserve_native_list'] = True
++        return response
++
++    application.add_api_route('/api/v1/pricing/customers/{customer_id}', get_kind, methods=['GET'])
++    application.add_api_route('/api/v1/pricing/customers/{customer_id}', set_kind, methods=['PUT'])
++    application.add_api_route('/api/v1/pricing/products/{product_id}', get_policy, methods=['GET'])
++    application.add_api_route('/api/v1/pricing/products/{product_id}', set_list, methods=['PUT'])
++    application.add_api_route('/api/v1/pricing/products/{product_id}/minimum', set_minimum, methods=['PUT'])
++    application.add_api_route('/api/v1/pricing/sale/{product_id}', sale_price, methods=['GET'])
