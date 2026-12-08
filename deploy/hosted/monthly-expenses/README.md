@@ -39,3 +39,11 @@ PYTHONPATH="$pkg:$base/api/backend" python -B -m unittest -v test_expense_api_in
 - [ ] Sonraki ayda tesadüf eden ters kayıt, ayın giderinde ve net mahsubunda eksi hareket olarak görünmelidir. Avansın açık bakiyesi ilgili tutar kadar artmalıdır.
 - [ ] Farklı firmanın oturumuyla raporu açın. Yalnız kendi şirket kayıtları görünmelidir. Dar ekranda form gönderildiğinde rapor otomatik yenilenmelidir.
 
+
+## Flutter gezinme testi
+
+Test, Edge veya Chromium ile derlenmiş .6 uygulamasını açar. .5 web dağıtımından index.html, Flutter açılış dosyaları, fontlar ve CanvasKit içeren web dizinini sağlar. İlk geçiş sekmeye ait oturumu, ikinci geçiş “beni hatırla” oturumunu kullanır. Test her ikisinde Muhasebe ekranından Gelen Faturalar ve Aylık Giderler üzerinden rapora ulaşır. İlk geçişte avans gönderimi ve rapor yenilemesi de doğrulanır. Playwright istekleri yerel dosyalardan ve sentetik API yanıtlarından karşılar.
+
+~~~sh
+node "$pkg/test-flutter-navigation.cjs" "$out/web/main.dart.js" "$base/web" /mutlak/yol/chromium /mutlak/yol/node_modules/playwright
+~~~
