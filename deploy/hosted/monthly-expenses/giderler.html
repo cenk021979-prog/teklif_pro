@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aylık Giderler · Teklif Pro</title>
+  <link rel="stylesheet" href="/giderler.css">
+  <script type="module" src="/giderler.js"></script>
+</head>
+<body>
+  <main>
+    <nav aria-label="Muhasebe">
+      <a href="/#/accounting">Muhasebeye dön</a>
+    </nav>
+    <h1>Aylık Giderler</h1>
+    <p id="access" role="status">Oturum kontrol ediliyor…</p>
+    <div id="workspace" hidden>
+      <div class="toolbar">
+        <label>Rapor ayı <input id="report-month" type="month" required></label>
+        <button id="refresh" type="button">Yenile</button>
+        <a href="/#/documents">Fiş / fatura yükle</a>
+      </div>
+      <p id="report-status" role="status"></p>
+      <section id="report"></section>
+      <details>
+        <summary>Verilen avansı kaydet</summary>
+        <form id="advance">
+          <label>Tarih <input type="date" name="date" required></label>
+          <label>Avans verilen kişi <input name="recipient" maxlength="160" required></label>
+          <label>Tutar <input name="amount" inputmode="decimal" required></label>
+          <label>Para birimi <select name="currency"><option>TRY</option><option>USD</option><option>EUR</option></select></label>
+          <button>Avansı kaydet</button>
+          <p role="status"></p>
+        </form>
+      </details>
+      <details id="settlement-details">
+        <summary>Avansı gider belgesine mahsup et</summary>
+        <form id="settlement">
+          <label>Tarih <input type="date" name="date" required></label>
+          <label>Avans kayıt no <input name="advance_id" type="number" min="1" step="1" required></label>
+          <label>Belge kayıt no <input name="document_id" type="number" min="1" step="1" required></label>
+          <label>Mahsup tutarı <input name="amount" inputmode="decimal" required></label>
+          <button>Mahsup et</button>
+          <p role="status"></p>
+        </form>
+      </details>
+    </div>
+  </main>
+</body>
+</html>
