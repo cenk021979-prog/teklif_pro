@@ -20,6 +20,7 @@ import 'package:teklif_pro/providers/product_provider.dart';
 import 'package:teklif_pro/providers/quote_provider.dart';
 import 'package:teklif_pro/screens/quotes/quote_detail_screen.dart';
 import 'package:teklif_pro/screens/quotes/quote_form_screen.dart';
+import 'package:teklif_pro/screens/quotes/quotes_screen.dart';
 import 'package:teklif_pro/services/quote_document_service.dart';
 
 class _Customers extends CustomerProvider {
@@ -210,7 +211,7 @@ Future<({_Quotes quotes, GoRouter router})> pumpApp(
     routes: [
       GoRoute(
         path: '/quotes',
-        builder: (_, _) => const Scaffold(body: Text('TEKLIF_LISTESI')),
+        builder: (_, _) => const QuotesScreen(),
       ),
       GoRoute(path: '/quotes/new', builder: (_, _) => const QuoteFormScreen()),
       GoRoute(
@@ -284,6 +285,49 @@ void main() {
         ).toJson(),
       ),
     );
+  });
+
+  testWidgets('Teklifler önce güncel sürümü seçer, geçmişe detaydan geçilir',
+      (tester) async {
+    Quote revision(int id, int number, String status, {bool active = true}) =>
+        Quote.fromJson({
+          'id': id,
+          'customer_id': 1,
+          'root_quote_id': number == 0 ? null : 700,
+          'revision_number': number,
+          'quote_code': 'TK-700-R$number',
+          'title': 'Depo $number',
+          'status': status,
+          'is_active': active,
+          'created_at': '2026-12-15T08:00:00',
+          'items': [],
+        });
+    final app = await pumpApp(tester, initial: '/quotes', quotes: [
+      revision(701, 1, 'sent'),
+      revision(710, 10, 'draft'),
+      revision(700, 0, 'draft'),
+      revision(711, 11, 'draft', active: false),
+      draftQuote(id: 820),
+    ]);
+    expect(find.text('Teklifler (2)'), findsOneWidget);
+    expect(find.text('Depo 10'), findsOneWidget);
+    expect(find.text('Depo 1'), findsNothing);
+    expect(app.quotes.currentQuotes.map((q) => q.id), [710, 820]);
+    await tester.enterText(find.byType(TextField).first, 'Eski depo');
+    await tester.pumpAndSettle();
+    expect(find.text('Teklifler (0)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Gönderildi').first);
+    expect(find.text('Teklifler (0)'), findsOneWidget);
+    await tapVisible(tester, find.text('Tümü').first);
+    await tapVisible(tester, find.text('Depo 10'));
+    expect(find.text('R10 (Güncel)'), findsOneWidget);
+    await tapVisible(tester, find.text('R1'));
+    expect(find.text('R1 (Geçmiş)'), findsOneWidget);
+    expect(find.byType(QuoteFormScreen), findsNothing);
+    await tapVisible(tester, find.text('R10'));
+    expect(find.text('R10 (Güncel)'), findsOneWidget);
   });
 
   group('TP-018D durum ve temizlik', () {
@@ -447,7 +491,7 @@ void main() {
       );
 
       // TP-018E: kayıt → doğrudan teklif detayı (PDF ve durum bir adım ötede).
-      expect(find.text('TEKLIF_LISTESI'), findsNothing);
+      expect(find.byType(QuotesScreen), findsNothing);
       expect(find.byKey(const ValueKey('quote_status_sent')), findsOneWidget);
       final created = app.quotes.payloads.single;
       expect(created['customer_id'], 2);

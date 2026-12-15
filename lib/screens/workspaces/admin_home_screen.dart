@@ -68,9 +68,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             )
             .toList()
           ..sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate));
-    final current = quoteProvider.items
-        .where((q) => !quoteProvider.isHistoricalRevision(q))
-        .toList();
+    final current = quoteProvider.currentQuotes;
     final pendingQuotes = current
         .where((q) => q.status == 'draft' || q.status == 'sent')
         .toList();

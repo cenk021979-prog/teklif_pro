@@ -35,11 +35,8 @@ class _SalesHomeScreenState extends State<SalesHomeScreen> {
   Widget build(BuildContext context) {
     final quoteProvider = context.watch<QuoteProvider>();
     final customers = context.watch<CustomerProvider>().items;
-    final current =
-        quoteProvider.items
-            .where((q) => !quoteProvider.isHistoricalRevision(q))
-            .toList()
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final current = quoteProvider.currentQuotes
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final pending = current
         .where((q) => q.status == 'draft' || q.status == 'sent')
         .toList();

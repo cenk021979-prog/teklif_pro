@@ -58,11 +58,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .where((product) => product.isActive)
         .length;
 
-    final currentQuotes =
-        quoteProvider.items
-            .where((quote) => !quoteProvider.isHistoricalRevision(quote))
-            .toList()
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final currentQuotes = quoteProvider.currentQuotes
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final pendingQuotes = currentQuotes
         .where((quote) => quote.status == 'draft' || quote.status == 'sent')
         .length;

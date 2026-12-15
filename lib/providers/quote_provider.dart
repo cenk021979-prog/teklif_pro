@@ -36,6 +36,22 @@ class QuoteProvider extends ChangeNotifier {
   String? get error => _error;
   Quote? get lastSavedQuote => _lastSavedQuote;
 
+  // History loads may append older or archived rows in any order.
+  List<Quote> get currentQuotes {
+    final current = <int, Quote>{};
+    for (final quote in items) {
+      if (!quote.isActive) continue;
+      final root = quote.rootQuoteId ?? quote.id;
+      final prior = current[root];
+      if (prior == null || quote.revisionNumber > prior.revisionNumber) {
+        current[root] = quote;
+      }
+    }
+    return items
+        .where((q) => identical(current[q.rootQuoteId ?? q.id], q))
+        .toList();
+  }
+
   List<Quote> revisionChainFor(Quote quote) {
     final rootId = quote.rootQuoteId ?? quote.id;
     final chain = items
@@ -50,7 +66,8 @@ class QuoteProvider extends ChangeNotifier {
 
   bool isHistoricalRevision(Quote quote) {
     final chain = revisionChainFor(quote);
-    return chain.isNotEmpty && chain.last.revisionNumber > quote.revisionNumber;
+    return !quote.isActive ||
+        chain.any((q) => q.isActive && q.revisionNumber > quote.revisionNumber);
   }
 
   int nextRevisionNumberFor(Quote quote) {

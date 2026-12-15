@@ -136,7 +136,8 @@ class _QuotesScreenState extends State<QuotesScreen> {
   Widget build(BuildContext context) {
     final quotes = context.watch<QuoteProvider>();
     final customers = context.watch<CustomerProvider>().items;
-    final filteredItems = _filtered(quotes.items);
+    final current = quotes.currentQuotes;
+    final filteredItems = _filtered(current);
 
     return Scaffold(
       appBar: AppOperationAppBar(
@@ -159,7 +160,7 @@ class _QuotesScreenState extends State<QuotesScreen> {
       ),
       body: quotes.loading
           ? const Center(child: CircularProgressIndicator())
-          : quotes.items.isEmpty
+          : current.isEmpty
           ? _EmptyState(
               icon: Icons.request_quote_outlined,
               message: 'Henüz teklif oluşturulmadı',
@@ -178,7 +179,7 @@ class _QuotesScreenState extends State<QuotesScreen> {
                   if (index == 0) {
                     return _FilterBar(
                       searchController: _searchController,
-                      totalCount: quotes.items.length,
+                      totalCount: current.length,
                       filteredCount: filteredItems.length,
                       selectedStatus: _status,
                       hasActiveFilters: _hasActiveFilters,

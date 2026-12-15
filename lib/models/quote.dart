@@ -113,6 +113,7 @@ class Quote {
   final String? quoteCode;
   final int revisionNumber;
   final int? rootQuoteId;
+  final bool isActive;
   final int? parentQuoteId;
   final String title;
   final String? description;
@@ -157,6 +158,7 @@ class Quote {
     this.quoteCode,
     this.revisionNumber = 0,
     this.rootQuoteId,
+    this.isActive = true,
     this.parentQuoteId,
     required this.title,
     this.description,
@@ -202,6 +204,7 @@ class Quote {
     quoteCode: json['quote_code'],
     revisionNumber: (json['revision_number'] as num?)?.toInt() ?? 0,
     rootQuoteId: json['root_quote_id'] as int?,
+    isActive: json['is_active'] != false,
     parentQuoteId: json['parent_quote_id'] as int?,
     title: json['title'],
     description: json['description'],
