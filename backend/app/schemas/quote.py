@@ -221,6 +221,7 @@ class QuoteResponse(BaseModel):
     updated_at: datetime
 
     items: list[QuoteItemResponse]
+    pricing_warnings: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 

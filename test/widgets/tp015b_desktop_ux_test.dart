@@ -77,7 +77,7 @@ class _StubQuoteProvider extends QuoteProvider {
   Future<void> load() async {}
 
   @override
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Quote?> create(Map<String, dynamic> data) async {
     lastCreatedData = Map<String, dynamic>.from(data);
     final created = Quote(
       id: 777,
@@ -112,10 +112,11 @@ class _StubQuoteProvider extends QuoteProvider {
     );
     _stubItems.insert(0, created);
     notifyListeners();
+    return null;
   }
 
   @override
-  Future<void> update(int id, Map<String, dynamic> data) async {
+  Future<Quote?> update(int id, Map<String, dynamic> data) async {
     lastUpdatedId = id;
     lastUpdatedData = Map<String, dynamic>.from(data);
     final idx = _stubItems.indexWhere((q) => q.id == id);
@@ -156,6 +157,7 @@ class _StubQuoteProvider extends QuoteProvider {
       _stubItems.add(updated);
     }
     notifyListeners();
+    return null;
   }
 }
 

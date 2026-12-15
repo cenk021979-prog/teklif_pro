@@ -81,8 +81,9 @@ class _Quotes extends QuoteProvider {
   @override
   List<Quote> get items => [mixedQuote()];
   @override
-  Future<void> update(int id, Map<String, dynamic> data) async {
+  Future<Quote?> update(int id, Map<String, dynamic> data) async {
     saved = data;
+    return null;
   }
 }
 

@@ -11,6 +11,25 @@ class QuoteProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
   Quote? _lastSavedQuote;
+  Quote? _pendingWarningQuote;
+  int _warningVisit = 0;
+
+  // Tarayıcı geçmişinde fiyat bilgisi yerine yalnızca ziyaret numarası taşınır.
+  int? stagePricingWarnings(Quote? saved) {
+    _pendingWarningQuote = saved != null && saved.pricingWarnings.isNotEmpty
+        ? saved
+        : null;
+    return _pendingWarningQuote == null ? null : ++_warningVisit;
+  }
+
+  List<String> takePricingWarnings(int quoteId, Object? visit) {
+    final saved = _pendingWarningQuote;
+    if (saved == null || saved.id != quoteId || visit != _warningVisit) {
+      return const [];
+    }
+    _pendingWarningQuote = null;
+    return saved.pricingWarnings;
+  }
 
   List<Quote> get items => _items;
   bool get loading => _loading;
@@ -78,7 +97,7 @@ class QuoteProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Quote?> create(Map<String, dynamic> data) async {
     final q = await _service.create(data);
     _lastSavedQuote = q;
     _items.insert(0, q);
@@ -88,9 +107,10 @@ class QuoteProvider extends ChangeNotifier {
       title: 'Yeni teklif hazırlandı',
       body: '${q.title} için ${q.quoteCode ?? 'yeni teklif'} oluşturuldu.',
     );
+    return q;
   }
 
-  Future<void> update(int id, Map<String, dynamic> data) async {
+  Future<Quote?> update(int id, Map<String, dynamic> data) async {
     final previous = _items.where((e) => e.id == id).firstOrNull;
     final q = await _service.update(id, data);
     _lastSavedQuote = q;
@@ -119,6 +139,7 @@ class QuoteProvider extends ChangeNotifier {
                 ? '${q.title} durumu ${q.statusLabel} oldu.'
                 : '${q.title} teklifi güncellendi.'),
     );
+    return q;
   }
 
   Future<void> delete(int id) async {

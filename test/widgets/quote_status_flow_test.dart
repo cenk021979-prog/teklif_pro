@@ -139,14 +139,15 @@ class _Quotes extends QuoteProvider {
   }
 
   @override
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Quote?> create(Map<String, dynamic> data) async {
     payloads.add(data);
     list.insert(0, _fromPayload(data, id: 500, revision: 0));
     notifyListeners();
+    return list.first;
   }
 
   @override
-  Future<void> update(int id, Map<String, dynamic> data) async {
+  Future<Quote?> update(int id, Map<String, dynamic> data) async {
     payloads.add(data);
     final source = list.firstWhere((q) => q.id == id);
     final root = source.rootQuoteId ?? source.id;
@@ -156,6 +157,7 @@ class _Quotes extends QuoteProvider {
       _fromPayload(data, id: 500 + next, revision: next, rootId: root),
     );
     notifyListeners();
+    return list.first;
   }
 
   @override

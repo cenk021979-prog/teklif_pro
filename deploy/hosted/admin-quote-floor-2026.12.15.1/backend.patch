@@ -1,0 +1,115 @@
+diff --git a/backend/web_pricing.py b/backend/web_pricing.py
+--- a/backend/web_pricing.py
++++ b/backend/web_pricing.py
+@@ -188,10 +188,9 @@
+     configured, markup_ids = await configured_products(session)
+     products_by_code = {}
+     policies = {}
+-    if admin and not configured:
+-        return
++    warnings = []
+     floors = {product.id: floor for product, floor in configured}
+-    kind = None if admin else await customer_kind(session, customer_id)
++    kind = await customer_kind(session, customer_id)
+     calculated = calculate_canonical_totals(items, rate, eur_rate)['items']
+     for index, (item, saved) in enumerate(zip(items, calculated), start=1):
+         if item.product_code not in products_by_code:
+@@ -202,7 +201,7 @@
+             products_by_code[item.product_code] = product
+         product = products_by_code[item.product_code]
+         floor = floors.get(product.id) if product else None
+-        if product and (product.id in markup_ids or (not admin and (product.track_inventory or floor is not None))):
++        if product and (product.id in markup_ids or product.track_inventory or floor is not None):
+             if product.id not in policies:
+                 policies[product.id] = await product_policy(session, product.id, rate, eur_rate)
+             policy = policies[product.id]
+@@ -212,10 +211,21 @@
+                 floor = Decimal(policy['minimum_sale_usd'])
+                 if not policy['ready']:
+                     raise HTTPException(422, f'{index}. kalem: ' + policy['reason'])
+-                if policy['retail']['conflict']:
++                if policy['retail']['conflict'] and (not admin or saved['unit_price_usd'] >= floor):
+                     raise HTTPException(422, f'{index}. kalemde kayıtlı liste fiyatı asgari satış fiyatının altında. Listeyi gözden geçirin.')
++            if admin and policy['ready']:
++                # The customer's band may be higher than the configured product floor.
++                floor = Decimal(policy[kind]['min_usd'])
+         if floor is not None and saved['unit_price_usd'] < floor:
+-            raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç birim fiyat en az {floor} USD olmalı.')
++            if not admin:
++                raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç birim fiyat en az {floor} USD olmalı.')
++            product_name = product.display_name or product.name or item.description
++            net_usd = format(saved['unit_price_usd'], '.2f').replace('.', ',')
++            minimum_usd = format(floor, '.2f').replace('.', ',')
++            warnings.append(
++                f"{index}. kalem ({product_name}): İskonto sonrası KDV hariç birim fiyat "
++                f"{net_usd} USD, asgari satış fiyatı {minimum_usd} USD'nin altında."
++            )
+         if admin:
+             continue
+         if not product:
+@@ -229,6 +239,7 @@
+         effective = saved['unit_price_usd']  # Same rounding/conversion/discount as persistence.
+         if limits['conflict'] or not Decimal(limits['min_usd']) <= effective <= Decimal(limits['max_usd']):
+             raise HTTPException(422, f'{index}. kalemde iskonto sonrası KDV hariç fiyat {limits["min_usd"]}–{limits["max_usd"]} USD aralığında olmalı.')
++    return warnings
+ 
+ 
+ def install():
+@@ -249,8 +260,10 @@
+ 
+     @wraps(create)
+     async def checked_create(session, payload):
+-        await validate_items(session, payload.customer_id, payload.items, payload.exchange_rate, payload.eur_exchange_rate, actor.get())
+-        return await create(session, payload)
++        warnings = await validate_items(session, payload.customer_id, payload.items, payload.exchange_rate, payload.eur_exchange_rate, actor.get())
++        quote = await create(session, payload)
++        quote.pricing_warnings = warnings
++        return quote
+ 
+     @wraps(update)
+     async def checked_update(session, quote_id, payload):
+@@ -258,13 +271,16 @@
+         # Title-only edits preserve frozen historical prices. Repricing,
+         # customer changes and rate changes are checked against current rules.
+         changes = payload.model_fields_set
++        warnings = []
+         if changes & {'items', 'customer_id', 'exchange_rate', 'eur_exchange_rate'}:
+             from app.schemas.quote import QuoteItemCreate
+             items = payload.items if payload.items is not None else [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
+-            await validate_items(session, payload.customer_id or source.customer_id, items,
+-                                 payload.exchange_rate if payload.exchange_rate is not None else source.exchange_rate,
+-                                 payload.eur_exchange_rate if payload.eur_exchange_rate is not None else source.eur_exchange_rate, actor.get())
+-        return await update(session, quote_id, payload)
++            warnings = await validate_items(session, payload.customer_id or source.customer_id, items,
++                                            payload.exchange_rate if payload.exchange_rate is not None else source.exchange_rate,
++                                            payload.eur_exchange_rate if payload.eur_exchange_rate is not None else source.eur_exchange_rate, actor.get())
++        quote = await update(session, quote_id, payload)
++        quote.pricing_warnings = warnings
++        return quote
+ 
+     @wraps(revision)
+     async def checked_revision(session, quote_id, payload=None):
+@@ -273,8 +289,10 @@
+         source = await quote_service.get_quote(session, quote_id, include_inactive=True)
+         from app.schemas.quote import QuoteItemCreate
+         items = [QuoteItemCreate.model_validate({k: getattr(row, k) for k in QuoteItemCreate.model_fields}) for row in source.items]
+-        await validate_items(session, source.customer_id, items, source.exchange_rate, source.eur_exchange_rate, actor.get())
+-        return await revision(session, quote_id)
++        warnings = await validate_items(session, source.customer_id, items, source.exchange_rate, source.eur_exchange_rate, actor.get())
++        quote = await revision(session, quote_id)
++        quote.pricing_warnings = warnings
++        return quote
+ 
+     checked_create._web_pricing = True
+     quote_service.create_quote = checked_create
+diff --git a/backend/app/schemas/quote.py b/backend/app/schemas/quote.py
+--- a/backend/app/schemas/quote.py
++++ b/backend/app/schemas/quote.py
+@@ -221,6 +221,7 @@
+     updated_at: datetime
+ 
+     items: list[QuoteItemResponse]
++    pricing_warnings: list[str] = Field(default_factory=list)
+ 
+     model_config = ConfigDict(from_attributes=True)
+ 

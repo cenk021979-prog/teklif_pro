@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -832,22 +833,33 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
     try {
       final provider = context.read<QuoteProvider>();
-      if (_isEdit) {
-        await provider.update(widget.quoteId!, data);
-      } else {
-        await provider.create(data);
-      }
+      final saved = _isEdit
+          ? await provider.update(widget.quoteId!, data)
+          : await provider.create(data);
 
       if (mounted) {
         _leaveApproved = true;
         // Kaydet → detay: PDF ve durum işlemleri oradan tek adımda devam eder.
-        final saved = provider.lastSavedQuote;
-        context.go(saved != null ? '/quotes/${saved.id}' : '/quotes');
+        context.go(
+          saved != null ? '/quotes/${saved.id}' : '/quotes',
+          extra: provider.stagePricingWarnings(saved),
+        );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(buildErrorSnackBar('Teklif kaydedilemedi'));
+        final detail = switch (error) {
+          DioException(
+            response: Response(
+              statusCode: 422,
+              data: {'detail': final String text},
+            ),
+          ) => text.trim(),
+          _ => '',
+        };
+        final message = detail.isNotEmpty && detail != 'request_validation_failed'
+            ? detail
+            : 'Teklif kaydedilemedi';
+        ScaffoldMessenger.of(context).showSnackBar(buildErrorSnackBar(message));
       }
     } finally {
       if (mounted) {

@@ -24,8 +24,9 @@ import 'quote_ui_actions.dart';
 
 class QuoteDetailScreen extends StatefulWidget {
   final int quoteId;
+  final Object? warningVisit;
 
-  const QuoteDetailScreen({super.key, required this.quoteId});
+  const QuoteDetailScreen({super.key, required this.quoteId, this.warningVisit});
 
   @override
   State<QuoteDetailScreen> createState() => _QuoteDetailScreenState();
@@ -34,18 +35,39 @@ class QuoteDetailScreen extends StatefulWidget {
 class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
   final _currency = NumberFormat('#,##0.00', 'tr_TR');
   final _date = DateFormat('dd.MM.yyyy', 'tr_TR');
+  List<String> _pricingWarnings = const [];
 
   @override
   void initState() {
     super.initState();
+    _startVisit();
+  }
+
+  @override
+  void didUpdateWidget(QuoteDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quoteId != widget.quoteId ||
+        oldWidget.warningVisit != widget.warningVisit) {
+      _startVisit();
+    }
+  }
+
+  void _startVisit() {
+    final id = widget.quoteId;
+    _pricingWarnings = context.read<QuoteProvider>().takePricingWarnings(
+      id,
+      widget.warningVisit,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.quoteId != id) return;
       final quoteProvider = context.read<QuoteProvider>();
       final customerProvider = context.read<CustomerProvider>();
       if (quoteProvider.items.isEmpty) {
         await quoteProvider.load();
       }
-      await quoteProvider.loadRevisions(widget.quoteId);
-      if (!mounted) return;
+      if (!mounted || widget.quoteId != id) return;
+      await quoteProvider.loadRevisions(id);
+      if (!mounted || widget.quoteId != id) return;
       if (customerProvider.items.isEmpty) {
         await customerProvider.load();
       }
@@ -339,6 +361,14 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> {
       body: AppScrollableBody(
         maxWidth: 1080,
         children: [
+          if (_pricingWarnings.isNotEmpty) ...[
+            AppSectionCard(
+              title: 'Teklif kaydedildi · Fiyat uyarısı',
+              icon: Icons.warning_amber_rounded,
+              children: [for (final warning in _pricingWarnings) Text(warning)],
+            ),
+            const SizedBox(height: 16),
+          ],
           AppPageIntro(
             badge: '${quote.quoteCode ?? 'Teklif'} • ${quote.revisionLabel}',
             icon: Icons.request_quote_outlined,

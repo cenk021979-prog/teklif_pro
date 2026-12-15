@@ -148,6 +148,7 @@ class Quote {
   final String? notes;
   final DateTime createdAt;
   final List<QuoteItem> items;
+  final List<String> pricingWarnings;
 
   const Quote({
     required this.id,
@@ -191,6 +192,7 @@ class Quote {
     this.notes,
     required this.createdAt,
     required this.items,
+    this.pricingWarnings = const [],
   });
 
   factory Quote.fromJson(Map<String, dynamic> json) => Quote(
@@ -262,6 +264,14 @@ class Quote {
     items: (json['items'] as List? ?? [])
         .map((e) => QuoteItem.fromJson(e))
         .toList(),
+    pricingWarnings: switch (json['pricing_warnings']) {
+      final List warnings => warnings
+          .whereType<String>()
+          .map((warning) => warning.trim())
+          .where((warning) => warning.isNotEmpty)
+          .toList(growable: false),
+      _ => const [],
+    },
   );
 
   static const Map<String, String> statusLabels = {

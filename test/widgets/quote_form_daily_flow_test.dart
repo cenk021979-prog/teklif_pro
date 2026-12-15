@@ -19,6 +19,7 @@ import 'package:teklif_pro/providers/customer_provider.dart';
 import 'package:teklif_pro/providers/product_provider.dart';
 import 'package:teklif_pro/providers/quote_provider.dart';
 import 'package:teklif_pro/screens/quotes/quote_form_screen.dart';
+import 'package:teklif_pro/screens/quotes/quote_detail_screen.dart';
 
 Product catalogProduct(
   int id, {
@@ -126,6 +127,9 @@ class StubQuotes extends QuoteProvider {
   Map<String, dynamic>? updated;
   final statusCalls = <(int, String)>[];
   Quote? saved;
+  List<String>? pricingWarnings;
+  String? validationError;
+  final revisionGets = <int>[];
 
   @override
   Quote? get lastSavedQuote => saved;
@@ -139,33 +143,65 @@ class StubQuotes extends QuoteProvider {
   Future<void> load() async {}
 
   @override
-  Future<List<Quote>> loadRevisions(int id) async => const [];
+  Future<List<Quote>> loadRevisions(int id) async {
+    final q = saved;
+    if (q == null || q.id != id) return const [];
+    revisionGets.add(id);
+    final reloaded = _response(id, {
+      'customer_id': q.customerId,
+      'title': q.title,
+    });
+    list.removeWhere((item) => item.id == id);
+    list.add(reloaded);
+    notifyListeners();
+    return [reloaded];
+  }
 
   @override
-  Future<void> create(Map<String, dynamic> data) async {
+  Future<Quote?> create(Map<String, dynamic> data) async {
     created = data;
-    saved = Quote(
-      id: 900,
-      customerId: data['customer_id'] as int,
-      quoteCode: 'TK-900',
-      title: data['title'] as String,
-      subtotalUsd: 0,
-      subtotal: 0,
-      vatTotalUsd: 0,
-      vatTotal: 0,
-      totalAmountUsd: 0,
-      totalAmount: 0,
-      status: 'draft',
-      pricesIncludeVat: false,
-      createdAt: DateTime(2026, 9, 29),
-      items: const [],
-    );
+    return _save(900, data);
   }
 
   @override
-  Future<void> update(int id, Map<String, dynamic> data) async {
+  Future<Quote?> update(int id, Map<String, dynamic> data) async {
     updated = data;
+    return _save(id, data);
   }
+
+  Quote _save(int id, Map<String, dynamic> data) {
+    if (validationError != null) {
+      final request = RequestOptions(path: '/quotes/$id');
+      throw DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 422,
+          data: {'detail': validationError},
+        ),
+      );
+    }
+    final response = _response(id, data, warnings: pricingWarnings);
+    saved = response;
+    list.removeWhere((item) => item.id == id);
+    list.add(response);
+    notifyListeners();
+    return response;
+  }
+
+  Quote _response(
+    int id,
+    Map<String, dynamic> data, {
+    List<String>? warnings,
+  }) => Quote.fromJson({
+    'id': id,
+    'customer_id': data['customer_id'],
+    'quote_code': 'TK-$id',
+    'title': data['title'],
+    'status': 'draft',
+    'created_at': '2026-09-29T00:00:00Z',
+    if (warnings != null) 'pricing_warnings': warnings,
+  });
 }
 
 Future<({StubQuotes quotes, StubCustomers customers, GoRouter router})>
@@ -192,8 +228,10 @@ pumpForm(
       GoRoute(path: '/quotes/new', builder: (_, _) => const QuoteFormScreen()),
       GoRoute(
         path: '/quotes/:id',
-        builder: (_, s) =>
-            Scaffold(body: Text('TEKLIF_DETAY_${s.pathParameters['id']}')),
+        builder: (_, s) => QuoteDetailScreen(
+          quoteId: int.parse(s.pathParameters['id']!),
+          warningVisit: s.extra,
+        ),
       ),
       GoRoute(
         path: '/quotes/:id/edit',
@@ -260,8 +298,8 @@ Future<void> tapBack(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Quote savedQuote() => Quote(
-  id: 42,
+Quote savedQuote({int id = 42}) => Quote(
+  id: id,
   customerId: 1,
   quoteCode: 'TK-42',
   title: 'Kayıtlı Teklif',
@@ -680,14 +718,82 @@ void main() {
       await tester.pumpAndSettle();
 
       // TP-018E: kayıttan sonra listeye değil, kaydedilen teklifin detayına.
-      expect(find.text('TEKLIF_DETAY_900'), findsOneWidget);
+      final detail = tester.widget<QuoteDetailScreen>(find.byType(QuoteDetailScreen));
+      expect(detail.quoteId, 900);
       expect(find.text('TEKLIF_LISTESI'), findsNothing);
+      expect(find.text('Teklif kaydedildi · Fiyat uyarısı'), findsNothing);
       expect(ctx.quotes.created!['customer_id'], 1);
       final items = ctx.quotes.created!['items'] as List;
       expect(items.single['description'], 'Özel kablo çekimi');
       expect(items.single.containsKey('product_code'), isFalse);
       expect(items.single['source_list_price'], 40);
     });
+
+    for (final edit in [false, true]) {
+      testWidgets(
+        '${edit ? 'güncelleme' : 'oluşturma'} sonrası fiyat uyarıları detayda görünür',
+        (tester) async {
+          final ctx = await pumpForm(
+            tester,
+            initial: edit ? '/quotes/42/edit' : '/quotes/new',
+            quotes: [if (edit) savedQuote(), savedQuote(id: 99)],
+          );
+          ctx.quotes.pricingWarnings = [
+            'Montaj hizmeti için fiyat alt sınırın altında.',
+            'Kablo fiyatı alış fiyatının altında.',
+          ];
+          if (!edit) {
+            await fillManualLine(tester);
+            await pickCustomer(tester, 'güde', 'Güde Teknoloji Ltd. Şti.');
+            final title = find.byKey(const ValueKey('quote_title_field'));
+            await tester.ensureVisible(title);
+            await tester.enterText(title, 'Montaj ve kablo');
+          }
+          await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
+          await tester.pumpAndSettle();
+
+          final detail = tester.widget<QuoteDetailScreen>(
+            find.byType(QuoteDetailScreen),
+          );
+          final id = edit ? 42 : 900;
+          expect(detail.quoteId, id);
+          expect(ctx.quotes.revisionGets, contains(id));
+          final reloaded = ctx.quotes.items.firstWhere((quote) => quote.id == id);
+          expect(reloaded.pricingWarnings, isEmpty);
+          await tester.pump(const Duration(seconds: 20));
+          final notice = find.text('Teklif kaydedildi · Fiyat uyarısı');
+          expect(notice, findsOneWidget);
+          for (final warning in ctx.quotes.pricingWarnings!) {
+            expect(find.text(warning), findsOneWidget);
+          }
+          ctx.router.go('/quotes/99');
+          await tester.pumpAndSettle();
+          expect(notice, findsNothing);
+          ctx.router.go('/quotes/$id', extra: detail.warningVisit);
+          await tester.pumpAndSettle();
+          expect(notice, findsNothing);
+        },
+      );
+    }
+
+    for (final (detail, expected) in [
+      ('Montaj fiyatı alt sınırın altında.', 'Montaj fiyatı alt sınırın altında.'),
+      ('request_validation_failed', 'Teklif kaydedilemedi'),
+    ]) {
+      testWidgets('422 kayıt reddi: $expected', (tester) async {
+        final ctx = await pumpForm(
+          tester,
+          initial: '/quotes/42/edit',
+          quotes: [savedQuote()],
+        );
+        ctx.quotes.validationError = detail;
+        await tester.tap(find.byKey(const ValueKey('quote_submit_button')));
+        await tester.pumpAndSettle();
+        expect(find.byType(QuoteFormScreen), findsOneWidget);
+        expect(find.widgetWithText(SnackBar, expected), findsOneWidget);
+        expect(find.text('request_validation_failed'), findsNothing);
+      });
+    }
   });
 
   group('TP-018C kaydedilmemiş değişiklik uyarısı', () {

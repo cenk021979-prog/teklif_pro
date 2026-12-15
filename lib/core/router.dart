@@ -192,8 +192,10 @@ GoRouter buildRouter(BuildContext context) {
       ),
       GoRoute(
         path: '/quotes/:id',
-        builder: (_, s) =>
-            QuoteDetailScreen(quoteId: int.parse(s.pathParameters['id']!)),
+        builder: (_, s) => QuoteDetailScreen(
+          quoteId: int.parse(s.pathParameters['id']!),
+          warningVisit: s.extra,
+        ),
       ),
       GoRoute(path: '/visits', builder: (_, _) => const VisitsScreen()),
       // TP-021: yeni servis sade mobil formla; düzenleme kaydın sürümüne göre.
