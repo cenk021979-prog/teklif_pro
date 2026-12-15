@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/frequent_forms.dart';
+
 import '../../core/app_theme.dart';
 import '../../core/quantity_format.dart';
 import '../../core/quote_calculation.dart';
@@ -147,6 +149,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
             .firstOrNull;
         if (quote != null) {
           _bindQuote(quote, productProvider.items);
+          recordFormOpen('quotes', quote.id);
           if (!quote.hasExchangeRate) {
             await _loadExchangeRate();
           }

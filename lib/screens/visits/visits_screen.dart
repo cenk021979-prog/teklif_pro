@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/frequent_forms.dart';
+
 import '../../core/app_theme.dart';
 import '../../core/workspace.dart';
 import '../../models/visit.dart' show ServiceVisit;
@@ -93,6 +95,7 @@ class _VisitsScreenState extends State<VisitsScreen> {
     return Scaffold(
       appBar: AppOperationAppBar(
         title: 'Servis Formları (${filteredItems.length})',
+        actions: [if (canWrite) const FrequentForms('visits')],
         parentTitle: 'Panel',
         parentRoute: '/panel',
       ),

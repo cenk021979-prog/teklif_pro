@@ -287,21 +287,25 @@ class _VisitResultCardState extends State<VisitResultCard> {
         if ((visit.resultNote ?? '').trim().isNotEmpty)
           Text(visit.resultNote!.trim()),
         for (final r in followUps)
-          ListTile(
-            key: ValueKey('visit_follow_up_${r.id}'),
-            contentPadding: EdgeInsets.zero,
-            minTileHeight: 48,
-            leading: const Icon(Icons.subdirectory_arrow_right),
-            title: Text(r.title),
-            subtitle: Text(
-              [
-                r.statusLabel,
-                if ((r.neededParts ?? '').isNotEmpty) 'Parça: ${r.neededParts}',
-                if (r.scheduledDate != null)
-                  _dayFormat.format(r.scheduledDate!.toLocal()),
-              ].join(' · '),
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: ValueKey('visit_follow_up_${r.id}'),
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              leading: const Icon(Icons.subdirectory_arrow_right),
+              title: Text(r.title),
+              subtitle: Text(
+                [
+                  r.statusLabel,
+                  if ((r.neededParts ?? '').isNotEmpty)
+                    'Parça: ${r.neededParts}',
+                  if (r.scheduledDate != null)
+                    _dayFormat.format(r.scheduledDate!.toLocal()),
+                ].join(' · '),
+              ),
+              onTap: () => context.go('/service-requests/${r.id}'),
             ),
-            onTap: () => context.go('/service-requests/${r.id}'),
           ),
         if (widget.canWrite && visit.status == 'completed')
           Align(
@@ -392,24 +396,27 @@ class _PreviousVisitCardState extends State<PreviousVisitCard> {
           Text('Atanan: ${_assigneeName ?? 'Kişi #${request.assignedUserId}'}'),
         const Divider(),
         if (visit != null)
-          ListTile(
-            key: const ValueKey('previous_visit_row'),
-            contentPadding: EdgeInsets.zero,
-            minTileHeight: 48,
-            title: Text(
-              '${visit.serviceCode ?? 'Servis'} · '
-              '${_dayTimeFormat.format((visit.actualDate ?? visit.scheduledDate).toLocal())}',
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: const ValueKey('previous_visit_row'),
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              title: Text(
+                '${visit.serviceCode ?? 'Servis'} · '
+                '${_dayTimeFormat.format((visit.actualDate ?? visit.scheduledDate).toLocal())}',
+              ),
+              subtitle: Text(
+                [
+                  visit.serviceResultLabel ?? 'Sonuç yok',
+                  if ((visit.technicianName ?? '').isNotEmpty)
+                    visit.technicianName!,
+                  if ((visit.technicianNotes ?? '').trim().isNotEmpty)
+                    'Yapılan işlem: ${visit.technicianNotes!.trim()}',
+                ].join('\n'),
+              ),
+              onTap: () => context.go('/visits/${visit.id}'),
             ),
-            subtitle: Text(
-              [
-                visit.serviceResultLabel ?? 'Sonuç yok',
-                if ((visit.technicianName ?? '').isNotEmpty)
-                  visit.technicianName!,
-                if ((visit.technicianNotes ?? '').trim().isNotEmpty)
-                  'Yapılan işlem: ${visit.technicianNotes!.trim()}',
-              ].join('\n'),
-            ),
-            onTap: () => context.go('/visits/${visit.id}'),
           )
         else
           Text(
@@ -498,50 +505,59 @@ class _CustomerServiceChainCardState extends State<CustomerServiceChainCard> {
             style: TextStyle(color: AppTheme.textMedium),
           ),
         for (final r in _openWithoutVisit)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            minTileHeight: 48,
-            leading: const Icon(Icons.assignment_late_outlined),
-            title: Text(r.title),
-            subtitle: Text('Açık talep · ${r.statusLabel}'),
-            onTap: () => context.go('/service-requests/${r.id}'),
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              leading: const Icon(Icons.assignment_late_outlined),
+              title: Text(r.title),
+              subtitle: Text('Açık talep · ${r.statusLabel}'),
+              onTap: () => context.go('/service-requests/${r.id}'),
+            ),
           ),
         for (final e in entries ?? const <ServiceChainEntry>[]) ...[
-          ListTile(
-            key: ValueKey('customer_chain_visit_${e.visit.id}'),
-            contentPadding: EdgeInsets.zero,
-            minTileHeight: 48,
-            leading: const Icon(Icons.build_circle_outlined),
-            title: Text(
-              '${e.visit.serviceCode ?? 'Servis'} · '
-              '${_dayFormat.format((e.visit.actualDate ?? e.visit.scheduledDate).toLocal())}',
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: ValueKey('customer_chain_visit_${e.visit.id}'),
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              leading: const Icon(Icons.build_circle_outlined),
+              title: Text(
+                '${e.visit.serviceCode ?? 'Servis'} · '
+                '${_dayFormat.format((e.visit.actualDate ?? e.visit.scheduledDate).toLocal())}',
+              ),
+              subtitle: Text(
+                [
+                  e.visit.serviceResultLabel ?? e.visit.statusLabel,
+                  if (e.previous != null)
+                    '${e.previous!.serviceCode ?? 'önceki servis'} takibi',
+                ].join(' · '),
+              ),
+              onTap: () => context.go('/visits/${e.visit.id}'),
             ),
-            subtitle: Text(
-              [
-                e.visit.serviceResultLabel ?? e.visit.statusLabel,
-                if (e.previous != null)
-                  '${e.previous!.serviceCode ?? 'önceki servis'} takibi',
-              ].join(' · '),
-            ),
-            onTap: () => context.go('/visits/${e.visit.id}'),
           ),
           for (final r in e.followUps)
             Padding(
               padding: const EdgeInsets.only(left: 32),
-              child: ListTile(
-                key: ValueKey('customer_chain_request_${r.id}'),
-                contentPadding: EdgeInsets.zero,
-                minTileHeight: 48,
-                leading: const Icon(Icons.subdirectory_arrow_right),
-                title: Text(r.title),
-                subtitle: Text(
-                  [
-                    r.statusLabel,
-                    if ((r.neededParts ?? '').isNotEmpty)
-                      'Parça: ${r.neededParts}',
-                  ].join(' · '),
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  key: ValueKey('customer_chain_request_${r.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.subdirectory_arrow_right),
+                  title: Text(r.title),
+                  subtitle: Text(
+                    [
+                      r.statusLabel,
+                      if ((r.neededParts ?? '').isNotEmpty)
+                        'Parça: ${r.neededParts}',
+                    ].join(' · '),
+                  ),
+                  onTap: () => context.go('/service-requests/${r.id}'),
                 ),
-                onTap: () => context.go('/service-requests/${r.id}'),
               ),
             ),
         ],

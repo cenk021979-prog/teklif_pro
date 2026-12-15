@@ -13,7 +13,9 @@ import '../../services/pdf/quote_document_kind.dart';
 import '../../models/user.dart';
 import '../../services/pdf/quote_pdf_style.dart';
 import '../../services/quote_document_service.dart';
+import '../../services/quote_product_images.dart';
 import 'widgets/quote_pdf_web_viewer.dart';
+import 'widgets/quote_product_image_dialog.dart';
 
 class QuotePdfPreviewScreen extends StatefulWidget {
   final Quote? quote;
@@ -48,11 +50,26 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
   late Future<Uint8List> _pdfFuture;
 
   bool _downloading = false;
+  bool _choosing = false;
+  late final Future<Map<int, Uint8List>> _images;
+  Map<int, Uint8List> _available = const {};
+  Set<int> _selectedRows = const {};
   QuoteDocumentKind _kind = QuoteDocumentKind.offer;
 
   @override
   void initState() {
     super.initState();
+    if (widget.quote case final quote?) {
+      _images = loadQuoteProductImages(quote).then((images) {
+        if (mounted && images.isNotEmpty) {
+          setState(() {
+            _available = images;
+            _selectedRows = images.keys.toSet();
+          });
+        }
+        return images;
+      });
+    }
     _selectedStyle =
         widget.initialStyle ??
         QuotePdfStyle.fromString(Storage.getQuotePdfStyle());
@@ -70,13 +87,37 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
       );
       return;
     }
-    _pdfFuture = QuoteDocumentService.buildQuotePdf(
-      quote: widget.quote!,
-      customer: widget.customer,
-      user: widget.user,
-      style: _selectedStyle,
-      kind: _kind,
+    final current = widget;
+    final style = _selectedStyle;
+    final kind = _kind;
+    _pdfFuture = _images.then(
+      (images) => QuoteDocumentService.buildQuotePdf(
+        quote: current.quote!,
+        customer: current.customer,
+        user: current.user,
+        style: style,
+        kind: kind,
+        productImages: {for (final i in _selectedRows) i: images[i]!},
+      ),
     );
+  }
+
+  Future<void> _chooseImages() async {
+    setState(() => _choosing = true);
+    final rows = await chooseQuoteProductImages(
+      context,
+      widget.quote!,
+      _available,
+      _selectedRows,
+    );
+    if (!mounted) return;
+    setState(() {
+      _choosing = false;
+      if (rows != null) {
+        _selectedRows = rows;
+        _loadPdf();
+      }
+    });
   }
 
   void _onStyleChanged(QuotePdfStyle newStyle) {
@@ -115,9 +156,8 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('PDF indirilemedi')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('PDF indirilemedi')));
     } finally {
       if (mounted) {
         setState(() => _downloading = false);
@@ -135,9 +175,8 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('PDF yazdırılamadı')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('PDF yazdırılamadı')));
       }
     } finally {
       if (mounted) setState(() => _downloading = false);
@@ -239,6 +278,13 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
                         if (style != null) _onStyleChanged(style);
                       },
               ),
+              if (_available.isNotEmpty)
+                TextButton(
+                  onPressed: _downloading ? null : _chooseImages,
+                  child: Text(
+                    'Ürün görselleri (${_selectedRows.length}/${_available.length})',
+                  ),
+                ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -271,9 +317,10 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
   }
 
   Widget _buildPreviewBody() {
+    if (_choosing && supportsQuotePdfWebViewer) return const SizedBox.shrink();
     if (supportsQuotePdfWebViewer) {
       return FutureBuilder<Uint8List>(
-        key: ValueKey((_selectedStyle, _kind)),
+        key: ObjectKey(_pdfFuture),
         future: _pdfFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -287,7 +334,7 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
             return _buildErrorState('PDF verisi oluşturulamadı');
           }
           return QuotePdfWebViewer(
-            key: ValueKey((_selectedStyle, _kind)),
+            key: ObjectKey(_pdfFuture),
             bytes: bytes,
             fileName: _fileName,
           );
@@ -296,7 +343,7 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
     }
 
     return PdfPreview(
-      key: ValueKey((_selectedStyle, _kind)),
+      key: ObjectKey(_pdfFuture),
       build: (_) => _pdfFuture,
       pdfFileName: _fileName,
       allowPrinting: false,

@@ -749,7 +749,8 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   bool get _followUpAllowed =>
       _visitId == null && ServiceVisit.followUpResults.contains(_serviceResult);
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool asNew = false}) async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_customerId == null) {
       _showError('Firma seçin');
@@ -763,19 +764,50 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       _showError('Malzeme miktarı sıfırdan büyük olmalı');
       return;
     }
-    final missing = _missingRates;
+    if (asNew && _photosDirty) {
+      _showError(
+        'Fotoğraflar kopyalanmaz. Farklı kaydetmek için bekleyen fotoğraf '
+        'değişikliklerini geri alın.',
+      );
+      return;
+    }
+    // Yeni raporda yalnızca kullanılan dövizlerin güncel kuru gerekir.
+    // Kaynak servis için formdaki kayıtlı kurları değiştirmeyin.
+    final currencies = _rows.map((row) => row.currency).toSet();
+    var usd = _usd;
+    var eur = _eur;
+    if (asNew) {
+      setState(() => _saving = true);
+      final rates = await Future.wait([
+        currencies.contains('USD')
+            ? _safeRate(_rateService.getUsdTry)
+            : Future.value(null),
+        currencies.contains('EUR')
+            ? _safeRate(_rateService.getEurTry)
+            : Future.value(null),
+      ]);
+      if (!mounted) return;
+      usd = rates[0];
+      eur = rates[1];
+    }
+    final missing = currencies.difference({
+      'TRY',
+      if (usd != null) 'USD',
+      if (eur != null) 'EUR',
+    });
     if (missing.isNotEmpty) {
+      if (asNew) setState(() => _saving = false);
       _showError(
         '${missing.join(', ')} kur alınamadı; dövizli malzeme kaydedilemez',
       );
       return;
     }
-    setState(() => _saving = true);
+    if (!asNew) setState(() => _saving = true);
     // Gönderilen içeriğin imzası: kayıt sürerken yapılan değişiklik bu imzada yoktur.
     final sentSignature = _signature();
     final data = <String, dynamic>{
       'customer_id': _customerId,
-      if (_visitId == null) 'pricing_version': 2,
+      if (asNew || _visitId == null) 'pricing_version': 2,
       'charge_type': _chargeType,
       'labor_amount_try': _isPaid ? _parse(_laborCtrl) : 0,
       'service_discount_rate': _isPaid ? _parse(_serviceDiscountCtrl) : 0,
@@ -790,37 +822,37 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       'result_note': _resultNoteCtrl.text.trim().isEmpty
           ? null
           : _resultNoteCtrl.text.trim(),
-      if (_visitId == null && _linkedRequest != null)
+      if (!asNew && _visitId == null && _linkedRequest != null)
         'service_request_id': _linkedRequest!.id,
       // Takip talebi servisle aynı kayıtta açılır; tekrar kayıt (güncelleme)
       // ikinci talep açmaz.
-      if (_followUpAllowed && _followUp)
+      if (!asNew && _followUpAllowed && _followUp)
         'follow_up': ServiceChainService.followUpBody(
           reason: _followReasonCtrl.text,
           neededParts: _followPartsCtrl.text,
           assignedUserId: _followAssignee,
           scheduledDate: _followDate,
         ),
-      if (_usd != null) ...{
-        'exchange_rate': _usd!.rate,
-        'exchange_rate_date': _usd!.rateDate.toIso8601String(),
-        'exchange_rate_source': _usd!.source,
+      if (usd != null) ...{
+        'exchange_rate': usd.rate,
+        'exchange_rate_date': usd.rateDate.toIso8601String(),
+        'exchange_rate_source': usd.source,
       },
-      if (_eur != null) ...{
-        'eur_exchange_rate': _eur!.rate,
-        'eur_exchange_rate_date': _eur!.rateDate.toIso8601String(),
+      if (eur != null) ...{
+        'eur_exchange_rate': eur.rate,
+        'eur_exchange_rate_date': eur.rateDate.toIso8601String(),
       },
       'items': _rows.map((row) => row.toJson()).toList(),
     };
     final provider = context.read<VisitProvider>();
-    int? visitId = _visitId;
+    int? visitId = asNew ? null : _visitId;
     try {
       if (visitId != null) {
         await provider.update(visitId, data);
       } else {
         await provider.create(data);
         visitId = provider.lastSaved?.id;
-        _savedVisitId = visitId;
+        if (!asNew) _savedVisitId = visitId;
       }
     } catch (error) {
       if (mounted) {
@@ -830,6 +862,12 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       return;
     }
     if (!mounted || visitId == null) return;
+    if (asNew) {
+      // Eski fotoğraflar ve açıklamaları yalnızca kaynak servise aittir.
+      _leaveApproved = true;
+      context.go('/visits/$visitId');
+      return;
+    }
     final failures = await _syncPhotos(visitId);
     if (!mounted) return;
     setState(() {
@@ -1166,6 +1204,15 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
             const SizedBox(height: 12),
             _TotalCard(pricing: pricing),
             const SizedBox(height: 16),
+            if (_isEdit) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('service_form_save_as_new'),
+                onPressed: _saving ? null : () => _submit(asNew: true),
+                icon: const Icon(Icons.copy_outlined),
+                label: const Text('Farklı Kaydet'),
+              ),
+              const SizedBox(height: 8),
+            ],
             FilledButton.icon(
               key: const ValueKey('service_form_save'),
               onPressed: _saving ? null : _submit,
@@ -1241,17 +1288,20 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       description:
           'İsteğe bağlı. Bu servis kapanır; yeni talep bu servise bağlanır.',
       children: [
-        SwitchListTile(
-          key: const ValueKey('service_form_follow_up_toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Yeni servis talebi aç'),
-          value: _followUp,
-          onChanged: _saving
-              ? null
-              : (on) {
-                  setState(() => _followUp = on);
-                  if (on) _loadTechnicians();
-                },
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            key: const ValueKey('service_form_follow_up_toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Yeni servis talebi aç'),
+            value: _followUp,
+            onChanged: _saving
+                ? null
+                : (on) {
+                    setState(() => _followUp = on);
+                    if (on) _loadTechnicians();
+                  },
+          ),
         ),
         if (_followUp) ...[
           TextFormField(

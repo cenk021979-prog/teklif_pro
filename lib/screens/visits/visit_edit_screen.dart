@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/frequent_forms.dart';
+
 import '../../providers/visit_provider.dart';
 import 'service_form_screen.dart';
 import 'visit_form_screen.dart';
@@ -25,7 +27,11 @@ class _VisitEditScreenState extends State<VisitEditScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final visits = context.read<VisitProvider>();
       if (visits.items.isEmpty) await visits.load();
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      if (visits.items.any((v) => v.id == widget.visitId)) {
+        recordFormOpen('visits', widget.visitId);
+      }
+      setState(() => _loading = false);
     });
   }
 

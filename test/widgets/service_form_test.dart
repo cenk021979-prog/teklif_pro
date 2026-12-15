@@ -12,6 +12,7 @@ import 'package:teklif_pro/providers/customer_provider.dart';
 import 'package:teklif_pro/providers/product_provider.dart';
 import 'package:teklif_pro/providers/visit_provider.dart';
 import 'package:teklif_pro/screens/visits/service_form_screen.dart';
+import 'package:teklif_pro/screens/visits/visit_form_screen.dart';
 import 'package:teklif_pro/screens/visits/widgets/service_photo_picker.dart';
 import 'package:teklif_pro/services/service_photo_service.dart';
 import 'package:teklif_pro/services/service_settings_service.dart';
@@ -83,6 +84,7 @@ void main() {
 
   Future<void> pumpForm(
     WidgetTester tester, {
+    int? editVersion,
     ServicePhotoPicker? picker,
     ServicePhotoService? photos,
     ServiceSettingsService? settings,
@@ -115,8 +117,34 @@ void main() {
           final body = options.data as Map;
           visitCalls.add('PUT ${body.containsKey('pricing_version')}');
           data = savedVisit();
-        } else if (options.path == '/visits/') {
-          data = [];
+        } else if (options.path == '/visits/42' && options.method == 'PUT') {
+          visitCalls.add('PUT 42');
+          data = {...savedVisit(), 'id': 42};
+        } else if (options.path == '/visits/' && editVersion != null) {
+          data = [
+            {
+              ...savedVisit(),
+              'id': 42,
+              'service_code': 'SRV-42',
+              'service_request_id': 16,
+              'pricing_version': editVersion,
+              'technician_notes': 'Önceki işlem',
+              'service_result': 'done',
+              'actual_date': '2026-10-05T10:00:00Z',
+              'exchange_rate': 45,
+              'labor_amount_try': 200,
+              'items': [
+                {
+                  'id': 18,
+                  'material_name': 'Adaptör',
+                  'price_currency': 'TRY',
+                  'unit_list_price': 250,
+                  'unit_price_usd': 5,
+                  'quantity': 2,
+                },
+              ],
+            },
+          ];
         }
         handler.resolve(
           Response(requestOptions: options, statusCode: 200, data: data),
@@ -131,11 +159,14 @@ void main() {
       routes: [
         GoRoute(
           path: '/visits/new',
-          builder: (_, _) => ServiceFormScreen(
-            photoPicker: picker ?? _FakePicker(camera: false),
-            photoService: photos ?? _FakePhotoService(),
-            settingsService: settings,
-          ),
+          builder: (_, _) => editVersion == 1
+              ? const VisitFormScreen(visitId: 42)
+              : ServiceFormScreen(
+                  visitId: editVersion == null ? null : 42,
+                  photoPicker: picker ?? _FakePicker(camera: false),
+                  photoService: photos ?? _FakePhotoService(),
+                  settingsService: settings,
+                ),
         ),
         GoRoute(
           path: '/visits/:id',
@@ -157,6 +188,63 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final version in [1, 2]) {
+    testWidgets('v$version Farklı Kaydet bağımsız servis oluşturur', (
+      tester,
+    ) async {
+      final photos = _FakePhotoService();
+      await pumpForm(tester, editVersion: version, photos: photos);
+      final notes = find.widgetWithText(TextFormField, 'Önceki işlem');
+      await tester.enterText(notes, 'Yeni işlem');
+      await tester.pumpAndSettle();
+      final copy = find.text('Farklı Kaydet');
+      await tester.ensureVisible(copy);
+      await tester.pumpAndSettle();
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(visitCalls, ['POST']);
+      expect(posted!['customer_id'], 1);
+      expect(posted!['technician_notes'], 'Yeni işlem');
+      expect(posted!['items'].single['quantity'], 2);
+      expect(posted!['items'].single.containsKey('id'), isFalse);
+      for (final key in [
+        'id',
+        'service_code',
+        'service_request_id',
+        'actual_date',
+        'invoice_id',
+        'photos',
+        'signature',
+        'follow_up',
+      ]) {
+        expect(posted!.containsKey(key), isFalse, reason: key);
+      }
+      if (version == 1) {
+        expect(posted!['status'], 'scheduled');
+      } else {
+        expect(posted!['pricing_version'], 2);
+        expect(posted!.containsKey('status'), isFalse);
+        expect(posted!.containsKey('exchange_rate'), isFalse);
+      }
+      expect(photos.uploads, isEmpty);
+      expect(find.text('DETAY 77'), findsOneWidget);
+    });
+    testWidgets('v$version normal kaydet kaynak servisi günceller', (
+      tester,
+    ) async {
+      await pumpForm(tester, editVersion: version);
+      final save = find.byKey(
+        ValueKey(version == 1 ? 'visit_submit_button' : 'service_form_save'),
+      );
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(visitCalls, ['PUT 42']);
+      expect(find.text('DETAY 42'), findsOneWidget);
+    });
+  }
+
   testWidgets('bölüm sırası ve kaldırılan alanlar', (tester) async {
     await pumpForm(tester);
     final titles = [
@@ -175,6 +263,7 @@ void main() {
     ];
     expect(dy, [...dy]..sort());
     expect(find.text('SERVİSİ KAPAT'), findsOneWidget);
+    expect(find.text('Farklı Kaydet'), findsNothing);
     // Takip talebi bölümü yalnız parça/tekrar ziyaret sonucunda görünür.
     expect(
       find.byKey(const ValueKey('service_form_follow_up_section')),

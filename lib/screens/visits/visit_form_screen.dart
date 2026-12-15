@@ -360,7 +360,8 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     });
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool asNew = false}) async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_exchangeRate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -379,8 +380,9 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
     final data = {
       'customer_id': _customerId,
       'scheduled_date': _scheduledDate!.toIso8601String(),
-      if (_actualDate != null) 'actual_date': _actualDate!.toIso8601String(),
-      'status': _status,
+      if (!asNew && _actualDate != null)
+        'actual_date': _actualDate!.toIso8601String(),
+      'status': asNew ? 'scheduled' : _status,
       'charge_type': _chargeType,
       'complaint': _complaintCtrl.text.trim().isEmpty
           ? null
@@ -411,7 +413,7 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
     try {
       final provider = context.read<VisitProvider>();
-      if (_isEdit) {
+      if (_isEdit && !asNew) {
         await provider.update(widget.visitId!, data);
       } else {
         await provider.create(data);
@@ -420,7 +422,8 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
       if (mounted) {
         _leaveApproved = true;
         // Kayıt → servis detayı (PDF ve durum bir adım ötede).
-        final savedId = provider.lastSaved?.id ?? widget.visitId;
+        final savedId =
+            provider.lastSaved?.id ?? (asNew ? null : widget.visitId);
         context.go(savedId == null ? '/visits' : '/visits/$savedId');
       }
     } catch (_) {
@@ -738,6 +741,15 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
               ],
             ),
             const SizedBox(height: 20),
+            if (_isEdit) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('service_form_save_as_new'),
+                onPressed: _saving ? null : () => _submit(asNew: true),
+                icon: const Icon(Icons.copy_outlined),
+                label: const Text('Farklı Kaydet'),
+              ),
+              const SizedBox(height: 8),
+            ],
             FilledButton.icon(
               key: const ValueKey('visit_submit_button'),
               onPressed: _saving ? null : _submit,

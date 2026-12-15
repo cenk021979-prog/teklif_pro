@@ -29,6 +29,7 @@ class QuoteDocumentService {
     required User? user,
     QuotePdfStyle style = QuotePdfStyle.kurumsal,
     QuoteDocumentKind kind = QuoteDocumentKind.offer,
+    Map<int, Uint8List> productImages = const {},
     bool? showVat,
   }) async {
     final document = pw.Document();
@@ -39,6 +40,7 @@ class QuoteDocumentService {
       user: user,
       style: style,
       kind: kind,
+      productImages: productImages,
       showVat: showVat ?? shouldShowVat(quote),
     );
     return document.save();
@@ -51,11 +53,24 @@ class QuoteDocumentService {
     required User? user,
     required QuotePdfStyle style,
     required QuoteDocumentKind kind,
+    Map<int, Uint8List> productImages = const {},
     String? sectionTitle,
     bool showVat = true,
   }) async {
     final logoBytes = await rootBundle.load(Branding.logoWideAsset);
     final logoImage = pw.MemoryImage(logoBytes.buffer.asUint8List());
+    final cache = <Uint8List, pw.MemoryImage>{};
+    final images = <int, pw.MemoryImage>{};
+    for (final entry in productImages.entries) {
+      try {
+        images[entry.key] = cache.putIfAbsent(
+          entry.value,
+          () => pw.MemoryImage(entry.value),
+        );
+      } catch (_) {
+        // An unavailable photo must not prevent a quote from printing.
+      }
+    }
     final theme = await _loadTheme();
     final config = style.config;
 
@@ -86,6 +101,7 @@ class QuoteDocumentService {
 
     document.addPage(
       pw.MultiPage(
+        maxPages: 20 + quote.items.length,
         pageTheme: pw.PageTheme(
           theme: theme,
           margin: pw.EdgeInsets.all(config.pageMargin),
@@ -149,7 +165,7 @@ class QuoteDocumentService {
           _sectionTitle('Müşteri Bilgileri', config),
           _buildCustomerBlock(customerRows, config),
           pw.SizedBox(height: gap),
-          _buildItemsTable(quote.items, config, showVat: showVat),
+          _buildItemsTable(quote.items, config, images, showVat: showVat),
           pw.SizedBox(height: gap),
           ..._buildFooterBlocks(
             quote: quote,
@@ -1033,9 +1049,25 @@ class QuoteDocumentService {
     ),
   );
 
+  // Keep the image inside its existing table cell. The table paginates
+  // complete rows, and a missing/unchecked photo consumes no space.
+  static pw.Widget _withPhoto(pw.MemoryImage? image, pw.Widget cell) {
+    if (image == null) return cell;
+    return pw.Row(
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(left: 4, top: 3, bottom: 3),
+          child: pw.Image(image, width: 37, height: 33, fit: pw.BoxFit.contain),
+        ),
+        pw.Expanded(child: cell),
+      ],
+    );
+  }
+
   static pw.Widget _buildItemsTable(
     List<QuoteItem> items,
-    QuotePdfThemeConfig config, {
+    QuotePdfThemeConfig config,
+    Map<int, pw.MemoryImage> images, {
     bool showVat = true,
   }) {
     final headers = itemTableHeaders(showVat: showVat);
@@ -1070,7 +1102,7 @@ class QuoteDocumentService {
           verticalAlignment: pw.TableCellVerticalAlignment.middle,
           children: [
             _numCell('${i + 1}', config, align: pw.TextAlign.center),
-            _productCell(item, config),
+            _withPhoto(images[i], _productCell(item, config)),
             _numCell(formatQuantity(item.quantity, unit: item.unit), config),
             _numCell(
               '${_currency.format(item.nativeUnitPrice)} ${item.priceCurrency}',

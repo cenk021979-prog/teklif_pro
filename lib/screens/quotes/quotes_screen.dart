@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/frequent_forms.dart';
+
 import '../../core/app_theme.dart';
 import '../../models/customer.dart';
 import '../../models/quote.dart';
@@ -143,6 +145,7 @@ class _QuotesScreenState extends State<QuotesScreen> {
       appBar: AppOperationAppBar(
         title: 'Teklifler (${filteredItems.length})',
         actions: [
+          const FrequentForms('quotes'),
           IconButton(
             tooltip: 'Fiyat Karşılaştırma',
             onPressed: () => context.push('/quotes/compare'),

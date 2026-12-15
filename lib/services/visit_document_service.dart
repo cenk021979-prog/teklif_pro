@@ -7,6 +7,7 @@ import '../core/branding.dart';
 import '../models/customer.dart';
 import '../models/user.dart';
 import '../models/visit.dart';
+import 'visit_output_photos.dart';
 
 class VisitDocumentService {
   static final DateFormat _dateTimeFormat = DateFormat(
@@ -143,6 +144,7 @@ class VisitDocumentService {
     required ServiceVisit visit,
     required Customer? customer,
     required User? user,
+    List<VisitOutputPhoto> photos = const [],
   }) async {
     final document = pw.Document();
     final logoBytes = await rootBundle.load(Branding.logoWideAsset);
@@ -178,6 +180,7 @@ class VisitDocumentService {
 
     document.addPage(
       pw.MultiPage(
+        maxPages: 20 + (photos.length + 1) ~/ 2,
         pageTheme: pw.PageTheme(
           theme: theme,
           margin: const pw.EdgeInsets.all(28),
@@ -361,8 +364,7 @@ class VisitDocumentService {
                         child: pw.Column(
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
-                            for (final line in conditions)
-                              _conditionLine(line),
+                            for (final line in conditions) _conditionLine(line),
                           ],
                         ),
                       ),
@@ -381,6 +383,26 @@ class VisitDocumentService {
               pw.Expanded(child: _signatureBlock('Müşteri Onayı')),
             ],
           ),
+          for (final (index, photo) in photos.indexed) ...[
+            if (index.isEven) ...[
+              pw.NewPage(),
+              _sectionTitle('Servis Fotoğrafları'),
+            ],
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'Fotoğraf ${photo.number}',
+              style: const pw.TextStyle(fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            pw.SizedBox(
+              width: double.infinity,
+              height: 302,
+              child: pw.Image(
+                pw.MemoryImage(photo.bytes),
+                fit: pw.BoxFit.contain,
+              ),
+            ),
+          ],
         ],
       ),
     );

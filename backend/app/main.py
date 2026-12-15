@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .routers import auth_router, customers_router, products_router, quotes_router
 from .routers.auth import get_current_user
+from .routers.form_activity import router as form_activity_router
 from .routers.quick_quotes import router as quick_quotes_router
 from .routers.operations import router as operations_router
 from .routers.projects import router as projects_router
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
         }
 
     router.include_router(auth_router)
+    router.include_router(form_activity_router)  # Enforces edit permission for both methods.
     for protected in PROTECTED_ROUTERS:
         # Oturum + yetki kapısı (app.core.roles.MODULE_RULES); yetkisiz bölüm 403.
         router.include_router(protected, dependencies=[Depends(get_current_user), Depends(module_guard)])
