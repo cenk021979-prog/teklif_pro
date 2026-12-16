@@ -1,0 +1,94 @@
+{
+  "items": [
+    {
+      "brand": "Makim",
+      "name": "HDMI 10 METRE KABLO",
+      "category": "Yardımcı Ekipman",
+      "source_image_path": "assets/product_images/makim_hdmi_10_metre_kablo_b971e5.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "HDMI 3 METRE KABLO",
+      "category": "Yardımcı Ekipman",
+      "source_image_path": "assets/product_images/makim_hdmi_3_metre_kablo_c57691.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "HDMI 5 METRE KABLO",
+      "category": "Yardımcı Ekipman",
+      "source_image_path": "assets/product_images/makim_hdmi_5_metre_kablo_afa166.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "MP UHF STANDALONE ONLINE KONTROL MODÜLÜ",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_mp_uhf_standalone_online_kontrol_modulu_86e744.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "PATCH 3 METRE CAT6 KABLO",
+      "category": "Yardımcı Ekipman",
+      "source_image_path": "assets/product_images/makim_patch_3_metre_cat6_kablo_1d5e7f.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "SMART UHF OGS (12 MT)",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_smart_uhf_ogs_12_mt_3bfd59.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "STANDALONE UHF OGS (12 MT)",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_standalone_uhf_ogs_12_mt_17be33.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "TAM BAKIR DT6",
+      "category": "Yardımcı Ekipman",
+      "source_image_path": "assets/product_images/makim_tam_bakir_dt6_6d2bbd.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "UHF 15 ANTEN",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_uhf_15_anten_2631f1.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "UHF Sticker",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_uhf_sticker_d9c1c3.jpg"
+    },
+    {
+      "brand": "Makim",
+      "name": "UHF Sticker Plus",
+      "category": "UHF",
+      "source_image_path": "assets/product_images/makim_uhf_sticker_plus_605f6c.jpg"
+    },
+    {
+      "brand": "Makim / ITC",
+      "name": "TFA-OS 365 R USB",
+      "category": "Ses Sistemi",
+      "source_image_path": "assets/product_images/makim_itc_tfa_os_365_r_usb_bc1b11.jpg"
+    },
+    {
+      "brand": "Makim / ITC",
+      "name": "TFA-OS 365 R USB UK",
+      "category": "Ses Sistemi",
+      "source_image_path": "assets/product_images/makim_itc_tfa_os_365_r_usb_uk_2531e8.jpg"
+    },
+    {
+      "brand": "Makim / ZKTeco",
+      "name": "BGM-460 (6 mt)",
+      "category": "Bariyer",
+      "source_image_path": "assets/product_images/makim_zkteco_bgm_460_6_mt_279753.jpg"
+    },
+    {
+      "brand": "Makim / ZKTeco",
+      "name": "CMP 200 OTOPARK BARİYER SET (6 mt)",
+      "category": "Bariyer",
+      "source_image_path": "assets/product_images/makim_zkteco_cmp_200_otopark_bariyer_set_6_mt_e0b783.jpg"
+    }
+  ]
+}

@@ -64,7 +64,13 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
         if (mounted && images.isNotEmpty) {
           setState(() {
             _available = images;
-            _selectedRows = images.keys.toSet();
+            _selectedRows = {
+              for (final row in images.keys)
+                if (row >= 0 &&
+                    row < quote.items.length &&
+                    quote.items[row].showImage)
+                  row,
+            };
           });
         }
         return images;
@@ -97,7 +103,10 @@ class _QuotePdfPreviewScreenState extends State<QuotePdfPreviewScreen> {
         user: current.user,
         style: style,
         kind: kind,
-        productImages: {for (final i in _selectedRows) i: images[i]!},
+        productImages: {
+          for (final i in _selectedRows)
+            if (images[i] != null) i: images[i]!,
+        },
       ),
     );
   }

@@ -844,3 +844,74 @@ def test_tp015c1_concurrent_different_target_keeps_conflict(test_setup, monkeypa
     assert [q["revision_number"] for q in chain] == [0, 1]
     r1_after = client.get(f"/api/v1/quotes/{r1_id}").json()
     assert r1_after["items"][0]["quantity"] == 5
+
+
+def test_quote_item_show_image_persistence_and_revision(test_setup):
+    """Her teklif kalemi icin ayri show_image tercihi saklanir ve degisince yeni revizyon uretir."""
+    client, _ = test_setup
+    payload = {
+        "customer_id": 101,
+        "title": "Gorsel Secenek Testi",
+        "exchange_rate": 35.0,
+        "items": [
+            {
+                "product_code": "DS-2CE10DF0T-PF",
+                "description": "ColorVu Kamera",
+                "quantity": 1,
+                "unit": "Adet",
+                "unit_price_usd": 58.0,
+                "vat_rate": 20.0,
+            },
+            {
+                "product_code": "DS-2CE70DF0T-PF",
+                "description": "ColorVu Dome Kamera",
+                "quantity": 2,
+                "unit": "Adet",
+                "unit_price_usd": 58.0,
+                "vat_rate": 20.0,
+                "show_image": False,
+            },
+        ],
+    }
+    res = client.post("/api/v1/quotes/", json=payload)
+    assert res.status_code == 201, res.text
+    r0 = res.json()
+    assert r0["items"][0]["show_image"] is True
+    assert r0["items"][1]["show_image"] is False
+
+    # Kalem 0'in gorsel tercihini kapatalim -> R1 olusmali, R0 ayni kalmali
+    r1_payload = {
+        "title": "Gorsel Secenek Testi",
+        "exchange_rate": 35.0,
+        "items": [
+            {**payload["items"][0], "show_image": False},
+            dict(payload["items"][1]),
+        ],
+    }
+    up = client.put(f"/api/v1/quotes/{r0['id']}", json=r1_payload)
+    assert up.status_code == 200, up.text
+    r1 = up.json()
+    assert r1["revision_number"] == 1
+    assert r1["items"][0]["show_image"] is False
+    assert r1["items"][1]["show_image"] is False
+
+    r0_after = client.get(f"/api/v1/quotes/{r0['id']}").json()
+    assert r0_after["items"][0]["show_image"] is True
+
+    # Ayni degerlerle tekrar PUT -> no-op (R2 olusmaz)
+    noop = client.put(f"/api/v1/quotes/{r1['id']}", json=r1_payload)
+    assert noop.status_code == 200, noop.text
+    assert noop.json()["id"] == r1["id"]
+    assert noop.json()["revision_number"] == 1
+
+    # Older clients omit the field on PUT. Preserve hidden rows on reorder.
+    for row in r1_payload["items"]:
+        row.pop("show_image")
+    r1_payload["items"].reverse()
+    legacy = client.put(f"/api/v1/quotes/{r1['id']}", json=r1_payload)
+    assert legacy.status_code == 200, legacy.text
+    assert not any(row["show_image"] for row in legacy.json()["items"])
+    r1_payload["items"][0]["show_image"] = True
+    restored = client.put(f"/api/v1/quotes/{legacy.json()['id']}", json=r1_payload)
+    assert restored.status_code == 200
+    assert [row["show_image"] for row in restored.json()["items"]] == [True, False]

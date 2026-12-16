@@ -19,6 +19,7 @@ class QuoteItemBase(BaseModel):
     source_unit_price: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=4)
     discount_rate: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=2)
     vat_rate: Decimal = Field(default=Decimal("20.0"), ge=0)
+    show_image: bool = True
 
     @model_validator(mode="after")
     def discount_requires_list_price(self):

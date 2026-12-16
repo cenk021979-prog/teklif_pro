@@ -129,6 +129,7 @@ def _item_snapshot_tuple(item_dict: dict[str, Any]) -> tuple[Any, ...]:
         _norm_pct(item_dict.get("vat_rate")),
         _norm_money(item_dict.get("total_price_usd")),
         _norm_money(item_dict.get("total_price")),
+        bool(item_dict.get("show_image", True)),
     )
 
 
@@ -232,6 +233,7 @@ def quote_to_snapshot_dict(quote: Quote) -> dict[str, Any]:
                 "vat_rate": item.vat_rate,
                 "total_price_usd": item.total_price_usd,
                 "total_price": item.total_price,
+                "show_image": bool(getattr(item, "show_image", True)),
             }
             for item in quote.items
         ],
@@ -305,6 +307,7 @@ def calculate_canonical_totals(
             "unit_price": round_money(native_unit * rate_try), "vat_rate": item.vat_rate,
             "total_price_usd": sub_usd + tax_usd,
             "total_price": round_money(native_total * rate_try),
+            "show_image": bool(item.show_image),
         })
     subtotal_try = sum((round_money(g["subtotal"] * g["rate"]) for g in native_groups.values()), zero)
     vat_try = sum((round_money(g["vat"] * g["rate"]) for g in native_groups.values()), zero)
@@ -427,6 +430,7 @@ async def create_quote(session: AsyncSession, payload: QuoteCreate) -> Quote:
             vat_rate=item_data["vat_rate"],
             total_price_usd=item_data["total_price_usd"],
             total_price=item_data["total_price"],
+            show_image=item_data["show_image"],
         )
         quote.items.append(item)
 
@@ -659,10 +663,19 @@ async def update_quote(
 
     items_payload = update_data.get("items")
     if items_payload is not None:
-        items_to_calc = [
-            QuoteItemCreate(**it) if isinstance(it, dict) else it
-            for it in items_payload
-        ]
+        # Old clients resend entire rows without show_image. Carry a hidden
+        # choice across edits/reordering. Ambiguous duplicates stay hidden
+        # unless the seller explicitly requests a photo.
+        def row_key(line):
+            return ("code", line.product_code) if line.product_code else ("text", line.description)
+
+        hidden = {row_key(line) for line in source.items if not line.show_image}
+        items_to_calc = []
+        for it in items_payload:
+            line = QuoteItemCreate(**it) if isinstance(it, dict) else it
+            if "show_image" not in line.model_fields_set and row_key(line) in hidden:
+                line = line.model_copy(update={"show_image": False})
+            items_to_calc.append(line)
     else:
         items_to_calc = [
             QuoteItemCreate(
@@ -677,6 +690,7 @@ async def update_quote(
                 source_unit_price=item.source_unit_price,
                 discount_rate=item.discount_rate,
                 vat_rate=item.vat_rate,
+                show_image=item.show_image,
             )
             for item in source.items
         ]
@@ -807,6 +821,7 @@ async def update_quote(
             vat_rate=item_data["vat_rate"],
             total_price_usd=item_data["total_price_usd"],
             total_price=item_data["total_price"],
+            show_image=item_data["show_image"],
         )
         new_quote.items.append(item)
 
@@ -955,6 +970,7 @@ async def create_revision(
             vat_rate=item.vat_rate,
             total_price_usd=item.total_price_usd,
             total_price=item.total_price,
+            show_image=item.show_image,
         )
         new_quote.items.append(cloned_item)
 

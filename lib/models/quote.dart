@@ -23,6 +23,7 @@ class QuoteItem {
   final double vatRate;
   final double totalPriceUsd;
   final double totalPrice;
+  final bool showImage;
 
   const QuoteItem({
     this.id,
@@ -41,6 +42,7 @@ class QuoteItem {
     required this.vatRate,
     required this.totalPriceUsd,
     required this.totalPrice,
+    this.showImage = true,
   });
 
   double get nativeUnitPrice => sourceUnitPrice ?? unitPriceUsd;
@@ -88,6 +90,7 @@ class QuoteItem {
                 (json['total_price_try'] as num?) ??
                 0)
             .toDouble(),
+    showImage: (json['show_image'] as bool?) ?? true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -103,6 +106,7 @@ class QuoteItem {
     if (listPriceUsd != null) 'list_price_usd': listPriceUsd,
     'discount_rate': discountRate,
     'vat_rate': vatRate,
+    'show_image': showImage,
   };
 }
 

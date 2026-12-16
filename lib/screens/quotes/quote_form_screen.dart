@@ -100,6 +100,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
             sourceUnitPrice: row.netPrice,
             discountRate: row.discountRate,
             vatRate: row.vatRate,
+            showImage: row.showImage,
             unitPriceUsd: 0,
             unitPrice: 0,
             totalPriceUsd: 0,
@@ -228,6 +229,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               ),
               vatCtrl: TextEditingController(text: item.vatRate.toString()),
               selectedProductId: matchedProduct?.id,
+              showImage: item.showImage,
             );
           }),
         );
@@ -260,6 +262,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       row.discountCtrl.text,
       row.vatCtrl.text,
       row.currency,
+      row.showImage,
     ],
   ].join('\u0001');
 
@@ -829,6 +832,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
               'source_unit_price': row.netPrice,
               'discount_rate': row.discountRate,
               'vat_rate': row.vatRate,
+              'show_image': row.showImage,
             },
           )
           .toList(),
@@ -1172,6 +1176,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       for (final entry in _items.asMap().entries)
                         _QuoteItemCard(
                           key: ObjectKey(entry.value),
+                          rowIndex: entry.key,
                           row: entry.value,
                           products: products,
                           canDelete: _items.length > 1,
@@ -1365,6 +1370,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 }
 
 class _QuoteItemCard extends StatelessWidget {
+  final int rowIndex;
   final _ItemRow row;
   final List<Product> products;
   final bool canDelete;
@@ -1380,6 +1386,7 @@ class _QuoteItemCard extends StatelessWidget {
 
   const _QuoteItemCard({
     super.key,
+    required this.rowIndex,
     required this.row,
     required this.products,
     required this.canDelete,
@@ -1454,6 +1461,27 @@ class _QuoteItemCard extends StatelessWidget {
             ),
             validator: _validateDiscount,
             onChanged: (_) => onChanged(),
+          );
+
+          final showImageChip = FilterChip(
+            key: ValueKey('quote_item_show_image_$rowIndex'),
+            selected: row.showImage,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            avatar: Icon(
+              row.showImage
+                  ? Icons.image_outlined
+                  : Icons.hide_image_outlined,
+              size: 16,
+            ),
+            label: Text(row.showImage ? 'Görsel' : 'Görsel gizli'),
+            tooltip: row.showImage
+                ? 'Teklif çıktısında ürün görseli gösterilir'
+                : 'Teklif çıktısında ürün görseli gizlenir',
+            onSelected: (value) {
+              row.showImage = value;
+              onChanged();
+            },
           );
 
           final totalBadge = Container(
@@ -1547,6 +1575,14 @@ class _QuoteItemCard extends StatelessWidget {
                     Expanded(child: discountField),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [showImageChip],
+                ),
               ],
             );
           }
@@ -1574,7 +1610,13 @@ class _QuoteItemCard extends StatelessWidget {
               const SizedBox(height: 12),
               discountField,
               const SizedBox(height: 14),
-              Align(alignment: Alignment.centerRight, child: totalBadge),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [showImageChip, totalBadge],
+              ),
             ],
           );
         },
@@ -1634,11 +1676,14 @@ class _QuoteItemCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (showImage) ...[
-          ProductImage(
-            key: ValueKey('quote_item_image_${selectedProduct.id}'),
-            product: selectedProduct,
-            size: 44,
-            showPlaceholder: false,
+          Opacity(
+            opacity: row.showImage ? 1.0 : 0.35,
+            child: ProductImage(
+              key: ValueKey('quote_item_image_${selectedProduct.id}'),
+              product: selectedProduct,
+              size: 44,
+              showPlaceholder: false,
+            ),
           ),
           const SizedBox(width: 10),
         ],
@@ -1887,6 +1932,7 @@ class _ItemRow {
   final TextEditingController vatCtrl;
   int? selectedProductId;
   String currency;
+  bool showImage;
   final SearchFocusRequest searchFocus = SearchFocusRequest();
   final FocusNode qtyFocus = FocusNode();
 
@@ -1900,6 +1946,7 @@ class _ItemRow {
     required this.vatCtrl,
     this.selectedProductId,
     this.currency = 'USD',
+    this.showImage = true,
   }) : discountCtrl = discountCtrl ?? TextEditingController(text: '0');
 
   factory _ItemRow.empty() => _ItemRow(

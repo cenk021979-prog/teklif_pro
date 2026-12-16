@@ -64,6 +64,7 @@ class QuoteCalculation {
           vatRate: item.vatRate,
           totalPriceUsd: money(sub * factor) + money(vat * factor),
           totalPrice: money((sub + vat) * rate),
+          showImage: item.showImage,
         ),
       );
     }
