@@ -9,6 +9,7 @@ import '../../widgets/frequent_forms.dart';
 import '../../core/app_theme.dart';
 import '../../core/quantity_format.dart';
 import '../../core/quote_calculation.dart';
+import '../../core/quote_bulk_discount.dart';
 import '../../models/customer.dart';
 import '../../models/exchange_rate_snapshot.dart';
 import '../../models/product.dart';
@@ -60,6 +61,17 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
   final _termsCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final List<_ItemRow> _items = [];
+  bool _compactRows = false;
+  VoidCallback? _undo;
+  _ItemRow? _removed;
+  String _changeNote = '';
+
+  void _clearUndo() {
+    _removed?.dispose();
+    _removed = null;
+    _undo = null;
+    _changeNote = '';
+  }
   final _exchangeRateService = ExchangeRateService();
 
   int? _customerId;
@@ -324,6 +336,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 
   @override
   void dispose() {
+    _clearUndo();
     _customerFocus.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
@@ -503,12 +516,32 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
       builder: (_) => const _BulkDiscountDialog(),
     );
     if (rate == null || !mounted) return;
+    final products = {for (final p in context.read<ProductProvider>().items) p.id: p};
+    final previous = <_ItemRow, (int?, String)>{};
+    final after = _formatProductNumber(rate);
     setState(() {
       for (final item in _items) {
-        if (item.listPrice > 0) {
-          item.discountCtrl.text = _formatProductNumber(rate);
-        }
+        if (item.listPrice <= 0 || item.discountRate == rate) continue;
+        final id = item.selectedProductId;
+        final text = '${item.codeCtrl.text} ${item.description} ${item.unit}';
+        if (!allowBulkDiscount(products[id], text)) continue;
+        previous[item] = (id, item.discountCtrl.text);
+        item.discountCtrl.text = after;
       }
+      if (previous.isNotEmpty) {
+        _clearUndo();
+        _undo = () {
+          for (final entry in previous.entries) {
+            final item = entry.key;
+            if (_items.contains(item) &&
+                item.selectedProductId == entry.value.$1 &&
+                item.discountCtrl.text == after) {
+              item.discountCtrl.text = entry.value.$2;
+            }
+          }
+        };
+      }
+      _changeNote = '${previous.length} ürün güncellendi · ${_items.length - previous.length} kalem değişmedi';
     });
   }
 
@@ -522,9 +555,16 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     if (!confirmed || !mounted) {
       return;
     }
-    final row = _items.removeAt(index);
-    row.dispose();
-    setState(() {});
+    setState(() {
+      _clearUndo();
+      final row = _items.removeAt(index);
+      _removed = row;
+      _changeNote = 'Kalem silindi';
+      _undo = () {
+        _items.insert(index.clamp(0, _items.length), row);
+        _removed = null;
+      };
+    });
   }
 
   Customer? _selectedCustomer(List<Customer> customers) {
@@ -1118,6 +1158,9 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                           onSelected: (value) => switch (value) {
                             'templates' => _openTemplates(),
                             'save_template' => _saveTemplate(),
+                            'compact_rows' => setState(() {
+                              _compactRows = !_compactRows;
+                            }),
                             'bulk_discount' => _bulkDiscount(),
                             _ => _openQuickProductDialog(),
                           },
@@ -1141,6 +1184,13 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                               child: ActionMenuRow(
                                 icon: Icons.percent,
                                 label: 'Toplu İskonto',
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'compact_rows',
+                              child: ActionMenuRow(
+                                icon: Icons.view_compact_outlined,
+                                label: 'Kompakt',
                               ),
                             ),
                             PopupMenuItem(
@@ -1173,9 +1223,25 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
                       ],
                     ),
                     children: [
+                      if (_changeNote.isNotEmpty)
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(_changeNote),
+                            if (_undo != null)
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _undo?.call();
+                                  _clearUndo();
+                                }),
+                                child: const Text('Geri al'),
+                              ),
+                          ],
+                        ),
                       for (final entry in _items.asMap().entries)
                         _QuoteItemCard(
                           key: ObjectKey(entry.value),
+                          useCompactRows: _compactRows,
                           rowIndex: entry.key,
                           row: entry.value,
                           products: products,
@@ -1370,6 +1436,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
 }
 
 class _QuoteItemCard extends StatelessWidget {
+  final bool useCompactRows;
   final int rowIndex;
   final _ItemRow row;
   final List<Product> products;
@@ -1385,6 +1452,7 @@ class _QuoteItemCard extends StatelessWidget {
   final ValueChanged<int?> onProductSelected;
 
   const _QuoteItemCard({
+    required this.useCompactRows,
     super.key,
     required this.rowIndex,
     required this.row,
@@ -1497,6 +1565,7 @@ class _QuoteItemCard extends StatelessWidget {
               textAlign: TextAlign.end,
               style: const TextStyle(
                 color: Color(0xFF1F5EA8),
+                fontFeatures: [FontFeature.tabularFigures()],
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -1534,6 +1603,57 @@ class _QuoteItemCard extends StatelessWidget {
             ],
           );
 
+          if (desktop && useCompactRows && row.selectedProductId != null) {
+            final fields = _compactValueFields(row, onChanged);
+            final open = row.details || row.description.isEmpty ||
+                _validateDiscount(row.discountCtrl.text) != null ||
+                (vatOn && _validateAmount(row.vatCtrl.text, maximum: 100, decimalPlaces: 2) != null);
+            return Column(
+              children: [
+                Row(children: [
+                  Expanded(flex: 2, child: _buildProductSelector()),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 96, child: fields[0]),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 152, child: fields[4]),
+                  Expanded(child: Column(children: [
+                    totalBadge,
+                    if (row.discountRate > 0)
+                      Text('Net ${fmt.format(row.netPrice)} · %${row.discountCtrl.text}'),
+                  ])),
+                  showImageChip,
+                  TextButton(
+                    onPressed: () {
+                      row.details = !open;
+                      onChanged();
+                    },
+                    child: Text(open ? 'Kapat' : 'Detay'),
+                  ),
+                ]),
+                if (open) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: codeField),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: descField),
+                    actionButtons,
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: currencyField),
+                    const SizedBox(width: 10),
+                    Expanded(child: fields[2]),
+                    const SizedBox(width: 10),
+                    Expanded(child: discountField),
+                    if (vatOn) ...[
+                      const SizedBox(width: 10),
+                      Expanded(child: fields[6]),
+                    ],
+                  ]),
+                ],
+              ],
+            );
+          }
           if (desktop) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1697,6 +1817,7 @@ class _QuoteItemCard extends StatelessWidget {
       controller: row.qtyCtrl,
       textAlign: TextAlign.end,
       focusNode: row.qtyFocus,
+      textInputAction: TextInputAction.next,
       validator: (value) =>
           _validateAmount(value, positive: true, decimalPlaces: 4),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1935,6 +2056,7 @@ class _ItemRow {
   bool showImage;
   final SearchFocusRequest searchFocus = SearchFocusRequest();
   final FocusNode qtyFocus = FocusNode();
+  bool details = false;
 
   _ItemRow({
     required this.codeCtrl,
@@ -2053,7 +2175,7 @@ class _BulkDiscountDialogState extends State<_BulkDiscountDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text(
-            'Liste fiyatı bulunan bütün kalemlere uygulanır. Ardından her satırın iskontosunu ayrı değiştirebilirsiniz.',
+            'Yalnızca stoklu ürünlerin iskontosu değişir. İşçilik, yazılım, nakliye ve serbest satırları elle düzenleyin.',
           ),
           const SizedBox(height: 16),
           TextFormField(

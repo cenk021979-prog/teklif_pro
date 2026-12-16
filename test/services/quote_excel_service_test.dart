@@ -205,6 +205,16 @@ void main() {
     );
   }
 
+  test('Müşteri Excel dosyasında yalnız net satış fiyatı bulunur', () {
+    final xml = sheetXmlOf(createMultiCurrencyQuote(), null);
+    expect(xml, isNot(contains('Liste Fiyatı')));
+    expect(xml, isNot(contains('İskonto')));
+    expect(xml, isNot(contains('<v>16.67</v>')));
+    expect(xml, isNot(contains('<v>120.0</v>')));
+    expect(xml, contains('r="F8" s="6" t="n"><v>100'));
+    expect(xml, contains('r="H8" s="6" t="n"><v>400'));
+  });
+
   test('kaydedilmiş revizyon Excel çıktısı canlı müşteri kartı değişse de snapshot değerlerini kullanır', () {
     final xml = sheetXmlOf(createMultiCurrencyQuote(), editedCustomer);
 

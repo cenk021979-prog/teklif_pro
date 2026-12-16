@@ -78,10 +78,8 @@ class QuoteExcelService {
     buffer.writeln('  <col min="4" max="4" width="10.0" customWidth="1"/>');
     buffer.writeln('  <col min="5" max="5" width="10.0" customWidth="1"/>');
     buffer.writeln('  <col min="6" max="6" width="14.0" customWidth="1"/>');
-    buffer.writeln('  <col min="7" max="7" width="12.0" customWidth="1"/>');
-    buffer.writeln('  <col min="8" max="8" width="14.0" customWidth="1"/>');
-    buffer.writeln('  <col min="9" max="9" width="12.0" customWidth="1"/>');
-    buffer.writeln('  <col min="10" max="10" width="16.0" customWidth="1"/>');
+    buffer.writeln('  <col min="7" max="7" width="28.0" customWidth="1"/>');
+    buffer.writeln('  <col min="8" max="8" width="18.0" customWidth="1"/>');
     buffer.writeln('</cols>');
 
     buffer.writeln('<sheetData>');
@@ -117,8 +115,8 @@ class QuoteExcelService {
     buffer.writeln('    ${_cellStr("B$rowIdx", customerCompany, style: 0)}');
     buffer.writeln('    ${_cellStr("E$rowIdx", "İlgili Kişi:", style: 1)}');
     buffer.writeln('    ${_cellStr("F$rowIdx", customerContact, style: 0)}');
-    buffer.writeln('    ${_cellStr("I$rowIdx", "Teklif No:", style: 1)}');
-    buffer.writeln('    ${_cellStr("J$rowIdx", quoteCode, style: 1)}');
+    buffer.writeln('    ${_cellStr("G$rowIdx", "Teklif No:", style: 1)}');
+    buffer.writeln('    ${_cellStr("H$rowIdx", quoteCode, style: 1)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
@@ -134,8 +132,8 @@ class QuoteExcelService {
     buffer.writeln('    ${_cellStr("B$rowIdx", customerPhone, style: 0)}');
     buffer.writeln('    ${_cellStr("E$rowIdx", "E-posta:", style: 1)}');
     buffer.writeln('    ${_cellStr("F$rowIdx", customerEmail, style: 0)}');
-    buffer.writeln('    ${_cellStr("I$rowIdx", "Tarih:", style: 1)}');
-    buffer.writeln('    ${_cellStr("J$rowIdx", quoteDate, style: 0)}');
+    buffer.writeln('    ${_cellStr("G$rowIdx", "Tarih:", style: 1)}');
+    buffer.writeln('    ${_cellStr("H$rowIdx", quoteDate, style: 0)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
@@ -154,8 +152,8 @@ class QuoteExcelService {
     buffer.writeln('    ${_cellStr("B$rowIdx", customerAddress, style: 0)}');
     buffer.writeln('    ${_cellStr("E$rowIdx", "USD/TRY:", style: 1)}');
     buffer.writeln('    ${_cellStr("F$rowIdx", usdRate, style: 0)}');
-    buffer.writeln('    ${_cellStr("I$rowIdx", "EUR/TRY:", style: 1)}');
-    buffer.writeln('    ${_cellStr("J$rowIdx", eurRate, style: 0)}');
+    buffer.writeln('    ${_cellStr("G$rowIdx", "EUR/TRY:", style: 1)}');
+    buffer.writeln('    ${_cellStr("H$rowIdx", eurRate, style: 0)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
@@ -171,11 +169,9 @@ class QuoteExcelService {
     );
     buffer.writeln('    ${_cellStr("D$rowIdx", "Miktar", style: 3)}');
     buffer.writeln('    ${_cellStr("E$rowIdx", "Birim", style: 3)}');
-    buffer.writeln('    ${_cellStr("F$rowIdx", "Liste Fiyatı", style: 3)}');
-    buffer.writeln('    ${_cellStr("G$rowIdx", "İskonto (%)", style: 3)}');
-    buffer.writeln('    ${_cellStr("H$rowIdx", "Birim Fiyat", style: 3)}');
-    buffer.writeln('    ${_cellStr("I$rowIdx", "Para Birimi", style: 3)}');
-    buffer.writeln('    ${_cellStr("J$rowIdx", "Toplam Tutar", style: 3)}');
+    buffer.writeln('    ${_cellStr("F$rowIdx", "Birim Fiyat", style: 3)}');
+    buffer.writeln('    ${_cellStr("G$rowIdx", "Para Birimi", style: 3)}');
+    buffer.writeln('    ${_cellStr("H$rowIdx", "Toplam Tutar", style: 3)}');
     buffer.writeln('  </row>');
     rowIdx++;
 
@@ -191,19 +187,13 @@ class QuoteExcelService {
       buffer.writeln('    ${_cellNum("D$rowIdx", item.quantity, style: 5)}');
       buffer.writeln('    ${_cellStr("E$rowIdx", item.unit, style: 4)}');
       buffer.writeln(
-        '    ${_cellNum("F$rowIdx", item.nativeListPrice, style: 6)}',
+        '    ${_cellNum("F$rowIdx", item.nativeUnitPrice, style: 6)}',
       );
       buffer.writeln(
-        '    ${_cellNum("G$rowIdx", item.discountRate, style: 5)}',
+        '    ${_cellStr("G$rowIdx", item.priceCurrency, style: 4)}',
       );
       buffer.writeln(
-        '    ${_cellNum("H$rowIdx", item.nativeUnitPrice, style: 6)}',
-      );
-      buffer.writeln(
-        '    ${_cellStr("I$rowIdx", item.priceCurrency, style: 4)}',
-      );
-      buffer.writeln(
-        '    ${_cellNum("J$rowIdx", item.nativeNetLineTotal, style: 6)}',
+        '    ${_cellNum("H$rowIdx", item.nativeNetLineTotal, style: 6)}',
       );
       buffer.writeln('  </row>');
       rowIdx++;
@@ -220,9 +210,9 @@ class QuoteExcelService {
 
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln(
-        '    ${_cellStr("I$rowIdx", "$cur Kalemleri (KDV Hariç):", style: 8)}',
+        '    ${_cellStr("G$rowIdx", "$cur Kalemleri (KDV Hariç):", style: 8)}',
       );
-      buffer.writeln('    ${_cellNum("J$rowIdx", total, style: 9)}');
+      buffer.writeln('    ${_cellNum("H$rowIdx", total, style: 9)}');
       buffer.writeln('  </row>');
       rowIdx++;
     }
@@ -230,10 +220,10 @@ class QuoteExcelService {
     // TL Grand Total
     buffer.writeln('  <row r="$rowIdx">');
     buffer.writeln(
-      '    ${_cellStr("I$rowIdx", "Genel Toplam (TL):", style: 8)}',
+      '    ${_cellStr("G$rowIdx", "Genel Toplam (TL):", style: 8)}',
     );
     buffer.writeln(
-      '    ${_cellNum("J$rowIdx", quote.customerTotal, style: 9)}',
+      '    ${_cellNum("H$rowIdx", quote.customerTotal, style: 9)}',
     );
     buffer.writeln('  </row>');
     rowIdx++;
@@ -242,10 +232,10 @@ class QuoteExcelService {
     if (quote.hasForeignCurrency || quote.customerTotalUsd > 0) {
       buffer.writeln('  <row r="$rowIdx">');
       buffer.writeln(
-        '    ${_cellStr("I$rowIdx", "Genel Toplam (USD):", style: 8)}',
+        '    ${_cellStr("G$rowIdx", "Genel Toplam (USD):", style: 8)}',
       );
       buffer.writeln(
-        '    ${_cellNum("J$rowIdx", quote.customerTotalUsd, style: 9)}',
+        '    ${_cellNum("H$rowIdx", quote.customerTotalUsd, style: 9)}',
       );
       buffer.writeln('  </row>');
       rowIdx++;

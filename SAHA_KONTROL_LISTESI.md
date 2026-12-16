@@ -1,5 +1,12 @@
 # Teklif Pro saha kontrol listesi
 
+## 2026.12.16.3 · Satış web formu
+
+- [ ] 320, 390, 840 ve 1280 piksel genişlikte uzun adlı ürünü seçin. Miktardan fiyata klavyeyle geçin. Detaydan para birimi, KDV ve iskontoyu değiştirin. Satır tutarı ve toplam güncellensin, dar ekranda taşma olmasın.
+- [ ] İki ürün, işçilik, yazılım, nakliye ve serbest satır içeren teklifte toplu %10 iskonto uygulayın. Yalnız stoklu ürünler değişsin. Geri al eski oranları getirsin. Tek satır silip geri aldığınızda sırası, görsel seçimi ve fiyatı korunsun.
+- [ ] Düzenlemede USD, EUR ve TRY net birim fiyatı değişince ilgili satırın sınır uyarısı güncellensin. Satışçı ve yöneticiyi ayrı sınayın. Müşteri veya müşteri türünü değiştirince eski aralık gösterilmesin. Yanıt alınamazsa kesin karar kayıtta sunucuda verilsin.
+- [ ] İskontolu teklifin müşteri PDF, baskı ve Excel çıktılarında net fiyat, miktar, para birimi ve toplamı karşılaştırın. Liste fiyatı, iskonto veya iç uyarı gösterilmesin. Eski revizyonu da kontrol edin.
+
 ## 2026.12.15.3
 
 - [ ] Üç fotoğraflı bir serviste Yazdır ekranını açın. Fotoğraflar 3/3 seçili gelsin. Ortadaki işareti kaldırıp uygulayın. Önizleme, indirilen PDF ve yazdırmada yalnızca 1. ve 3. fotoğraf yer alsın. Servis kaydında üçü de kalsın.
