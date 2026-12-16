@@ -9,3 +9,9 @@
 - [ ] Teklifler ve Servis Formları ekranlarında saat simgesinden Sık düzenlenenler listesini açın. Her bölümde en fazla 10 kayıt görünsün. Bir satıra dokunun. Düzenleme açılsın, sayısı bir artsın. Önizleme sayıyı artırmasın.
 - [ ] Aynı teklifin farklı revizyonlarını düzenleme için açın. İlk 10 içinde tek satır ve en güncel etkin revizyon görünsün. Arşivdeki formlar listelenmesin. Başka firmada sayaçlar ayrı kalsın.
 - [ ] Telefon ve masaüstünde seçimleri değiştirin. Uzun adlarda taşma olmasın, servis takip satırlarında dokunma geri bildirimi görünsün.
+
+## Teklif tanıtımı • Web 2026.12.16.1
+
+- [ ] Güde satış hesabında kayıtlı bir teklifin Çıktı ekranında Tanıtım düğmesini açın. Üst yazıyı ve bir ürün metnini değiştirin. Yan yana ve alt alta düzenlerde miktarlar kayda uysun, kalemlerin fiyatı değişmesin.
+- [ ] Site yönetimi, PDKS, teknik servis, kamera, merkezi uydu, otel uydu ve akıllı ev tanıtımlarını ayrı ayrı deneyin. Uygun bir hizmet seçilince teklif bedeline dahil olmadığı yazsın. Bağlantı doğru sayfayı veya e-posta taslağını açsın. Ek hizmet tanıtma ile reklam kaybolsun.
+- [ ] Hatırlamayı seçin, aynı revizyonu aynı tarayıcıda tekrar açın. Tercihler geri gelsin. Yeni revizyon, diğer firma ve proforma bu seçimi devralmasın. KDV, resim seçimi, indirme ve yazdırma tutarlı olsun. Dar ekranda kaydırarak tüm seçeneklere ulaşın.
