@@ -331,7 +331,7 @@ def _guess_lines(lines: list[str]) -> list[dict]:
         _, _, start, description, qty, price, total = max(candidates, key=lambda c: (c[0], c[1]))
         unit_match = re.search(_UNITS, line[start:])
         vat_rate = None
-        vat_match = re.search(r"%\s*(\d{1,2})\b|\b(\d{1,2})\s*%", line)
+        vat_match = re.search(r"%\s*(\d{1,2})\b(?![.,]\d)|(?<![\d.,])\b(\d{1,2})\s*%", line)
         if vat_match:
             vat_rate = vat_match.group(1) or vat_match.group(2)
         results.append({

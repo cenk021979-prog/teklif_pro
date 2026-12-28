@@ -27,3 +27,10 @@
 - [ ] Aynı ürünü iki satıra ekleyip yalnız birinde Görsel’i kapatın. Kaydedin ve yeniden açın. Gizli resim fiyat tablosunda ve iki tanıtım düzeninde görünmemeli. Miktar, KDV ve fiyatlar aynı kalmalı.
 - [ ] Önizlemede fotoğrafı yeniden seçin. İndirilen ve yazdırılan PDF önizlemeyle eşleşmeli. Teklifi yeniden açınca kayıtlı seçim geri gelmeli. Eski revizyonun fotoğraf ayarı değişmemeli.
 - [ ] SL-550W kumanda ve dişlisinde kendi fotoğraflarını kontrol edin. CMR100-P okuyucusunda kilit fotoğrafı görünmemeli. Aynı adlı başka marka ve özel görseli olan ürünlerde otomatik atama yapılmamalı.
+
+## Fiş okuyucu · 2026.12.28.2
+- [ ] Motorin fişini dik ve yan yükleyin. Tek yakıt kalemi, litre miktarı, KDV hariç bedel, KDV ve toplam aynı olmalı. Ödeme, Z ve tabanca numarası ürün olmamalı.
+- [ ] Tutarın kuruşu 33 ve hemen yanında %20 olduğunda oran %20 kalmalı. Oran silikse tek oranlı pompa fişinde brüt ve KDV tutarıyla hesaplanmalı. İkisi de eksikse kontrol uyarısı görünmeli.
+- [ ] Market, lokanta ve hırdavat fişinde ayrı oranları, ödeme tekrarlarını ve indirim uyarısını kontrol edin. Farklı KDV tutarıyla onay engellenmeli.
+- [ ] Taslakta satıcıyı değiştirip yeniden okuyun. Elle giriş korunmalı, onaylı fiş tekrar işlenmemeli. Stok seçilmediyse hareket oluşmamalı.
+- [ ] Test şirketinde aynı tedarikçi ve ürünle onaydan sonra öneriyi kontrol edin. Başka tedarikçi veya firma bu kuralı kullanmamalı. Öneriler kapatıldığında yeni kural oluşmamalı.
