@@ -40,3 +40,9 @@
 - [ ] Örnek fotoğrafı kısa notla, PDF veya XML faturayı notsuz gönderin. Gönderim sırasında çift tıklama engellenmeli. Başarılı yanıtta Yeni belge yükle önceki dosyayı ve notu temizlemeli.
 - [ ] Muhasebede arşivi yenileyin. Bölüm, gönderen ve notla birlikte taslak görünmeli. Onay olmadan stok veya muhasebe hareketi oluşmamalı. Aynı dosyayı tekrar gönderince ikinci kopya oluşmamalı.
 - [ ] Yalnız satış veya servis yetkisi olan kullanıcı arşivi okuyamamalı, belgeyi değiştirememeli veya onaylayamamalı. Boş ve 15 MB üzeri dosyalar açık uyarı vermeli.
+
+## 2026.12.28.4 · Fiş ve fatura taslağı
+
+- [ ] Örnek bir perakende fişinde satıcı adını, VKN veya TCKN bilgisini ve vergi dairesini belgeyle karşılaştırın. Alıcı numarası boşken taslak kaydedilebilmeli. Muhasebe onayından önce gider oluşmamalı.
+- [ ] Örnek faturada alıcı ve satıcı farklı alanlarda görünmeli. Eksik veya başka firmaya ait alıcı numarasıyla alış onayı engellenmeli. Belgeyi yeniden okutunca elle düzeltilen alanlar korunmalı.
+- [ ] Telefon ve masaüstünde asıl belgeyi açın, fişin isteğe bağlı alıcı bilgilerini genişletin ve kaydedin. Tekrar açtığınızda bilgiler korunmalı ve küçük ekranda taşma olmamalı.
