@@ -34,3 +34,9 @@
 - [ ] Market, lokanta ve hırdavat fişinde ayrı oranları, ödeme tekrarlarını ve indirim uyarısını kontrol edin. Farklı KDV tutarıyla onay engellenmeli.
 - [ ] Taslakta satıcıyı değiştirip yeniden okuyun. Elle giriş korunmalı, onaylı fiş tekrar işlenmemeli. Stok seçilmediyse hareket oluşmamalı.
 - [ ] Test şirketinde aynı tedarikçi ve ürünle onaydan sonra öneriyi kontrol edin. Başka tedarikçi veya firma bu kuralı kullanmamalı. Öneriler kapatıldığında yeni kural oluşmamalı.
+
+## Servis ve Satış belge yükleme · 2026.12.28.3
+- [ ] Tek yetkili Servis ve Satış hesaplarıyla giriş yapın. Fiş / Fatura Yükle düğmesine basın. 320 ve 390 pikselde fotoğraf çekme, dosya seçme, değiştirme ve not yazma seçenekleri taşmamalı.
+- [ ] Örnek fotoğrafı kısa notla, PDF veya XML faturayı notsuz gönderin. Gönderim sırasında çift tıklama engellenmeli. Başarılı yanıtta Yeni belge yükle önceki dosyayı ve notu temizlemeli.
+- [ ] Muhasebede arşivi yenileyin. Bölüm, gönderen ve notla birlikte taslak görünmeli. Onay olmadan stok veya muhasebe hareketi oluşmamalı. Aynı dosyayı tekrar gönderince ikinci kopya oluşmamalı.
+- [ ] Yalnız satış veya servis yetkisi olan kullanıcı arşivi okuyamamalı, belgeyi değiştirememeli veya onaylayamamalı. Boş ve 15 MB üzeri dosyalar açık uyarı vermeli.
