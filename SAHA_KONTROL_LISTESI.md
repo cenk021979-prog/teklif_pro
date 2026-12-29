@@ -51,3 +51,9 @@
 
 - [ ] Servis ana sayfasında üç kısayol kalkmış olmalı. Müşteri arama ve planlı servis listesi görünmeli. Yeni Servis Formu içinde firma seçiminin altında Fiş / Fatura Yükle, Fiyat Karşılaştırma ve Planlı Servis Ekle telefon ve bilgisayarda taşmadan görünmeli.
 - [ ] Teknisyen notu girin. Belge yükleme ve fiyat karşılaştırma ekranlarından geri dönün. Planlı servisi açıp geri dönün, ardından örnek bir plan kaydedin. Her adımda aynı form ve not korunmalı. Satış ana sayfasındaki yükleme bağlantısı yerinde kalmalı.
+
+## 2026.12.29.2 · Saha kısayolları
+
+- [ ] Önceki sürümün ana sayfa yerleşimi yerine yeşil kartta dört ayrı dokunma alanı bulunmalı. Başlık servis formunu, diğer düğmeler fiş yüklemeyi, fiyat karşılaştırmayı ve planlı servis eklemeyi doğrudan açmalı. Form içi kısayollar korunmalı.
+- [ ] Saha menüsünde yalnızca yetkili işlemler görünmeli. Servis ve satış yetkili kullanıcı ile servis, fiş fotoğrafı ve yeni teklif açılmalı. Yalnız servis yetkisiyle satış bağlantısı teklif açmamalı.
+- [ ] /saha.html adresini telefonun ana ekranına ekleyin. Açılışta gerekirse oturum açtıktan sonra Saha menüsünün göründüğünü kontrol edin. Destekleyen Android cihazlarda yüklü web uygulaması simgesinin uzun basma menüsündeki üç kısayolu deneyin. Açılışta belge gönderilmemeli veya servis kaydedilmemeli.
