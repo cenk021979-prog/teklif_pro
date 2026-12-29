@@ -46,3 +46,8 @@
 - [ ] Örnek bir perakende fişinde satıcı adını, VKN veya TCKN bilgisini ve vergi dairesini belgeyle karşılaştırın. Alıcı numarası boşken taslak kaydedilebilmeli. Muhasebe onayından önce gider oluşmamalı.
 - [ ] Örnek faturada alıcı ve satıcı farklı alanlarda görünmeli. Eksik veya başka firmaya ait alıcı numarasıyla alış onayı engellenmeli. Belgeyi yeniden okutunca elle düzeltilen alanlar korunmalı.
 - [ ] Telefon ve masaüstünde asıl belgeyi açın, fişin isteğe bağlı alıcı bilgilerini genişletin ve kaydedin. Tekrar açtığınızda bilgiler korunmalı ve küçük ekranda taşma olmamalı.
+
+## 2026.12.29.1 · Yeni servis formu
+
+- [ ] Servis ana sayfasında üç kısayol kalkmış olmalı. Müşteri arama ve planlı servis listesi görünmeli. Yeni Servis Formu içinde firma seçiminin altında Fiş / Fatura Yükle, Fiyat Karşılaştırma ve Planlı Servis Ekle telefon ve bilgisayarda taşmadan görünmeli.
+- [ ] Teknisyen notu girin. Belge yükleme ve fiyat karşılaştırma ekranlarından geri dönün. Planlı servisi açıp geri dönün, ardından örnek bir plan kaydedin. Her adımda aynı form ve not korunmalı. Satış ana sayfasındaki yükleme bağlantısı yerinde kalmalı.
