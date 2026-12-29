@@ -57,3 +57,10 @@
 - [ ] Önceki sürümün ana sayfa yerleşimi yerine yeşil kartta dört ayrı dokunma alanı bulunmalı. Başlık servis formunu, diğer düğmeler fiş yüklemeyi, fiyat karşılaştırmayı ve planlı servis eklemeyi doğrudan açmalı. Form içi kısayollar korunmalı.
 - [ ] Saha menüsünde yalnızca yetkili işlemler görünmeli. Servis ve satış yetkili kullanıcı ile servis, fiş fotoğrafı ve yeni teklif açılmalı. Yalnız servis yetkisiyle satış bağlantısı teklif açmamalı.
 - [ ] /saha.html adresini telefonun ana ekranına ekleyin. Açılışta gerekirse oturum açtıktan sonra Saha menüsünün göründüğünü kontrol edin. Destekleyen Android cihazlarda yüklü web uygulaması simgesinin uzun basma menüsündeki üç kısayolu deneyin. Açılışta belge gönderilmemeli veya servis kaydedilmemeli.
+
+## 2026.12.29.3 · Saha widget’ı, kamera ve satış kartı
+
+- [ ] Satış sayfasında yeşil kartın başlığı yeni teklifi, diğer üç düğme belge yükleme, satış fiyatı karşılaştırma ve projeleri açmalı. Servis kartında planlı servis düğmesi kalmalı.
+- [ ] Android widget’ını ve iOS orta boy araç takımını ana ekrana ekleyin. Servis, Fiş Çek ve Teklif aynı satırda görünmeli ve her biri kendi ekranını açmalı. Yetkisiz hesaplar korunan formları açamamalı.
+- [ ] Fiş Çek kamera izniyle doğrudan arka kamera görüntüsünü açmalı. İzin reddinde dosya veya cihaz kamerası seçilebilmeli. Fotoğraf çekildiğinde, çıkıldığında ve uygulama arka plana alındığında görüntü durmalı.
+- [ ] Kapalı oturumla bir örnek fiş çekin. Girişten sonra not ve görseli kontrol edin. Muhasebeye gönderilmeden hiçbir belge oluşmamalı. Yükleme yalnızca taslak oluşturmalı.
